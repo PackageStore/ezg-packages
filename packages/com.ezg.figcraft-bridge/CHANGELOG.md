@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.12] - 2026-11-29
+### Fixed
+- **Kerning.** FigCraft kerns a text unless its kern feature is off; TMP kerns only by the pair records stored in the
+  font asset, and a static asset (or a dynamic one filled with font features off) has none, so kerned text was set
+  wider in Unity (EB Garamond 80 "AVAV WAVE TAVERN": FigCraft 763 px, Unity 833 px). When a kerned text uses an asset
+  (or a fallback of it) with an empty pair table, the importer now reads the GPOS pairs of its font file (the source
+  font, else the file the asset's source GUID names) for the glyphs the asset holds: 763 px in both, Cinzel 696 / 697.
+  The warning stays for an asset whose font file cannot be found or has no GPOS pairs.
+- A text with kern off in FigCraft has TMP's `kern` feature off; skin target copies the text's font features onto
+  the game text.
+
 ## [0.1.11] - 2026-11-29
 ### Fixed
 - **Long text in a fixed width box shorter than two lines.** FigCraft breaks a fixed width text at word boundaries

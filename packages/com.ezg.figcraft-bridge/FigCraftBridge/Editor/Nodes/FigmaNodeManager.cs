@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using TMPro;
+using UnityEngine.TextCore;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -72,6 +73,7 @@ namespace FigCraftBridge.Editor.Nodes
                         return;
                     }
                     text.font = matchingFontMapping.FontAsset;
+                    ApplyKerning(text, node);
                     WarnIfKerningLost(node, matchingFontMapping.FontAsset);
 
                     text.text = node.characters;
@@ -290,6 +292,17 @@ namespace FigCraftBridge.Editor.Nodes
 
         private static readonly HashSet<TMP_FontAsset> s_WarnedNoKerning = new();
 
+        /// <summary>TMP's kern feature follows the layer's: a FigCraft text with kern off is not kerned in Unity either.</summary>
+        private static void ApplyKerning(TextMeshProUGUI text, Node node)
+        {
+            var features = new List<OTL_FeatureTag>(text.fontFeatures ?? new List<OTL_FeatureTag>());
+            var has = features.Contains(OTL_FeatureTag.kern);
+            if (has == node.style.kern) return;
+            if (node.style.kern) features.Add(OTL_FeatureTag.kern);
+            else features.Remove(OTL_FeatureTag.kern);
+            text.fontFeatures = features;
+        }
+
         /// <summary>
         ///     FigCraft kerns a text unless its kern feature is off; TMP kerns only by the pair records stored in
         ///     the font asset, so a font asset without them sets the text wider than FigCraft. Once per font.
@@ -301,8 +314,8 @@ namespace FigCraftBridge.Editor.Nodes
             if (pairs != null && pairs.Count > 0) return;
             s_WarnedNoKerning.Add(fontAsset);
             Debug.LogWarning($"[FigCraftBridge] Text '{node.name}' is kerned in FigCraft, but font asset '{fontAsset.name}' " +
-                             "stores no kerning pairs, so Unity sets it wider. Turn kern off on the FigCraft text style, " +
-                             "or add the font's kerning pairs to the font asset.");
+                             "stores no kerning pairs and none could be read from its font file (no file found, or the file " +
+                             "has no GPOS pairs), so Unity sets it wider. Turn kern off on the FigCraft text style.");
         }
 
         private static Paint TopVisiblePaint(Paint[] paints)

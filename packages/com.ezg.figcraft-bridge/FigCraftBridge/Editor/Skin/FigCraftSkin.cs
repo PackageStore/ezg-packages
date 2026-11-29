@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using FigCraftBridge.Runtime.UI;
 using TMPro;
+using UnityEngine.TextCore;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -638,6 +639,7 @@ namespace FigCraftBridge.Editor.Skin
                 dst.fontStyle |= FontStyles.UpperCase;
             dst.alignment = src.alignment;
             dst.characterSpacing = src.characterSpacing;
+            dst.fontFeatures = new List<OTL_FeatureTag>(src.fontFeatures);
             dst.wordSpacing = src.wordSpacing;
             dst.lineSpacing = src.lineSpacing;
             dst.paragraphSpacing = src.paragraphSpacing;

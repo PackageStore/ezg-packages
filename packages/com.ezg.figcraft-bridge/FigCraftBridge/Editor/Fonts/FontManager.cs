@@ -22,6 +22,9 @@ namespace FigCraftBridge.Editor.Fonts
 
         /// <summary>Largest <see cref="TextEffect.Reach"/> per pixel of font size among the texts using this font.</summary>
         public float EffectReachPerEm;
+
+        /// <summary>At least one text using this font is kerned in FigCraft.</summary>
+        public bool Kerned;
     }
 
 
@@ -118,6 +121,7 @@ namespace FigCraftBridge.Editor.Fonts
                 }
 
                 fontMapEntry.RequiredCharacters.UnionWith(TextMeshProFontUtils.ToCodePoints(textNode.characters));
+                fontMapEntry.Kerned |= textNode.style?.kern ?? true;
 
                 var effect = TextEffect.FromNode(textNode);
                 if (effect.Any && effect.FontSize > 0f)
@@ -137,10 +141,12 @@ namespace FigCraftBridge.Editor.Fonts
                 {
                     overrideEntry.RequiredCharacters.UnionWith(entry.RequiredCharacters);
                     overrideEntry.EffectReachPerEm = Mathf.Max(overrideEntry.EffectReachPerEm, entry.EffectReachPerEm);
+                    overrideEntry.Kerned |= entry.Kerned;
                 }
                 fontMap.OverrideEntry = overrideEntry;
                 EnsureEffectPadding(overrideEntry);
                 BakeRequiredCharacters(overrideEntry);
+                EnsureKerningPairs(overrideEntry);
                 AssetDatabase.SaveAssets();
                 Debug.Log($"[FontManager] FontOverride '{fontOverride.name}' replaces " +
                           $"{fontMap.FontMapEntries.Count} Figma font(s): " +
@@ -157,6 +163,7 @@ namespace FigCraftBridge.Editor.Fonts
                 if (fontMapEntry.FontAsset == null) continue;
                 EnsureEffectPadding(fontMapEntry);
                 BakeRequiredCharacters(fontMapEntry);
+                EnsureKerningPairs(fontMapEntry);
             }
 
             AssetDatabase.SaveAssets();
@@ -253,6 +260,25 @@ namespace FigCraftBridge.Editor.Fonts
         {
             if (string.IsNullOrEmpty(name)) return string.Empty;
             return name.ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", "");
+        }
+
+        /// <summary>
+        /// FigCraft kerns a text unless its kern feature is off; TMP kerns only by the pair records in the font
+        /// asset. When a kerned text uses an asset (or a fallback of it) with no pairs, they are read from its
+        /// font file so Unity sets the text as narrow as FigCraft.
+        /// </summary>
+        private static void EnsureKerningPairs(FigmaFontMapEntry fontMapEntry)
+        {
+            if (!fontMapEntry.Kerned || fontMapEntry.FontAsset == null) return;
+            var assets = new List<TMP_FontAsset> { fontMapEntry.FontAsset };
+            if (fontMapEntry.FontAsset.fallbackFontAssetTable != null)
+                assets.AddRange(fontMapEntry.FontAsset.fallbackFontAssetTable.Where(fallback => fallback != null));
+            foreach (var fontAsset in assets.Distinct())
+            {
+                var added = TextMeshProFontUtils.LoadKerningPairs(fontAsset);
+                if (added > 0)
+                    Debug.Log($"[FontManager] Loaded {added} kerning pairs from the font file into '{fontAsset.name}'.");
+            }
         }
 
         /// <summary>

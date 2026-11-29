@@ -1,6 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TextCore;
+using UnityEngine.TextCore.LowLevel;
 
 namespace FigCraftBridge.Editor.Fonts
 {
@@ -47,6 +53,93 @@ namespace FigCraftBridge.Editor.Fonts
             // The character table is the source of truth: whatever TryAddCharacters could bake is in
             // it now, whatever it could not (no glyph, atlas full) is not.
             return toAdd.Where(unicode => !tmpFontAsset.HasCharacter((int)unicode)).ToArray();
+        }
+
+        private static readonly MethodInfo s_GetAllPairAdjustmentRecords = typeof(FontEngine).GetMethod(
+            "GetAllPairAdjustmentRecords", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+            null, Type.EmptyTypes, null);
+
+        private static readonly FieldInfo s_SourceFontFileGuid = typeof(TMP_FontAsset).GetField(
+            "m_SourceFontFileGUID", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        /// <summary>
+        /// Fills an empty pair adjustment table (kerning) from the font file's GPOS pairs, for the glyphs the
+        /// asset holds. TMP fills it itself only while it adds glyphs to a dynamic asset; a static asset baked
+        /// without font features, or a dynamic one whose glyphs were added with features off, keeps it empty and
+        /// sets kerned text wider than FigCraft. The font file is the asset's source font, else the file its
+        /// asset's source GUID names (a static asset drops its source reference). Returns the pairs added,
+        /// 0 when the table already had pairs or the file has none, -1 when no font file was found.
+        /// </summary>
+        public static int LoadKerningPairs(TMP_FontAsset fontAsset)
+        {
+            if (fontAsset == null) return -1;
+            var table = fontAsset.fontFeatureTable;
+            if (table == null || table.glyphPairAdjustmentRecords.Count > 0) return 0;
+
+            var font = fontAsset.sourceFontFile;
+            if (font == null)
+            {
+                foreach (var guid in new[] { s_SourceFontFileGuid?.GetValue(fontAsset) as string, fontAsset.creationSettings.sourceFontFileGUID })
+                {
+                    var guidPath = string.IsNullOrEmpty(guid) ? null : AssetDatabase.GUIDToAssetPath(guid);
+                    if (!string.IsNullOrEmpty(guidPath)) font = AssetDatabase.LoadAssetAtPath<Font>(guidPath);
+                    if (font != null) break;
+                }
+            }
+            var fontPath = font != null ? AssetDatabase.GetAssetPath(font) : null;
+            var unitsPerEm = string.IsNullOrEmpty(fontPath) ? 0 : UnitsPerEm(fontPath);
+            if (unitsPerEm <= 0 || s_GetAllPairAdjustmentRecords == null) return -1;
+            if (FontEngine.LoadFontFace(font, Mathf.RoundToInt(fontAsset.faceInfo.pointSize)) != FontEngineError.Success) return -1;
+
+            if (!(s_GetAllPairAdjustmentRecords.Invoke(null, null) is GlyphPairAdjustmentRecord[] records) || records.Length == 0)
+                return 0;
+
+            var glyphs = new HashSet<uint>(fontAsset.glyphTable.Select(glyph => glyph.index));
+            // GPOS values are in font units; TMP stores the first glyph's advance at the asset's sampling size.
+            var emScale = fontAsset.faceInfo.pointSize / (float)unitsPerEm;
+            var keys = new HashSet<uint>();
+            foreach (var record in records)
+            {
+                var first = record.firstAdjustmentRecord;
+                var second = record.secondAdjustmentRecord;
+                if (!glyphs.Contains(first.glyphIndex) || !glyphs.Contains(second.glyphIndex)) continue;
+                if (!keys.Add(second.glyphIndex << 16 | first.glyphIndex)) continue;
+                var value = first.glyphValueRecord;
+                value.xAdvance *= emScale;
+                table.glyphPairAdjustmentRecords.Add(new GlyphPairAdjustmentRecord(
+                    new GlyphAdjustmentRecord(first.glyphIndex, value), second));
+            }
+            if (keys.Count == 0) return 0;
+
+            table.SortGlyphPairAdjustmentRecords();
+            fontAsset.ReadFontAssetDefinition();
+            EditorUtility.SetDirty(fontAsset);
+            return keys.Count;
+        }
+
+        /// <summary><c>unitsPerEm</c> of the font file's <c>head</c> table (first face of a collection); 0 when unreadable.</summary>
+        private static int UnitsPerEm(string fontPath)
+        {
+            try
+            {
+                var bytes = System.IO.File.ReadAllBytes(fontPath);
+                int U16(int at) => bytes[at] << 8 | bytes[at + 1];
+                long U32(int at) => (long)bytes[at] << 24 | (long)bytes[at + 1] << 16 | (long)bytes[at + 2] << 8 | bytes[at + 3];
+                var offset = 0;
+                if (bytes[0] == 't' && bytes[1] == 't' && bytes[2] == 'c' && bytes[3] == 'f') offset = (int)U32(12);
+                var tables = U16(offset + 4);
+                for (var i = 0; i < tables; i++)
+                {
+                    var record = offset + 12 + i * 16;
+                    if (bytes[record] == 'h' && bytes[record + 1] == 'e' && bytes[record + 2] == 'a' && bytes[record + 3] == 'd')
+                        return U16((int)U32(record + 8) + 18);
+                }
+            }
+            catch (Exception)
+            {
+                // Not a readable sfnt file: no pairs are loaded.
+            }
+            return 0;
         }
 
         /// <summary>
