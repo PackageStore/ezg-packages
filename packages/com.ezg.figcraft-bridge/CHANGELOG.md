@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.10] - 2026-11-29
+### Added
+- **Skin target mode**: put an imported screen onto an existing game prefab (built by code or by hand) instead of
+  replacing it. The frame's plugin data `unity` names the game prefab, a layer's `unity` the game node (path from the
+  prefab root, or relative to the nearest tagged ancestor), `unityKeep` the game nodes left alone, `skin = rect` a
+  rect-only layer. Rects (layout-group children get a `LayoutElement`, an `AspectRatioFitter` is turned off), images
+  (a `Filled` game image keeps how it fills), masks, canvas group alpha and text styles (a legacy `Text` gets the
+  project TTF of the design family) go onto the game nodes; untagged layers become `fc_` decor in FigCraft's order
+  (removed and remade on the next run); game graphics without a layer are turned off or kept as clear touch areas;
+  assets taken from the import folder are copied to a tracked art folder by content hash, and a file of the same
+  bytes and import settings already there is reused. A text sample typed in capitals keeps upper case on the game's
+  strings. A visible layer wins over a hidden one naming the same game node; two unrelated visible layers naming one
+  node are reported. A screen with unresolved tags is not saved and copies no asset. `Tools~/figcraft_skin.py` (imports first,
+  builds the job from `figcraft-cli convert`, runs the batch entry `FigCraftBridge.Editor.Skin.FigCraftSkin.Run` with
+  `FCB_SKIN_JOB`, prints a report per screen, exit 0 / 1 / 2); `FigCraftSkin.SkinJson` in an open Editor.
+- **Screen anchors by position** (skin target): on a frame of the design size, a layer left on the default top-left
+  constraint inside a parent that spans the frame stretches when it spans it too, else is centred horizontally and
+  anchored to the bottom (bottom pivot) or top by the half its centre is in. A constraint set in FigCraft wins.
+- **`FigCraftBridge.Runtime.UI.FrameFit`**: added to the highest layer holding such blocks; scales the page evenly
+  when the safe area is shorter than the design height (notch phones), so top and bottom blocks never overlap.
+- README: skin target section; install snippet names the current version.
+
 ## [0.1.9] - 2026-11-29
 ### Added
 - **`FontAliases`** in the settings asset: design family (and weight, 0 = every weight) → TMP font asset, checked

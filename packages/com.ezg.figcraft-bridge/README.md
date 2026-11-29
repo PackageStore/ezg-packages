@@ -14,7 +14,7 @@ Feature Hub (**Ezg > Feature Hub**, UPM Packages tab), or add it directly:
 "scopedRegistries": [
   { "name": "Easygoing code base", "url": "https://upm-registry-worker.developer-a1f.workers.dev", "scopes": ["com.ezg"] }
 ],
-"dependencies": { "com.ezg.figcraft-bridge": "0.1.8" }
+"dependencies": { "com.ezg.figcraft-bridge": "0.1.10" }
 ```
 
 Requires Unity 6000.3 or newer and FigCraft's command-line tool `figcraft-cli` (found in
@@ -63,6 +63,52 @@ failing containers and crop folder, plus read / import / check seconds) and exit
 codes. Every override lives in memory: the settings asset on disk is left byte for byte as it was.
 In an open Editor (an agent through Unity MCP) call `FigCraftBatch.RunAsync(new FigCraftBatch.Options { ... })`,
 which returns the same report.
+
+## Skin target: put a design on an existing game prefab
+
+An import makes a new prefab that is only the drawing. When the game's screen is a prefab built by code or by
+hand (controllers, buttons, serialized references, runtime fields), skin it instead: the imported screen's rects,
+images, text styles, masks and alpha go onto the game prefab, and the game's components, references, text content
+and localization stay.
+
+```bash
+python3 <bridge>/Tools~/figcraft_skin.py Screen-A,Screen-B --art-folder Assets/Game/UI/Skin
+python3 <bridge>/Tools~/figcraft_skin.py Screen-A --art-folder ... --no-import --dry-run   # match and report only
+```
+
+Tag the design with FigCraft plugin data:
+
+| Where | Key | Value |
+|---|---|---|
+| screen frame | `unity` | game prefab path (`Assets/.../screen_x.prefab`) |
+| screen frame | `unityKeep` | game nodes left as they are, comma separated paths |
+| layer | `unity` | game node: path from the prefab root (`screen_x/Panel/Title`), or relative to the nearest tagged ancestor (`Title`, found by name suffix) |
+| layer | `skin` | `rect`: take only the rect; the game sprite and rotation stay |
+
+What a skin does, per tagged layer: the game node gets the layer's rect (in a parent's layout group: a
+`LayoutElement` of that size; an `AspectRatioFitter` is turned off), its Image (sprite, colour, type, material;
+a game `Filled` image keeps how it fills), `Mask`, `CanvasGroup` alpha and text style (font, size, colour,
+gradient, case, alignment, spacing, wrap; a legacy `Text` gets the project TTF whose family is the design's).
+Untagged layers under it are copied in as `fc_` decor, in FigCraft's order; game graphics the design has no layer
+for are turned off, or kept as a clear touch area when they take touches. A second run first removes the earlier
+`fc_` decor. Assets the game prefab now uses from the import folder are copied into `--art-folder`, named by a hash
+of content and import settings, so the prefab never points into the import output. Two visible layers naming one
+game node fail the screen; a hidden one loses to a visible one.
+
+Screen anchors: on a frame of the design size (`--design WxH`, default the most common frame size on the screens
+page), a layer left on FigCraft's default constraint (top-left) inside a parent that spans the frame is anchored
+by position: spanning the frame stretches, otherwise centred horizontally and anchored to the bottom when its
+centre is in the lower half (bottom pivot), to the top otherwise. A constraint set in FigCraft wins. The highest
+layer holding such blocks gets `FigCraftBridge.Runtime.UI.FrameFit`, which scales the page evenly when the safe
+area is shorter than the design height (notch phones), so top and bottom blocks never overlap.
+
+The script imports the screens first (`figcraft_import.py`, unless `--no-import`), writes a job
+(`Library/FigCraftBridge/skin/job.json`), runs the batch entry `FigCraftBridge.Editor.Skin.FigCraftSkin.Run`
+(`FCB_SKIN_JOB` = job path) and prints each screen's report (`<output>/<screen>.report.json`: unresolved tags,
+references left in the import folder, warnings, layout notes, turned-off graphics, rect error). Exit 0 = every tag
+found and no reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
+(game node names never touched), `--wrap-min-lines`, `--restore`, `--clean`, `--build-target`, `--json` as above.
+In an open Editor call `FigCraftSkin.SkinJson(jobJson)`.
 
 ## How it reads FigCraft
 
