@@ -140,13 +140,14 @@ namespace FigCraftBridge.Editor.Nodes
         /// <param name="figmaParentNode"></param>
         private static void ApplyFigmaConstraints(RectTransform targetRectTransform, Node figmaNode,Node figmaParentNode)
         {
+            // Top-left anchored here: (left, -top) in the parent
+            var origin = targetRectTransform.anchoredPosition;
+
              // Setup anchor positions
             (targetRectTransform.anchorMin, targetRectTransform.anchorMax) = AnchorPositionsForFigmaConstraints(figmaNode.constraints);
 
             // We'll need to use the size of the parent node to determine anchor position
             var parentNodeSize = figmaParentNode.size != null ? figmaParentNode.size : new Vector { x = 0, y = 0 };
-
-            // TODO - Implement SCALE constraint
 
             // Modify anchor position according to constraint
             var anchoredPosition = targetRectTransform.anchoredPosition;
@@ -185,6 +186,31 @@ namespace FigCraftBridge.Editor.Nodes
                     break;
             }
 
+            ApplyScaleConstraint(targetRectTransform, figmaNode, parentNodeSize, origin);
+        }
+
+        /// <summary>
+        ///     A SCALE constraint keeps the layer's edges at the same fractions of its parent: anchors at those
+        ///     fractions, no offsets (stretched with fixed margins, as LEFT_RIGHT, it drifted once the parent grew).
+        ///     A turned layer keeps the margins: its box is not its rect.
+        /// </summary>
+        private static void ApplyScaleConstraint(RectTransform rt, Node figmaNode, Vector parentSize, Vector2 origin)
+        {
+            if (figmaNode.size == null || Mathf.Abs(Mathf.DeltaAngle(0f, rt.localEulerAngles.z)) > 0.01f) return;
+            if (figmaNode.constraints.horizontal == LayoutConstraint.HorizontalLayoutConstraint.SCALE && parentSize.x > 0f)
+            {
+                rt.anchorMin = new Vector2(origin.x / parentSize.x, rt.anchorMin.y);
+                rt.anchorMax = new Vector2((origin.x + figmaNode.size.x) / parentSize.x, rt.anchorMax.y);
+                rt.offsetMin = new Vector2(0f, rt.offsetMin.y);
+                rt.offsetMax = new Vector2(0f, rt.offsetMax.y);
+            }
+            if (figmaNode.constraints.vertical == LayoutConstraint.VerticalLayoutConstraint.SCALE && parentSize.y > 0f)
+            {
+                rt.anchorMin = new Vector2(rt.anchorMin.x, 1f - (-origin.y + figmaNode.size.y) / parentSize.y);
+                rt.anchorMax = new Vector2(rt.anchorMax.x, 1f + origin.y / parentSize.y);
+                rt.offsetMin = new Vector2(rt.offsetMin.x, 0f);
+                rt.offsetMax = new Vector2(rt.offsetMax.x, 0f);
+            }
         }
 
         /// <summary>

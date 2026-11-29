@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.14] - 2026-11-29
+### Fixed
+- **SCALE constraint.** A layer with a SCALE constraint was anchored like LEFT_RIGHT / TOP_BOTTOM (fixed margins), so it
+  drifted once its parent grew at run time (a 200 × 100 bar at 100, 50 in a 400 × 200 card: card at 800 × 300 gave
+  600 × 200, FigCraft 400 × 150). Its anchors now sit at its edges' fractions of the parent, with no offsets. A turned
+  layer keeps the margins.
+
 ## [0.1.13] - 2026-11-29
 ### Fixed
 - **Clip content inside a turned frame.** A `RectMask2D` clips to an axis-aligned box in canvas space, so a clipping
