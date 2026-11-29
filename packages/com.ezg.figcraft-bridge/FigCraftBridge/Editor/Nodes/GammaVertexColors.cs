@@ -61,15 +61,35 @@ namespace FigCraftBridge.Editor.Nodes
             return unaware;
         }
 
-        private static bool Aware(Shader shader)
+        /// <summary>The shader, or a file it includes, reads <c>_UIVertexColorAlwaysGammaSpace</c>.</summary>
+        internal static bool Aware(Shader shader)
         {
             if (s_Aware.TryGetValue(shader, out var aware)) return aware;
             var path = AssetDatabase.GetAssetPath(shader);
-            aware = shader.name == "UI/Default" ||
-                    (path.EndsWith(".shader") && File.Exists(Path.GetFullPath(path)) &&
-                     File.ReadAllText(Path.GetFullPath(path)).Contains(ShaderFlag));
+            aware = shader.name == "UI/Default" || (path.EndsWith(".shader") && ReadsFlag(path, new HashSet<string>()));
             s_Aware[shader] = aware;
             return aware;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex s_Include =
+            new System.Text.RegularExpressions.Regex(@"#include\s+""([^""]+)""");
+
+        private static bool ReadsFlag(string path, HashSet<string> seen)
+        {
+            var full = Path.GetFullPath(path);
+            if (!seen.Add(full) || !File.Exists(full)) return false;
+            var text = File.ReadAllText(full);
+            if (text.Contains(ShaderFlag)) return true;
+            foreach (System.Text.RegularExpressions.Match m in s_Include.Matches(text))
+            {
+                var include = m.Groups[1].Value;
+                // Built-in includes (UnityCG.cginc…) resolve in the Editor install and never read the flag
+                var candidate = include.StartsWith("Packages/") || include.StartsWith("Assets/")
+                    ? include
+                    : Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, include);
+                if (ReadsFlag(candidate, seen)) return true;
+            }
+            return false;
         }
     }
 }

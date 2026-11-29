@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.15] - 2026-11-29
+### Added
+- **Project-wide gamma vertex colour audit**: `Tools~/figcraft_gamma.py` / batch entry
+  `FigCraftBridge.Editor.Gamma.GammaAudit.Run` / `GammaAudit.Audit` in an open Editor. Lists canvases in prefabs and
+  scenes with `vertexColorAlwaysGammaSpace` off (`--fix` turns it on and saves; a canvas in a nested prefab instance
+  is fixed in its own prefab unless the instance overrides the flag), scripts that make a canvas at run time without
+  setting it, and UI shaders that ignore `_UIVertexColorAlwaysGammaSpace`, with their materials and users
+  (one project: 571 prefabs, 18 scenes, 160 canvases in 20 s).
+### Fixed
+- A shader that reads `_UIVertexColorAlwaysGammaSpace` in a file it includes (a TMP `.cginc`) no longer counts as
+  ignoring the flag.
+
 ## [0.1.14] - 2026-11-29
 ### Fixed
 - **SCALE constraint.** A layer with a SCALE constraint was anchored like LEFT_RIGHT / TOP_BOTTOM (fixed margins), so it

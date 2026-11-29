@@ -14,7 +14,7 @@ Feature Hub (**Ezg > Feature Hub**, UPM Packages tab), or add it directly:
 "scopedRegistries": [
   { "name": "Easygoing code base", "url": "https://upm-registry-worker.developer-a1f.workers.dev", "scopes": ["com.ezg"] }
 ],
-"dependencies": { "com.ezg.figcraft-bridge": "0.1.14" }
+"dependencies": { "com.ezg.figcraft-bridge": "0.1.15" }
 ```
 
 Requires Unity 6000.3 or newer and FigCraft's command-line tool `figcraft-cli` (found in
@@ -109,6 +109,23 @@ references left in the import folder, warnings, layout notes, turned-off graphic
 found and no reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
 (game node names never touched), `--wrap-min-lines`, `--restore`, `--clean`, `--build-target`, `--json` as above.
 In an open Editor call `FigCraftSkin.SkinJson(jobJson)`.
+
+## Gamma vertex colours across the project
+
+An import turns `Canvas.vertexColorAlwaysGammaSpace` on for the screens it writes; in a Linear project every other UI
+canvas of the game needs it too, or dark colours lose their channels. Audit (and fix) the whole project headless:
+
+```bash
+python3 <bridge>/Tools~/figcraft_gamma.py [--root Assets/Game] [--fix]
+```
+
+It lists canvases in prefabs and scenes with the flag off (`--fix` turns it on and saves them; a canvas inside a
+nested prefab instance is fixed in its own prefab), scripts that make a canvas at run time without setting it
+(`file:line`, fixed by hand), and UI shaders that ignore `_UIVertexColorAlwaysGammaSpace` (the shader file and the
+files it includes are read), with their materials and users. Report: `Library/FigCraftBridge/gamma-audit.json`;
+exit 0 = nothing left, 1 = findings, 2 = could not run. Batch entry `FigCraftBridge.Editor.Gamma.GammaAudit.Run`
+(`FCB_GAMMA_ROOTS`, `FCB_GAMMA_FIX=1`, `FCB_GAMMA_REPORT`); in an open Editor `GammaAudit.Audit(roots, fix)` (scenes
+are checked in batch mode only).
 
 ## How it reads FigCraft
 
