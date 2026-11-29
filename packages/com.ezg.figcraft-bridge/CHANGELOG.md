@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.11] - 2026-11-29
+### Fixed
+- **Long text in a fixed width box shorter than two lines.** FigCraft breaks a fixed width text at word boundaries
+  once it is wider than its box, whatever the box height (the lines overflow below); the importer set every box under
+  two lines NoWrap, so a long name ran out of its box on one line (a 1000 × 210 box at size 84: visual check
+  0.842 → 0.977 on that block). A box under two lines now wraps when its text has a break point and TMP sets it more
+  than 1.15 × the box width; a shorter overflow stays on one line (TMP advances differ from FigCraft's by a few %).
+
 ## [0.1.10] - 2026-11-29
 ### Added
 - **Skin target mode**: put an imported screen onto an existing game prefab (built by code or by hand) instead of

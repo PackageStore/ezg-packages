@@ -119,9 +119,10 @@ namespace FigCraftBridge.Editor.Nodes
                     if (node.style.italic) text.fontStyle |= FontStyles.Italic;
 
                     // Auto width never wraps. A box one line tall shows one line in FigCraft, which never
-                    // breaks inside a word; TMP's wider advances would break "PLAY" into "PLA / Y".
+                    // breaks inside a word; TMP's wider advances would break "PLAY" into "PLA / Y". A fixed
+                    // width box still wraps in FigCraft when its words are far wider than the box, whatever its height.
                     text.textWrappingMode = node.style.textAutoResize == TypeStyle.TextAutoResize.WIDTH_AND_HEIGHT ||
-                                            IsSingleLineBox(node, text.font)
+                                            IsSingleLineBox(node, text.font) && !WrapsInFixedWidth(text, node)
                         ? TextWrappingModes.NoWrap
                         : TextWrappingModes.Normal;
 
@@ -383,6 +384,23 @@ namespace FigCraftBridge.Editor.Nodes
                 : node.style.fontSize * 1.2f;
             return lineHeight > 0f && node.size.y < lineHeight * 1.9f;
         }
+
+        /// <summary>
+        ///     FigCraft breaks a fixed width text at word boundaries once it is wider than its box, even when the box holds
+        ///     one line (the text overflows below). True when the text has a break point and TMP sets it more than
+        ///     <see cref="WrapWidthMargin" /> wider than the box: a margin TMP's own advances never explain.
+        /// </summary>
+        private static bool WrapsInFixedWidth(TMP_Text text, Node node)
+        {
+            if (node.style.textAutoResize == TypeStyle.TextAutoResize.WIDTH_AND_HEIGHT || node.size == null || node.size.x <= 0f) return false;
+            var characters = node.characters ?? string.Empty;
+            if (characters.Trim().IndexOfAny(BreakChars) < 0) return false;
+            var width = text.GetPreferredValues(characters, float.PositiveInfinity, float.PositiveInfinity).x;
+            return width > node.size.x * WrapWidthMargin;
+        }
+
+        private static readonly char[] BreakChars = { ' ', '-','–', '—', '/' };
+        private const float WrapWidthMargin = 1.15f;
 
         private static bool IsCapHeightTrimmed(TypeStyle style)
         {
