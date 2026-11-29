@@ -448,7 +448,7 @@ namespace FigCraftBridge.Editor.Skin
                     var pivot = keepTurn ? new Vector2(0.5f, 0.5f) : src.pivot;
                     // Bottom-anchored: bottom pivot, so a panel the game grows at run time (a list) grows upward and the CTA row keeps its place
                     if (!keepTurn && anchorMin.y == 0f && anchorMax.y == 0f) pivot.y = 0f;
-                    SetWorldRect(dst, anchorMin, anchorMax, pivot, target);
+                    PlaceLike(dst, anchorMin, anchorMax, pivot, src);
                 }
 
                 if (dst.TryGetComponent(out ContentSizeFitter fitter) && fitter.enabled)
@@ -831,15 +831,15 @@ namespace FigCraftBridge.Editor.Skin
             var srcRt = (RectTransform)src;
             rt.localScale = srcRt.localScale;
             rt.localRotation = srcRt.localRotation;
-            SetWorldRect(rt, srcRt.anchorMin, srcRt.anchorMax, srcRt.pivot, WorldRect(srcRt));
+            PlaceLike(rt, srcRt.anchorMin, srcRt.anchorMax, srcRt.pivot, srcRt);
             // Decor inside a sibling game block anchors to that block, not to the parent's top-left: a block anchored to the
             // bottom or centre moves with the aspect ratio and a corner-anchored decor would drift off it
             var host = srcRt.anchorMin == DefaultAnchor && srcRt.anchorMax == DefaultAnchor ? HostSibling(ctx, g, rt) : null;
-            if (host != null) SetWorldRect(rt, host.anchorMin, host.anchorMax, srcRt.pivot, WorldRect(srcRt));
+            if (host != null) PlaceLike(rt, host.anchorMin, host.anchorMax, srcRt.pivot, srcRt);
             else if (srcRt.anchorMin == DefaultAnchor && srcRt.anchorMax == DefaultAnchor && g is RectTransform gRt
                      && Mathf.Abs(WorldRect(srcRt).center.x - WorldRect(gRt).center.x) <= ImportTolerance)
                 // Decor centred on its parent: centre anchor, or a page narrowed on 9:16 shifts it off the centred blocks
-                SetWorldRect(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), srcRt.pivot, WorldRect(srcRt));
+                PlaceLike(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), srcRt.pivot, srcRt);
             if (g.GetComponent<LayoutGroup>() != null)
             {
                 if (!copy.TryGetComponent(out LayoutElement el)) el = copy.AddComponent<LayoutElement>();
@@ -1111,25 +1111,44 @@ namespace FigCraftBridge.Editor.Skin
             return new Vector2(corners[0].x, corners[2].y);
         }
 
+        /// <summary>World box around the rect's four corners (a turned rect: the box around it).</summary>
         private static Rect WorldRect(RectTransform rt)
         {
             var corners = new Vector3[4];
             rt.GetWorldCorners(corners);
-            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
+            float xMin = float.MaxValue, yMin = float.MaxValue, xMax = float.MinValue, yMax = float.MinValue;
+            foreach (var c in corners)
+            {
+                xMin = Mathf.Min(xMin, c.x);
+                yMin = Mathf.Min(yMin, c.y);
+                xMax = Mathf.Max(xMax, c.x);
+                yMax = Mathf.Max(yMax, c.y);
+            }
+            return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
-        /// <summary>Sets anchors and pivot, then solves the offsets so the world rect is <paramref name="world" /> (any parent, no rotation).</summary>
-        private static void SetWorldRect(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Rect world)
+        /// <summary>
+        ///     Sets anchors and pivot, then puts <paramref name="rt" /> where <paramref name="src" /> is: the point at
+        ///     <paramref name="pivot" /> in <paramref name="src" />'s rect lands on the same world point, and the rect has
+        ///     <paramref name="src" />'s size in world units. Holds for turned layers, whose world box is not their rect
+        ///     (the world box is wider): set <paramref name="rt" />'s rotation and scale first.
+        /// </summary>
+        private static void PlaceLike(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, RectTransform src)
         {
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = pivot;
             var parent = (RectTransform)rt.parent;
-            var min = parent.InverseTransformPoint(new Vector3(world.xMin, world.yMin, parent.position.z));
-            var max = parent.InverseTransformPoint(new Vector3(world.xMax, world.yMax, parent.position.z));
+            var sr = src.rect;
+            var at = src.TransformPoint(new Vector3(sr.xMin + pivot.x * sr.width, sr.yMin + pivot.y * sr.height, 0f));
+            var p = parent.InverseTransformPoint(at);
+            float Ratio(float a, float b) => Mathf.Abs(b) > 1e-6f ? Mathf.Abs(a / b) : 1f;
+            var size = new Vector2(sr.width * Ratio(src.lossyScale.x, rt.lossyScale.x), sr.height * Ratio(src.lossyScale.y, rt.lossyScale.y));
             var pr = parent.rect;
-            rt.offsetMin = new Vector2(min.x - (pr.xMin + anchorMin.x * pr.width), min.y - (pr.yMin + anchorMin.y * pr.height));
-            rt.offsetMax = new Vector2(max.x - (pr.xMin + anchorMax.x * pr.width), max.y - (pr.yMin + anchorMax.y * pr.height));
+            var reference = new Vector2(pr.xMin + Mathf.Lerp(anchorMin.x, anchorMax.x, pivot.x) * pr.width,
+                pr.yMin + Mathf.Lerp(anchorMin.y, anchorMax.y, pivot.y) * pr.height);
+            rt.sizeDelta = size - Vector2.Scale(anchorMax - anchorMin, pr.size);
+            rt.anchoredPosition = (Vector2)p - reference;
             var local = rt.localPosition;
             rt.localPosition = new Vector3(local.x, local.y, 0f);
         }

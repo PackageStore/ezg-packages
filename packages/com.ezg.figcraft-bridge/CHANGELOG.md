@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.13] - 2026-11-29
+### Fixed
+- **Clip content inside a turned frame.** A `RectMask2D` clips to an axis-aligned box in canvas space, so a clipping
+  frame turned by other than a multiple of 90° (itself or an ancestor) cut its children along the wrong edges (a child
+  square inside a frame at -20° came out a sliver: visual check 0.948 → 0.992). Such a frame gets the stencil `Mask`
+  with a square mask sprite instead.
+- **Skin target, turned layers.** The world rect of a turned layer was read from two corners and solved as if the
+  layer were not turned, so a turned layer landed off its place and size (three layers at 45° / -60°: 157.7 px off →
+  0.0 px). The game node now takes the layer's pivot point and size in world units after its rotation is set; the box
+  used for anchoring and the rect check is the box around all four corners. Unturned layers land where they did
+  (six skinned screens: every node rect the same).
+
 ## [0.1.12] - 2026-11-29
 ### Fixed
 - **Kerning.** FigCraft kerns a text unless its kern feature is off; TMP kerns only by the pair records stored in the

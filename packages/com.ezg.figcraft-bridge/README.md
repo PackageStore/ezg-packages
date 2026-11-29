@@ -14,7 +14,7 @@ Feature Hub (**Ezg > Feature Hub**, UPM Packages tab), or add it directly:
 "scopedRegistries": [
   { "name": "Easygoing code base", "url": "https://upm-registry-worker.developer-a1f.workers.dev", "scopes": ["com.ezg"] }
 ],
-"dependencies": { "com.ezg.figcraft-bridge": "0.1.12" }
+"dependencies": { "com.ezg.figcraft-bridge": "0.1.13" }
 ```
 
 Requires Unity 6000.3 or newer and FigCraft's command-line tool `figcraft-cli` (found in

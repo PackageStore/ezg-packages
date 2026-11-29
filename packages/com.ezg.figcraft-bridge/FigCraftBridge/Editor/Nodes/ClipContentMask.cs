@@ -12,7 +12,9 @@ namespace FigCraftBridge.Editor.Nodes
     /// <summary>
     /// A frame with Figma "Clip content" clips every child to its bounds and corner radius. The UGUI
     /// equivalent sits on the same GameObject: <see cref="RectMask2D"/> for square corners, otherwise a
-    /// <see cref="Mask"/> whose graphic is a generated 9-sliced rounded rectangle.
+    /// <see cref="Mask"/> whose graphic is a generated 9-sliced rounded rectangle. A <see cref="RectMask2D"/>
+    /// clips to an axis-aligned box in canvas space, so a frame turned by other than a multiple of 90°
+    /// (itself or an ancestor) gets the <see cref="Mask"/> too.
     /// </summary>
     public static class ClipContentMask
     {
@@ -34,7 +36,7 @@ namespace FigCraftBridge.Editor.Nodes
             if (node.overflowDirection != Node.OverflowDirection.NONE) return; // scroll frames get their RectMask2D from the layout pass
 
             var radii = CornerRadii(node);
-            if (radii == Vector4.zero)
+            if (radii == Vector4.zero && !Turned(nodeGameObject.transform))
             {
                 RemoveComponent<Mask>(nodeGameObject);
                 var rectMask = UnityUiUtils.GetOrAddComponent<RectMask2D>(nodeGameObject);
@@ -72,6 +74,17 @@ namespace FigCraftBridge.Editor.Nodes
             image.enabled = true;
             var mask = UnityUiUtils.GetOrAddComponent<Mask>(nodeGameObject);
             mask.showMaskGraphic = hasVisibleFill;
+        }
+
+        /// <summary>The node or an ancestor is rotated by an angle that is not a multiple of 90°.</summary>
+        private static bool Turned(Transform transform)
+        {
+            for (var t = transform; t != null; t = t.parent)
+            {
+                var off = Mathf.Repeat(t.localEulerAngles.z, 90f);
+                if (off > 0.01f && off < 89.99f) return true;
+            }
+            return false;
         }
 
         /// <summary>Radii as (top left, top right, bottom right, bottom left), clamped to half the short side as Figma does.</summary>
