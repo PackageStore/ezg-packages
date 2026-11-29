@@ -14,7 +14,7 @@ Feature Hub (**Ezg > Feature Hub**, UPM Packages tab), or add it directly:
 "scopedRegistries": [
   { "name": "Easygoing code base", "url": "https://upm-registry-worker.developer-a1f.workers.dev", "scopes": ["com.ezg"] }
 ],
-"dependencies": { "com.ezg.figcraft-bridge": "0.1.0" }
+"dependencies": { "com.ezg.figcraft-bridge": "0.1.8" }
 ```
 
 Requires Unity 6000.3 or newer and FigCraft's command-line tool `figcraft-cli` (found in
@@ -31,6 +31,38 @@ assemblies, menu, settings asset (`Assets/FigCraftBridgeSettings.asset`) and cac
 3. Press **Refresh from file**, pick screens and components, then **Sync from .figcraft file**.
 
 Screens come from the page named `Screens`, components from `Components` (both settable).
+
+## Headless import (agents, CI)
+
+The window is for people; agents and CI import without it.
+
+```bash
+python3 <bridge>/Tools~/figcraft_import.py                # only the screens that changed; nothing changed = Unity is not opened
+python3 <bridge>/Tools~/figcraft_import.py Screen-A,Screen-B
+python3 <bridge>/Tools~/figcraft_import.py --all
+python3 <bridge>/Tools~/figcraft_import.py --list         # print which screens changed
+```
+
+`<bridge>` is the package folder (`Library/PackageCache/com.ezg.figcraft-bridge@<hash>`, or the path
+of a `file:` reference). Run it from the project root with no Editor open on the project. The script
+hashes each screen frame outside Unity with `figcraft-cli convert` (~0.2 s): its layer subtree without
+the frame's canvas position, every component it uses (transitively), the styles and variables it
+names and its image hashes, salted with the bridge version. It then runs Unity in batchmode for the
+changed screens only, prints a timing table and each screen's visual check, and records the hashes of
+the screens that passed in `Library/FigCraftBridge/import-state.json`; a failing screen is retried on
+the next run. Exit 0 = imported and every check passed; 1 = import error, low check or time-out
+(90 s + 9 s per screen, at least 180 s; a log silent for 180 s is a hang); 2 = could not run.
+`--help` lists the rest: `--file`, `--offline`, `--no-check`, `--seed`, `--build-target`, `--restore`
+(files Unity rewrites on open, put back from git when they were clean before), `--clean`, `--json`.
+
+Underneath is the batch entry `FigCraftBridge.Editor.Batch.FigCraftBatch.Import`
+(`-batchmode -executeMethod`), driven by environment variables: `FCB_FILE`, `FCB_SCREENS` (comma
+separated; empty = every screen), `FCB_ROOT`, `FCB_OFFLINE=1`, `FCB_CHECK=0`, `FCB_REPORT`. It writes a
+JSON report (`Library/FigCraftBridge/batch-report.json`: per screen the prefab, pass, lowest score,
+failing containers and crop folder, plus read / import / check seconds) and exits with the same
+codes. Every override lives in memory: the settings asset on disk is left byte for byte as it was.
+In an open Editor (an agent through Unity MCP) call `FigCraftBatch.RunAsync(new FigCraftBatch.Options { ... })`,
+which returns the same report.
 
 ## How it reads FigCraft
 

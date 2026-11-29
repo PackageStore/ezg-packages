@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.8] - 2026-11-29
+### Added
+- **Headless import for agents and CI.** `FigCraftBridge.Editor.Batch.FigCraftBatch.Import` is a batch entry
+  (`-batchmode -executeMethod`) driven by `FCB_FILE`, `FCB_SCREENS`, `FCB_ROOT`, `FCB_OFFLINE`, `FCB_CHECK` and
+  `FCB_REPORT`: it reads the file, imports the named screens, runs the visual check on each, writes a JSON report
+  (per screen: prefab, pass, lowest score, failing containers, crop folder; read, import and check seconds) and
+  exits 0 / 1 / 2. `FigCraftBatch.RunAsync` does the same in an open Editor and returns the report.
+- **Import only the screens that changed.** `Tools~/figcraft_import.py` hashes each screen frame outside Unity
+  with `figcraft-cli convert` (layer subtree without the canvas position, components used transitively, styles,
+  variables, image hashes, salted with the bridge version), opens Unity only for the changed screens and records
+  the hashes of the screens that passed; nothing changed costs ~0.2 s and no Unity start. Time limit, silent-log
+  hang detection, files Unity rewrites put back from git (`--restore`), timing table, `--json` result.
+### Fixed
+- **A batch run no longer rewrites the settings asset.** The importer saves the asset when it refreshes its page,
+  screen and component lists; the batch entry puts the file back byte for byte and reloads it at the end, so
+  overrides for one run never reach git.
+- README: the install snippet named 0.1.0; the headless route is documented.
+
 ## [0.1.7] - 2026-11-28
 Import of 39 screens of a Linear project against 0.1.6: 113.0 s → 34.1 s (45.5 s on the first run, before the
 shape cache fills); all 39 pass with the same visual check minimum on every screen. Without the three linear-alpha
