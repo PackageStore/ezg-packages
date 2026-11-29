@@ -37,6 +37,23 @@ namespace FigCraftBridge.Editor.Fonts
     }
 
 
+    /// <summary>
+    /// A design font family drawn in Unity with a given font asset, e.g. a family extended for one
+    /// language whose base family's asset reaches the extra glyphs through its fallback list.
+    /// </summary>
+    [System.Serializable]
+    public class FontAlias
+    {
+        [Tooltip("Font family in the design file, e.g. Cinzel Viet.")]
+        public string Family;
+
+        [Tooltip("Font weight (100-900); 0 = every weight of the family.")]
+        public int Weight;
+
+        public TMP_FontAsset FontAsset;
+    }
+
+
     public class FigmaFontMap
     {
         public List<FigmaFontMapEntry> FontMapEntries = new List<FigmaFontMapEntry>();
@@ -73,8 +90,12 @@ namespace FigCraftBridge.Editor.Fonts
         ///     When set, every text in the document uses this asset: no project search, no Google
         ///     Fonts download. The characters the document uses are still baked into it.
         /// </param>
+        /// <param name="fontAliases">
+        ///     Family (and optional weight) to font asset pairs checked before the project search,
+        ///     for a design family the project draws with another asset.
+        /// </param>
         public static async Task<FigmaFontMap> GenerateFontMapForDocument(FigmaFile figmaFile, bool enableGoogleFontsDownload,
-            TMP_FontAsset fontOverride = null)
+            TMP_FontAsset fontOverride = null, IList<FontAlias> fontAliases = null)
         {
             var fontMap = new FigmaFontMap();
             var textNodes = new List<Node>();
@@ -131,7 +152,8 @@ namespace FigCraftBridge.Editor.Fonts
 
             foreach (var fontMapEntry in fontMap.FontMapEntries)
             {
-                fontMapEntry.FontAsset = await ResolveFontAsset(fontMapEntry, allProjectFontAssets, enableGoogleFontsDownload);
+                fontMapEntry.FontAsset = FindAlias(fontAliases, fontMapEntry) ??
+                                         await ResolveFontAsset(fontMapEntry, allProjectFontAssets, enableGoogleFontsDownload);
                 if (fontMapEntry.FontAsset == null) continue;
                 EnsureEffectPadding(fontMapEntry);
                 BakeRequiredCharacters(fontMapEntry);
@@ -196,6 +218,27 @@ namespace FigCraftBridge.Editor.Fonts
             return fontAsset.sourceFontFile != null;
         }
 
+        /// <summary>An alias for the exact weight wins over one for every weight (weight 0).</summary>
+        private static TMP_FontAsset FindAlias(IList<FontAlias> fontAliases, FigmaFontMapEntry fontMapEntry)
+        {
+            if (fontAliases == null || string.IsNullOrEmpty(fontMapEntry.FontFamily)) return null;
+
+            var family = NormaliseFontName(fontMapEntry.FontFamily);
+            var matches = fontAliases.Where(alias => alias != null && alias.FontAsset != null &&
+                                                     NormaliseFontName(alias.Family) == family &&
+                                                     (alias.Weight == 0 || alias.Weight == fontMapEntry.FontWeight)).ToList();
+            var match = matches.FirstOrDefault(alias => alias.Weight == fontMapEntry.FontWeight) ?? matches.FirstOrDefault();
+            if (match == null) return null;
+
+            if (!IsUsable(match.FontAsset))
+            {
+                Debug.LogWarning($"[FontManager] FontAliases maps '{fontMapEntry.FontFamily}' to '{match.FontAsset.name}', " +
+                                 "a dynamic font asset whose source font file is missing. Ignoring the alias.");
+                return null;
+            }
+            return match.FontAsset;
+        }
+
         private static TMP_FontAsset FindProjectFont(List<TMP_FontAsset> projectFonts, string fontFamily, int fontWeight)
         {
             var family = NormaliseFontName(fontFamily);
@@ -213,21 +256,24 @@ namespace FigCraftBridge.Editor.Fonts
         }
 
         /// <summary>
-        /// Adds every character the document uses to the font atlas, and names the ones the font
-        /// file itself has no glyph for - the only characters TextMeshPro must fall back for.
+        /// Adds every character the document uses to the font atlas. A character the font file has
+        /// no glyph for is drawn by TextMeshPro from a fallback (the font asset's own fallback list,
+        /// then the TMP Settings fallback list and default font), so only one no fallback covers
+        /// either is reported: as a warning, since the import itself is fine.
         /// </summary>
         private static void BakeRequiredCharacters(FigmaFontMapEntry fontMapEntry)
         {
-            var missingUnicodes = TextMeshProFontUtils.AddCharactersToFont(fontMapEntry.FontAsset, fontMapEntry.RequiredCharacters);
+            var notInFont = TextMeshProFontUtils.AddCharactersToFont(fontMapEntry.FontAsset, fontMapEntry.RequiredCharacters);
             EditorUtility.SetDirty(fontMapEntry.FontAsset);
 
+            var missingUnicodes = TextMeshProFontUtils.NotInFallbacks(fontMapEntry.FontAsset, notInFont);
             if (missingUnicodes.Length == 0) return;
 
             var missingCharacters = string.Join(" ", missingUnicodes.Select(unicode => char.ConvertFromUtf32((int)unicode)));
-            Debug.LogError($"[FontManager] '{fontMapEntry.FontAsset.name}' could not bake " +
-                           $"{missingUnicodes.Length} character(s) the document uses: {missingCharacters}. " +
-                           "The font file has no glyph for them (or the atlas is full and multi-atlas is off). " +
-                           "TextMeshPro renders these from a fallback font. Choose a family in Figma that covers them.");
+            Debug.LogWarning($"[FontManager] '{fontMapEntry.FontAsset.name}' has no glyph for " +
+                             $"{missingUnicodes.Length} character(s) the document uses, and no fallback font covers them: " +
+                             $"{missingCharacters}. They draw as boxes. Add a fallback font asset that has them " +
+                             "(font asset or TMP Settings fallback list), or choose a family in FigCraft that covers them.");
         }
 
         static string StripFontDetailsFromName(TMP_FontAsset fontAsset)

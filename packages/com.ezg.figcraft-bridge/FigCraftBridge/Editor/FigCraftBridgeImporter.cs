@@ -729,7 +729,7 @@ namespace FigCraftBridge.Editor
             // Generate font mapping data
             var figmaFontMapTask = FontManager.GenerateFontMapForDocument(figmaFile,
                 s_FigCraftBridgeSettings.EnableGoogleFontsDownloads && !offline,
-                s_FigCraftBridgeSettings.FontOverride);
+                s_FigCraftBridgeSettings.FontOverride, s_FigCraftBridgeSettings.FontAliases);
             await figmaFontMapTask;
             var fontMap = figmaFontMapTask.Result;
 

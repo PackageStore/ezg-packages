@@ -5,6 +5,7 @@ using TMPro;
 using UnityEditor;
 using UnityEngine;
 using FigCraftBridge.Editor.FigmaApi;
+using FigCraftBridge.Editor.Fonts;
 using FigCraftBridge.Editor.Source;
 using FigCraftBridge.Editor.Utils;
 
@@ -179,6 +180,10 @@ namespace FigCraftBridge.Editor.Settings
         [Tooltip("Font TMP dùng cho mọi text, bỏ qua font của Figma và không tải Google Fonts.\n" +
                  "Ví dụ: font duy nhất của project.")]
         public TMP_FontAsset FontOverride;
+
+        [Tooltip("Family FigCraft → font TMP, xét trước khi tìm font theo tên trong project. Weight 0 = mọi độ đậm.\n" +
+                 "Ví dụ: Cinzel Viet (bản Cinzel thêm chữ Việt) → Cinzel-Bold SDF, chữ Việt lấy từ fallback của nó.")]
+        public List<FontAlias> FontAliases = new List<FontAlias>();
 
         [Tooltip("ContentSizeFitter: rect bám chữ (nếp 0.2). FixedRectAutoSize: rect cố định có lề, chữ tự co, dư thì cắt bằng dấu ba chấm.\n" +
                  "Ví dụ: FixedRectAutoSize khi font thật khác font Figma.")]

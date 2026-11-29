@@ -194,6 +194,50 @@ namespace FigCraftBridge.Editor.Source
             return map;
         }
 
+        /// <summary>
+        ///     <c>inspect_document</c> leaves out <c>textCase</c> on some text layers (a text inside an instance whose
+        ///     style sets the case), so they imported in the sample's own case while FigCraft draws them upper case.
+        ///     Each text layer without one gets the case from the archive. Returns the number of layers filled.
+        /// </summary>
+        public static int FillTextCase(JObject document, IReadOnlyDictionary<long, string> textCase)
+        {
+            if (textCase == null || textCase.Count == 0) return 0;
+            var filled = 0;
+            void Walk(JObject node)
+            {
+                if (node.Value<string>("type") == "TEXT" && node["textCase"] == null && textCase.TryGetValue(Id(node), out var value))
+                {
+                    node["textCase"] = value;
+                    filled++;
+                }
+                foreach (var child in Children(node)) Walk(child);
+            }
+            foreach (var page in (document["pages"] as JArray ?? new JArray()).OfType<JObject>())
+                foreach (var child in Children(page)) Walk(child);
+            return filled;
+        }
+
+        /// <summary>
+        ///     Layer id -> case of every text layer in an archive's <c>document.json</c> (<c>style.case</c>, the layer's
+        ///     resolved style), in <c>inspect_document</c>'s spelling.
+        /// </summary>
+        public static Dictionary<long, string> ReadTextCase(JObject archiveDocument)
+        {
+            var map = new Dictionary<long, string>();
+            if (!(archiveDocument?["nodes"] is JObject nodes)) return map;
+            foreach (var property in nodes.Properties())
+            {
+                if (!(property.Value is JObject layer) || layer.Value<string>("type") != "text" ||
+                    !long.TryParse(property.Name, out var id) || !(layer.SelectToken("style.case") is JToken value) ||
+                    value.Type != JTokenType.String) continue;
+                map[id] = value.Value<string>().Replace("_", string.Empty).ToLowerInvariant() switch
+                {
+                    "upper" => "upper", "lower" => "lower", "title" => "title", "smallcaps" => "smallCaps", _ => "original",
+                };
+            }
+            return map;
+        }
+
         static IEnumerable<JObject> Children(JObject node) => (node["children"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
 
         static long Id(JObject node) => node.Value<long>("id");

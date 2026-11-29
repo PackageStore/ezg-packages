@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.9] - 2026-11-29
+### Added
+- **`FontAliases`** in the settings asset: design family (and weight, 0 = every weight) → TMP font asset, checked
+  before the project search by family name. For a family extended for one language (e.g. `Cinzel Viet`, Cinzel
+  plus Vietnamese) whose glyphs the game draws through the base family's asset and its fallback list: the design
+  file names the full family, so FigCraft renders every glyph, and Unity keeps the game's asset.
+### Fixed
+- **Text case of texts inside instances.** `inspect_document` leaves out `textCase` on a text inside an instance whose
+  text style sets the case, so an upper-case button label imported in its sample case ("Về Chốn Trú" where FigCraft
+  draws "VỀ CHỐN TRÚ"). The case now comes from the archive's `document.json` (`style.case`) for every text layer
+  without one, as `align_v` and kern already do.
+- **Characters a fallback font draws are no longer reported as errors** (ported from figma-bridge): only characters
+  that no fallback covers either (font asset fallback list, TMP Settings fallbacks, default font) are listed, as a
+  warning.
+
 ## [0.1.8] - 2026-11-29
 ### Added
 - **Headless import for agents and CI.** `FigCraftBridge.Editor.Batch.FigCraftBatch.Import` is a batch entry

@@ -29,7 +29,7 @@ namespace FigCraftBridge.Editor.Settings
             }),
             ("Text", new[]
             {
-                "FontOverride", "EnableGoogleFontsDownloads", "TextFitMode",
+                "FontOverride", "FontAliases", "EnableGoogleFontsDownloads", "TextFitMode",
                 "TextWidthPadding", "TextHeightPadding", "CharacterSpacing"
             }),
             ("Sprites", new[]
