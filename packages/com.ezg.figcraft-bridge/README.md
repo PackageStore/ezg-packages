@@ -162,6 +162,11 @@ Known gaps (improve in later versions): rotated layers use FigCraft's x/y as the
 gradient handles come from FigCraft's `from`/`to`/`width`; per-character text styles are not read;
 no prototype links are read from FigCraft interactions.
 
+A file that uses a FigCraft library (`library.add` / `library.place`) is self-contained: FigCraft keeps read-only
+copies of the library masters on a hidden page, `Library components`, and the bridge reads that page as a source of
+components like any other. figcraft-cli 0.19+ runs headless confined to automation roots: the bridge passes the
+project folder (write) and the file's folder (read).
+
 ## Settings
 
 The settings asset drives every path and toggle. The fields below sit in closed foldouts of the window. The fields worth knowing:

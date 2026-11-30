@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.19] - 2026-11-30
+### Fixed
+- **figcraft-cli 0.19.** Its headless `mcp` exits unless it gets `--automation-read-root` and `--automation-write-root`
+  (and may route calls to the open app without `--headless`): every read failed with "figcraft-cli exited". A CLI
+  whose `mcp --help` lists them now starts `mcp --headless` with the project folder as write root and the file's
+  folder (or the project) as read root; an older CLI still starts plain `mcp`.
+- **Library instances.** A file that uses a FigCraft library keeps read-only copies of the masters on a hidden page
+  (`Library components`) that `inspect_document` does not list: its instances had no main component and imported
+  empty. Pages the saved archive holds but the listing leaves out are now read too (`get_node`), so library masters
+  import as components like those of the `Components` page.
+
 ## [0.1.18] - 2026-11-30
 ### Added
 - **Skin makes missing nodes.** A layer whose `unity` tag names a game node the prefab lacks makes it (a RectTransform

@@ -71,6 +71,7 @@ namespace FigCraftBridge.Editor.Source
                                  "image fills from the saved file. Save in FigCraft when an image changed.");
 
             var archiveDocument = ReadArchiveDocument();
+            AddUnlistedPages(cli, doc, archiveDocument);
             FigCraftToRest.FillTextAlignVertical(doc, FigCraftToRest.ReadTextAlignVertical(archiveDocument));
             FigCraftToRest.FillTextKern(doc, FigCraftToRest.ReadTextKern(archiveDocument));
             FigCraftToRest.FillTextCase(doc, FigCraftToRest.ReadTextCase(archiveDocument));
@@ -153,6 +154,34 @@ namespace FigCraftBridge.Editor.Source
                 Debug.LogWarning($"[FigCraftBridge] {unplaced.Count} render(s) could not be placed by their pixels and use the " +
                                  "render box computed from strokes and effects: " + string.Join(", ", unplaced));
             return new FigmaServerRenderData { err = null, images = images };
+        }
+
+        /// <summary>
+        ///     Pages the file holds but <c>inspect_document</c> does not list: the hidden <c>Library components</c> page
+        ///     where FigCraft keeps read-only copies of the library masters a file's instances use. Without them those
+        ///     instances have no main component and import empty.
+        /// </summary>
+        void AddUnlistedPages(FigCraftCli cli, JObject doc, JObject archive)
+        {
+            if (!(archive?["nodes"] is JObject nodes) || !(doc["pages"] is JArray pages)) return;
+            var listed = new HashSet<long>(pages.OfType<JObject>().Select(p => p.Value<long?>("id") ?? -1));
+            foreach (var prop in nodes.Properties())
+            {
+                if (!(prop.Value is JObject node) || node.Value<string>("type") != "page") continue;
+                var id = node.Value<long?>("id") ?? -1;
+                if (id < 0 || listed.Contains(id)) continue;
+                var page = cli.Call("get_node", WithDocument(new JObject
+                {
+                    ["id"] = id,
+                    ["depth"] = 1000,
+                    ["maxBytes"] = MaxDocumentBytes,
+                }), DocumentTimeout) as JObject;
+                if (page == null) continue;
+                if (FindTruncated(new JArray(page)) is string cut)
+                    throw new FigCraftCliException($"FigCraft cut the layer tree at '{cut}' on page {node.Value<string>("name")}.");
+                pages.Add(page);
+                Debug.Log($"[FigCraftBridge] Read unlisted page '{node.Value<string>("name")}' ({page["children"]?.Count() ?? 0} layers): library masters");
+            }
         }
 
         /// <summary>
@@ -299,7 +328,8 @@ namespace FigCraftBridge.Editor.Source
             }
             if (string.IsNullOrEmpty(_filePath) || !File.Exists(_filePath))
                 throw new FigCraftCliException(FigCraftSourceText.NoFileBody(_filePath));
-            _cli = FigCraftCli.Start(_cliPath, null);
+            // figcraft-cli 0.19+ confines a headless session: the project (renders, checks) is written, the file's folder read
+            _cli = FigCraftCli.Start(_cliPath, null, new[] { Path.GetDirectoryName(Path.GetFullPath(_filePath)) });
             var opened = _cli.Call("open_file", new JObject { ["path"] = _filePath }, DocumentTimeout);
             _document = opened.SelectToken("document.id") ?? new JValue(_filePath);
             return _cli;

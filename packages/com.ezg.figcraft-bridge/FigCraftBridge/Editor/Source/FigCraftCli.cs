@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -57,18 +58,74 @@ namespace FigCraftBridge.Editor.Source
             return null;
         }
 
+        static bool IsUnder(string path, string root)
+        {
+            var p = path.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var r = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return p.StartsWith(r, StringComparison.Ordinal);
+        }
+
         public static string ExpandHome(string path) =>
             path.StartsWith("~/", StringComparison.Ordinal)
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Substring(2))
                 : path;
 
-        /// <param name="attachPort">Null: a headless session; a port: the app started with <c>--control &lt;port&gt;</c>.</param>
-        public static FigCraftCli Start(string executable, int? attachPort)
+        static readonly Dictionary<string, bool> s_Confined = new Dictionary<string, bool>();
+
+        /// <summary>
+        ///     Whether this CLI's headless MCP session takes automation roots (figcraft-cli 0.19+ requires them and may
+        ///     otherwise route calls to the open app); read once per executable from <c>mcp --help</c>.
+        /// </summary>
+        static bool TakesRoots(string executable)
         {
+            lock (s_Confined)
+            {
+                if (s_Confined.TryGetValue(executable, out var known)) return known;
+                var takes = false;
+                try
+                {
+                    using var help = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = executable, Arguments = "mcp --help", UseShellExecute = false, RedirectStandardOutput = true,
+                        RedirectStandardError = true, CreateNoWindow = true,
+                    });
+                    if (help != null)
+                    {
+                        var text = help.StandardOutput.ReadToEnd() + help.StandardError.ReadToEnd();
+                        help.WaitForExit(5000);
+                        takes = text.Contains("--automation-write-root") && text.Contains("--headless");
+                    }
+                }
+                catch (Exception) { }
+                s_Confined[executable] = takes;
+                return takes;
+            }
+        }
+
+        static string Quote(string arg) => "\"" + arg.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+        /// <param name="attachPort">Null: a headless session; a port: the app started with <c>--control &lt;port&gt;</c>.</param>
+        /// <param name="readRoots">Folders a headless session may read (with <paramref name="writeRoots" />, which it may also write).</param>
+        /// <param name="writeRoots">Folders a headless session may read and write; default the project folder.</param>
+        public static FigCraftCli Start(string executable, int? attachPort, IEnumerable<string> readRoots = null, IEnumerable<string> writeRoots = null)
+        {
+            var arguments = attachPort.HasValue ? $"mcp --attach {attachPort.Value}" : "mcp";
+            if (!attachPort.HasValue && TakesRoots(executable))
+            {
+                var writes = (writeRoots ?? new[] { Directory.GetCurrentDirectory() }).Select(Path.GetFullPath).Where(Directory.Exists).Distinct().ToList();
+                // The CLI wants at least one root of each kind, also when a write root already covers what is read
+                var reads = (readRoots ?? Array.Empty<string>()).Select(Path.GetFullPath).Where(Directory.Exists)
+                    .Where(r => !writes.Any(w => IsUnder(r, w))).Distinct().ToList();
+                if (reads.Count == 0) reads.AddRange(writes);
+                var sb = new StringBuilder("mcp --headless");
+                foreach (var r in reads) sb.Append(" --automation-read-root ").Append(Quote(r));
+                foreach (var w in writes) sb.Append(" --automation-write-root ").Append(Quote(w));
+                arguments = sb.ToString();
+            }
             var info = new ProcessStartInfo
             {
                 FileName = executable,
-                Arguments = attachPort.HasValue ? $"mcp --attach {attachPort.Value}" : "mcp",
+                Arguments = arguments,
                 UseShellExecute = false,
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
