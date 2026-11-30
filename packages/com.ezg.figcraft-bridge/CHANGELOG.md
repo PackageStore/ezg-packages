@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.18] - 2026-11-30
+### Added
+- **Skin makes missing nodes.** A layer whose `unity` tag names a game node the prefab lacks makes it (a RectTransform
+  under the node the rest of the tag names), in FigCraft's child order; a text layer's node gets a TextMeshProUGUI.
+  `--no-create` / job `create = false` keeps the old unresolved failure. Report: `created`.
+- **`component` tag.** Components the game node must have (`Button`, `ScrollRect`, a full type name), added when
+  missing; a made or tagged Selectable targets its own Graphic or a clear touch area.
+- **`bind` tag.** Fills controller fields from the design: `field`, `field[i]`, `field[]`, `Type.field` (Unity
+  `m_Field` too), through `SerializedObject`. A missing field, a wrong type or a double bind fails the screen
+  (`bindErrors`, nothing saved). `[FigBind]` fields left empty are listed (`unbound`); report `bindings`.
+- **Stable layer ids.** `FigCraftBridge.Runtime.UI.FigCraftNodeId` (frame id, layer id) on every skinned node; the next
+  skin matches by id before the `unity` tag, so renaming, moving or re-tagging a layer keeps its node.
+- **Prune.** Marked nodes no layer takes are listed (`orphans`); `--prune off|delete` (job `prune`) turns off or
+  deletes those whose layer is gone. Unmarked, kept and still-used nodes are never touched.
+- EditMode tests (`Tests/Editor`, add the package to `testables`): made node, single and array binds, re-tag by id,
+  prune, bind errors.
+
 ## [0.1.17] - 2026-11-30
 ### Fixed
 - **Every layer under a layout-driven layer.** 0.1.16 kept only the direct children of a layout-driven layer (a list row)

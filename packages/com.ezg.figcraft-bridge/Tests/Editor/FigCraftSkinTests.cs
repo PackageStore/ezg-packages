@@ -1,0 +1,295 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using FigCraftBridge.Editor.Skin;
+using FigCraftBridge.Runtime.UI;
+using NUnit.Framework;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace FigCraftBridge.Tests
+{
+    /// <summary>Skin target mode: making missing nodes, component and bind tags, matching by layer id, prune.</summary>
+    public class FigCraftSkinTests
+    {
+        private const string Root = "Assets/FcbSkinTests";
+        private const string ImportRoot = Root + "/Import";
+        private const string Imported = ImportRoot + "/Screen-Test.prefab";
+        private const string Game = Root + "/screen_test.prefab";
+        private const string Output = "Library/FigCraftBridge/skin-tests";
+
+        private struct Layer
+        {
+            public int Id, Parent;
+            public string Name, Unity, Component, Bind;
+            public float X, Y, W, H;
+            public bool Text;
+        }
+
+        [SetUp]
+        public void SetUp()
+        {
+            AssetDatabase.DeleteAsset(Root);
+            AssetDatabase.CreateFolder("Assets", "FcbSkinTests");
+            AssetDatabase.CreateFolder(Root, "Import");
+            MakeGamePrefab();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            AssetDatabase.DeleteAsset(Root);
+        }
+
+        [Test]
+        public void MakesMissingNodeWithComponentsAndBindsFields()
+        {
+            var report = Skin(Layers());
+            Assert.IsTrue(report.ok, Describe(report));
+            Assert.AreEqual(2, report.counts.created, Describe(report));
+
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var c = go.GetComponent<SkinTestController>();
+                var made = go.transform.Find("Panel/New");
+                Assert.NotNull(made, "Panel/New made");
+                Assert.NotNull(made.GetComponent<Button>());
+                Assert.AreSame(made.GetComponent<Button>(), c.NewButton);
+                Assert.AreSame(go.transform.Find("Panel/Close").GetComponent<Button>(), c.Close);
+                Assert.AreSame(go.transform.Find("Panel").gameObject, c.Panel);
+                var label = made.Find("Label");
+                Assert.NotNull(label, "Panel/New/Label made");
+                Assert.AreEqual("NEW", label.GetComponent<TextMeshProUGUI>().text);
+                var mark = made.GetComponent<FigCraftNodeId>();
+                Assert.AreEqual(4, mark.id);
+                Assert.AreEqual(1, mark.frame);
+                Assert.IsTrue(mark.created);
+                Assert.That(report.unbound.Any(u => u.Contains("_missing")), Describe(report));
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        [Test]
+        public void BindsArraysInLayerOrderAndByIndex()
+        {
+            var layers = Layers();
+            Set(layers, 3, (ref Layer l) => l.Bind = "_close, _tabs[]");
+            Set(layers, 4, (ref Layer l) => l.Bind = "SkinTestController._newButton; _tabs[]");
+            var report = Skin(layers);
+            Assert.IsTrue(report.ok, Describe(report));
+
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var c = go.GetComponent<SkinTestController>();
+                Assert.AreEqual(2, c.Tabs.Length);
+                Assert.AreSame(c.Close, c.Tabs[0]);
+                Assert.AreSame(c.NewButton, c.Tabs[1]);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+
+            Set(layers, 3, (ref Layer l) => l.Bind = "_close, _tabs[1]");
+            Set(layers, 4, (ref Layer l) => l.Bind = "_newButton, _tabs[0]");
+            report = Skin(layers);
+            Assert.IsTrue(report.ok, Describe(report));
+            go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var c = go.GetComponent<SkinTestController>();
+                Assert.AreSame(c.NewButton, c.Tabs[0]);
+                Assert.AreSame(c.Close, c.Tabs[1]);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        [Test]
+        public void RetaggedLayerKeepsItsNodeById()
+        {
+            var layers = Layers();
+            Assert.IsTrue(Skin(layers).ok);
+            // The layer moved in FigCraft: its path tag no longer names the node the first skin made
+            Set(layers, 4, (ref Layer l) => l.Unity = "screen_test/Panel/Renamed");
+            var report = Skin(layers);
+            Assert.IsTrue(report.ok, Describe(report));
+            Assert.AreEqual(0, report.counts.created, Describe(report));
+            Assert.GreaterOrEqual(report.counts.matchedById, 1);
+
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                Assert.IsNull(go.transform.Find("Panel/Renamed"));
+                Assert.AreSame(go.transform.Find("Panel/New").GetComponent<Button>(), go.GetComponent<SkinTestController>().NewButton);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        [Test]
+        public void PruneTouchesOnlyNodesWhoseLayerIsGone()
+        {
+            Assert.IsTrue(Skin(Layers()).ok);
+            var without = Layers().Where(l => l.Id != 4 && l.Id != 5).ToList();
+
+            var report = Skin(without);
+            Assert.IsTrue(report.ok, Describe(report));
+            Assert.AreEqual(2, report.counts.orphans, Describe(report));
+            Assert.AreEqual(0, report.counts.pruned);
+            Assert.NotNull(Find("Panel/New"), "no --prune: kept");
+
+            report = Skin(without, "off");
+            Assert.AreEqual(2, report.counts.pruned, Describe(report));
+            Assert.AreEqual(false, Find("Panel/New"), "--prune off");
+
+            report = Skin(without, "delete");
+            Assert.IsTrue(report.ok, Describe(report));
+            Assert.IsNull(Find("Panel/New"), "--prune delete");
+            Assert.NotNull(Find("Panel/Extra"), "a node no layer ever marked stays");
+        }
+
+        [Test]
+        public void BindErrorFailsAndSavesNothing()
+        {
+            var before = File.ReadAllText(Game);
+            var layers = Layers();
+            Set(layers, 3, (ref Layer l) => l.Bind = "_nope");
+            var report = Skin(layers);
+            Assert.IsFalse(report.ok);
+            Assert.That(report.bindErrors.Any(e => e.Contains("_nope")), Describe(report));
+            Assert.AreEqual(before, File.ReadAllText(Game), "prefab not saved");
+
+            Set(layers, 3, (ref Layer l) => l.Bind = "_close");
+            Set(layers, 6, (ref Layer l) => l.Bind = "_newButton");
+            Set(layers, 6, (ref Layer l) => l.Unity = "screen_test/Panel/Extra");
+            report = Skin(layers);
+            Assert.IsFalse(report.ok, "wrong type: Extra has no Button");
+            Assert.That(report.bindErrors.Any(e => e.Contains("Button")), Describe(report));
+        }
+
+        #region Fixtures
+
+        private static List<Layer> Layers() => new List<Layer>
+        {
+            new Layer { Id = 1, Parent = 0, Name = "Screen-Test", X = 0, Y = 0, W = 1080, H = 2400 },
+            new Layer { Id = 2, Parent = 1, Name = "Panel", Unity = "screen_test/Panel", Bind = "_panel", X = 140, Y = 600, W = 800, H = 900 },
+            new Layer { Id = 3, Parent = 2, Name = "Btn-Close", Unity = "Close", Bind = "_close", X = 840, Y = 620, W = 80, H = 80 },
+            new Layer { Id = 4, Parent = 2, Name = "Btn-New", Unity = "New", Component = "Button", Bind = "_newButton", X = 340, Y = 1300, W = 400, H = 140 },
+            new Layer { Id = 5, Parent = 4, Name = "Label", Unity = "Label", X = 380, Y = 1330, W = 320, H = 80, Text = true },
+            new Layer { Id = 6, Parent = 1, Name = "Title", X = 240, Y = 400, W = 600, H = 120, Text = true }
+        };
+
+        private static void Set(List<Layer> layers, int id, SetLayer change)
+        {
+            var i = layers.FindIndex(l => l.Id == id);
+            var l = layers[i];
+            change(ref l);
+            layers[i] = l;
+        }
+
+        private delegate void SetLayer(ref Layer layer);
+
+        /// <summary>Null when the game prefab has no node at <paramref name="path" />, else whether it is active.</summary>
+        private static bool? Find(string path)
+        {
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var t = go.transform.Find(path);
+                return t == null ? (bool?)null : t.gameObject.activeSelf;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        private static FigCraftSkin.Report Skin(List<Layer> layers, string prune = "")
+        {
+            MakeImportedPrefab(layers);
+            var nodes = layers.Select(l => new FigCraftSkin.NodeJob
+            {
+                id = l.Id, parent = l.Parent, name = l.Name, type = l.Text ? "text" : "frame", nth = 0,
+                unity = l.Unity ?? "", anchor = l.Unity != null ? AnchorOf(layers, l) : 0, skin = "", component = l.Component ?? "",
+                bind = l.Bind ?? "", x = l.X, y = l.Y, w = l.W, h = l.H, visible = true
+            }).ToArray();
+            var job = new FigCraftSkin.Job
+            {
+                output = Output, artFolder = Root + "/Art", importRoot = ImportRoot, prune = prune,
+                screens = new[] { new FigCraftSkin.ScreenJob { screen = "Screen-Test", imported = Imported, game = Game, nodes = nodes } }
+            };
+            FigCraftSkin.SkinJson(JsonUtility.ToJson(job));
+            return JsonUtility.FromJson<FigCraftSkin.Report>(File.ReadAllText(Path.Combine(Output, "Screen-Test.report.json")));
+        }
+
+        private static int AnchorOf(List<Layer> layers, Layer l)
+        {
+            for (var p = layers.FirstOrDefault(x => x.Id == l.Parent); p.Id != 0; p = layers.FirstOrDefault(x => x.Id == p.Parent))
+                if (p.Unity != null || p.Parent == 0) return p.Id;
+            return 0;
+        }
+
+        private static void MakeImportedPrefab(List<Layer> layers)
+        {
+            var made = new Dictionary<int, RectTransform>();
+            foreach (var l in layers)
+            {
+                var go = new GameObject(l.Name, typeof(RectTransform));
+                var rt = (RectTransform)go.transform;
+                if (l.Parent == 0) rt.sizeDelta = new Vector2(l.W, l.H);
+                else
+                {
+                    var parent = layers.First(x => x.Id == l.Parent);
+                    rt.SetParent(made[l.Parent], false);
+                    rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+                    rt.anchoredPosition = new Vector2(l.X - parent.X, -(l.Y - parent.Y));
+                    rt.sizeDelta = new Vector2(l.W, l.H);
+                }
+                if (l.Text) go.AddComponent<TextMeshProUGUI>().text = l.Name == "Label" ? "NEW" : "TITLE";
+                else if (l.Parent != 0) go.AddComponent<Image>().color = new Color(0.2f, 0.1f, 0.05f);
+                made[l.Id] = rt;
+            }
+            PrefabUtility.SaveAsPrefabAsset(made[1].gameObject, Imported);
+            Object.DestroyImmediate(made[1].gameObject);
+        }
+
+        private static void MakeGamePrefab()
+        {
+            var root = new GameObject("screen_test", typeof(RectTransform));
+            root.AddComponent<SkinTestController>();
+            var panel = Child(root.transform, "Panel");
+            panel.gameObject.AddComponent<Image>();
+            var close = Child(panel, "Close");
+            close.gameObject.AddComponent<Image>();
+            close.gameObject.AddComponent<Button>();
+            Child(panel, "Extra").gameObject.AddComponent<Image>();
+            PrefabUtility.SaveAsPrefabAsset(root, Game);
+            Object.DestroyImmediate(root);
+        }
+
+        private static RectTransform Child(Transform parent, string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        private static string Describe(FigCraftSkin.Report r) =>
+            $"unresolved: {string.Join(" | ", r.unresolved)}; bindErrors: {string.Join(" | ", r.bindErrors)}; created: {string.Join(" | ", r.created)}; " +
+            $"orphans: {string.Join(" | ", r.orphans)}; warnings: {string.Join(" | ", r.warnings.Take(8))}";
+
+        #endregion
+    }
+}

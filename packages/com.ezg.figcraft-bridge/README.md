@@ -84,6 +84,23 @@ Tag the design with FigCraft plugin data:
 | screen frame | `unityKeep` | game nodes left as they are, comma separated paths |
 | layer | `unity` | game node: path from the prefab root (`screen_x/Panel/Title`), or relative to the nearest tagged ancestor (`Title`, found by name suffix) |
 | layer | `skin` | `rect`: take only the rect; the game sprite and rotation stay |
+| layer | `component` | components the game node must have, comma separated (`Button`, `TextMeshProUGUI`, `ScrollRect`, `Toggle`, or a full type name); added when missing |
+| layer | `bind` | serialized fields the node fills, comma separated: `field` (a component on the prefab root, else on the node's nearest ancestor that has it), `Type.field` (the nearest component of that type; Unity's `m_Field` form is found too, e.g. `ScrollRect.content`), `field[i]` (one element), `field[]` (the whole array, in layer order) |
+
+FigCraft is the only source of layout: a tagged layer whose game node is missing makes it (a RectTransform child
+named by the tag's last segment, under the node the rest of the tag names; `--no-create` turns this off). A made
+node whose layer is a text gets a `TextMeshProUGUI` with FigCraft's sample text; a made or `component`-tagged
+`Selectable` targets its own Graphic, or a clear touch area when it has none. `bind` sets each field with the node's
+GameObject or its component of the field's type (`SerializedObject`); a field that does not exist, is not a
+reference, takes a type the node lacks, or is bound by two layers fails the screen and nothing is saved. Fields
+marked `[FigBind("expected/path")]` (`FigCraftBridge.Runtime.UI.FigBindAttribute`, or any attribute class of that
+name) that stay empty are listed as `unbound`.
+
+Every game node a layer lands on gets `FigCraftBridge.Runtime.UI.FigCraftNodeId` (frame id + layer id). The next
+skin of that frame matches by id first and by the `unity` tag after, so a layer renamed, moved or re-tagged in
+FigCraft keeps its game node and its references. A marked node no layer takes is an orphan: listed, and with
+`--prune off` turned off or `--prune delete` deleted when its layer is gone (never a node without a mark, a kept
+node, or one that holds a node the design still uses).
 
 What a skin does, per tagged layer: the game node gets the layer's rect (in a parent's layout group: a
 `LayoutElement` of that size; an `AspectRatioFitter` is turned off), its Image (sprite, colour, type, material;
@@ -105,8 +122,9 @@ area is shorter than the design height (notch phones), so top and bottom blocks 
 The script imports the screens first (`figcraft_import.py`, unless `--no-import`), writes a job
 (`Library/FigCraftBridge/skin/job.json`), runs the batch entry `FigCraftBridge.Editor.Skin.FigCraftSkin.Run`
 (`FCB_SKIN_JOB` = job path) and prints each screen's report (`<output>/<screen>.report.json`: unresolved tags,
-references left in the import folder, warnings, layout notes, turned-off graphics, rect error). Exit 0 = every tag
-found and no reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
+bind and component errors, references left in the import folder, made nodes, bindings, unbound `[FigBind]` fields,
+orphans, warnings, layout notes, turned-off graphics, rect error). Exit 0 = every tag found, every bind set and no
+reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
 (game node names never touched), `--wrap-min-lines`, `--restore`, `--clean`, `--build-target`, `--json` as above.
 In an open Editor call `FigCraftSkin.SkinJson(jobJson)`.
 

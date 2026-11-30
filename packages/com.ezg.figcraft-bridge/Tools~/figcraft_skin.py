@@ -6,10 +6,13 @@
 
 Tags (FigCraft plugin data): the frame's `unity` = game prefab path, `unityKeep` = game nodes left as they are
 (comma separated); a layer's `unity` = game node path from the prefab root, or relative to the nearest tagged
-ancestor; a layer's `skin = rect` = take only the rect. Steps: import the screens (figcraft_import.py, unless
+ancestor; a layer's `skin = rect` = take only the rect; `component` = components the game node must have; `bind` =
+serialized fields it fills (`field`, `field[i]`, `field[]`, `Type.field`). A tagged layer whose game node is missing
+makes it (unless --no-create); nodes skinned from a layer now gone are listed, and with --prune off|delete turned off
+or deleted. Steps: import the screens (figcraft_import.py, unless
 --no-import) -> job JSON from `figcraft-cli convert` -> Unity batch FigCraftBridge.Editor.Skin.FigCraftSkin.Run ->
 put back what Unity rewrote -> print the reports (<output>/<screen>.report.json). Exit 0 only when every tagged layer
-was found in both prefabs and the game prefabs keep no reference into the import folder; 1 when a screen failed;
+was found in both prefabs, every bind was set and the game prefabs keep no reference into the import folder; 1 when a screen failed;
 2 when it could not run. Run at the Unity project root with no Editor open on it.
 """
 import argparse
@@ -71,6 +74,7 @@ def build_screen(doc, frame, prefab_folder, keep_names):
         out.append({
             "id": nid, "parent": parent_id, "name": n["name"], "type": n["type"], "nth": nth, "depth": depth,
             "unity": unity, "anchor": anchor_id if unity else 0, "skin": npd.get("skin") or "",
+            "component": npd.get("component") or "", "bind": npd.get("bind") or "",
             "fontFamily": style.get("font_family") or "", "fontStyle": style.get("font_style") or "",
             "x": x, "y": y, "w": w, "h": h, "rotated": rotated, "visible": n.get("visible", True),
         })
@@ -105,11 +109,15 @@ def print_report(output, screen):
         r = json.load(fh)
     c = r["counts"]
     log(f"{screen} -> {r['game']}{' (dry run)' if r.get('dryRun') else ''}")
-    print(f"    layers {c['nodes']} · tagged {c['mapped']} (game nodes {c['gameTargets']}) · rects {c['rects']}"
+    print(f"    layers {c['nodes']} · tagged {c['mapped']} (game nodes {c['gameTargets']}, by id {c.get('matchedById', 0)})"
+          f" · made {c.get('created', 0)} · components added {c.get('componentsAdded', 0)} · bound {c.get('bound', 0)}"
+          f" · orphans {c.get('orphans', 0)} (pruned {c.get('pruned', 0)}) · rects {c['rects']}"
           f" (layout {c['layoutDriven']}) · graphics {c['graphics']} · texts {c['texts']} · decor {c['decor']}"
           f" · off {c['disabled']} · clear touch areas {c['clearRaycast']} · assets copied {c['assetsCopied']}"
           f" (reused {c['assetsReused']}) · max rect error {c['maxRectError']:.1f} px")
-    for key, title in (("unresolved", "NOT FOUND"), ("leftRefs", "STILL REFERENCES THE IMPORT FOLDER"),
+    for key, title in (("unresolved", "NOT FOUND"), ("bindErrors", "BIND / COMPONENT ERRORS"),
+                       ("leftRefs", "STILL REFERENCES THE IMPORT FOLDER"), ("unbound", "[FigBind] fields left empty"),
+                       ("orphans", "nodes whose layer is gone or untagged"), ("created", "made"), ("bindings", "bound"),
                        ("warnings", "warnings"), ("layout", "layout"), ("disabledList", "turned off"),
                        ("clearRaycastList", "clear touch areas")):
         items = r.get(key) or []
@@ -134,6 +142,10 @@ def main():
     ap.add_argument("--design", help="design frame WxH for screen anchors and FrameFit (default: most common frame size)")
     ap.add_argument("--wrap-min-lines", type=float, default=0.0,
                     help="text boxes at least this many font sizes tall wrap in the game (0 = FigCraft's wrap mode)")
+    ap.add_argument("--no-create", action="store_true",
+                    help="a tagged layer whose game node is missing stays unresolved (default: the node is made)")
+    ap.add_argument("--prune", choices=["off", "delete"],
+                    help="game nodes skinned from a layer that is now gone: turn off or delete (default: report only)")
     ap.add_argument("--output", default=OUT_DIR, help="report folder")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     ap.add_argument("--unity", help="Unity binary")
@@ -180,7 +192,7 @@ def main():
     folder = fi.screen_prefab_folder(fields)
     job = {"output": args.output, "artFolder": args.art_folder.rstrip("/"), "importRoot": import_root,
            "dryRun": args.dry_run, "designWidth": design_w, "designHeight": design_h,
-           "wrapMinLines": args.wrap_min_lines, "screens": []}
+           "wrapMinLines": args.wrap_min_lines, "create": not args.no_create, "prune": args.prune or "", "screens": []}
     for s in screens:
         if s not in frames:
             fi.die(2, f"no frame {s} on page {page}")

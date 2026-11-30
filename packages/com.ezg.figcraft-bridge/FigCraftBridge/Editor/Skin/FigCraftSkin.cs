@@ -21,8 +21,10 @@ namespace FigCraftBridge.Editor.Skin
     ///     prefab path); each layer that should land on a game node names it (<c>unity</c> = path from the prefab root,
     ///     or a path relative to the nearest tagged ancestor). Rects, images, text styles, masks, canvas group alpha and
     ///     the layers no game node takes (copied as <c>fc_</c> decor) come from FigCraft; controllers, serialized
-    ///     references, text content, localization and layout components of the game stay. Assets the game prefab takes
-    ///     from the import folder are copied to a tracked art folder (named by content hash).
+    ///     references, text content, localization and layout components of the game stay. A tagged layer whose game node
+    ///     is missing makes it; <c>component</c> adds components, <c>bind</c> fills serialized fields; every skinned node
+    ///     keeps its layer id (<see cref="FigCraftNodeId" />) so the next skin matches by id first. Assets the game prefab
+    ///     takes from the import folder are copied to a tracked art folder (named by content hash).
     /// </summary>
     /// <remarks>
     ///     Job JSON (built by <c>Tools~/figcraft_skin.py</c>): batch entry <see cref="Run" /> with <c>FCB_SKIN_JOB</c>,
@@ -52,6 +54,12 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary>Text box at least this many font sizes tall wraps in the game (0 = keep FigCraft's wrap mode).</summary>
             public float wrapMinLines;
 
+            /// <summary>A tagged layer whose game node is missing makes that node (else it is unresolved).</summary>
+            public bool create = true;
+
+            /// <summary>Game nodes skinned from a layer that is gone: "" = report only, "off" = deactivate, "delete" = destroy.</summary>
+            public string prune = "";
+
             public ScreenJob[] screens;
         }
 
@@ -78,6 +86,13 @@ namespace FigCraftBridge.Editor.Skin
             public string unity;
             public int anchor;
             public string skin;
+
+            /// <summary>Components the game node must have (comma separated type names), added when missing.</summary>
+            public string component;
+
+            /// <summary>Serialized fields this node fills: <c>field</c>, <c>field[i]</c>, <c>field[]</c>, <c>Type.field</c>; comma separated.</summary>
+            public string bind;
+
             public string fontFamily;
             public string fontStyle;
             public float x, y, w, h;
@@ -90,6 +105,7 @@ namespace FigCraftBridge.Editor.Skin
         {
             public int nodes, mapped, gameTargets, rects, layoutDriven, graphics, texts, decor, disabled, clearRaycast;
             public int assetsCopied, assetsReused;
+            public int matchedById, created, componentsAdded, bound, orphans, pruned;
             public float maxRectError;
         }
 
@@ -102,7 +118,12 @@ namespace FigCraftBridge.Editor.Skin
             public bool ok;
             public Counts counts = new Counts();
             public List<string> unresolved = new List<string>();
+            public List<string> bindErrors = new List<string>();
             public List<string> leftRefs = new List<string>();
+            public List<string> created = new List<string>();
+            public List<string> bindings = new List<string>();
+            public List<string> unbound = new List<string>();
+            public List<string> orphans = new List<string>();
             public List<string> warnings = new List<string>();
             public List<string> layout = new List<string>();
             public List<string> disabledList = new List<string>();
@@ -135,6 +156,10 @@ namespace FigCraftBridge.Editor.Skin
             public readonly Dictionary<int, Transform> Imp = new Dictionary<int, Transform>();
             public readonly Dictionary<Transform, int> NodeOf = new Dictionary<Transform, int>();
             public readonly Dictionary<int, Transform> Game = new Dictionary<int, Transform>();
+            public readonly Dictionary<int, Transform> ById = new Dictionary<int, Transform>();
+            public readonly HashSet<Transform> Created = new HashSet<Transform>();
+            public readonly HashSet<(Component, string)> Bound = new HashSet<(Component, string)>();
+            public int FrameId;
             public readonly Dictionary<Transform, int> Primary = new Dictionary<Transform, int>();
             public readonly Dictionary<int, HashSet<Transform>> SubTargets = new Dictionary<int, HashSet<Transform>>();
             public readonly HashSet<Transform> Kept = new HashSet<Transform>();
@@ -186,7 +211,8 @@ namespace FigCraftBridge.Editor.Skin
                 reports.screens.Add(report);
                 File.WriteAllText(System.IO.Path.Combine(job.output, screen.screen + ".report.json"), JsonUtility.ToJson(report, true));
                 Debug.Log($"{Log} {screen.screen}: {(report.ok ? "OK" : "FAILED")} — {report.counts.mapped} mapped, " +
-                          $"{report.counts.decor} decor, {report.counts.disabled} off, {report.unresolved.Count} unresolved");
+                          $"{report.counts.decor} decor, {report.counts.disabled} off, {report.counts.created} made, {report.counts.bound} bound, " +
+                          $"{report.unresolved.Count} unresolved, {report.bindErrors.Count} bind errors");
             }
             return reports;
         }
@@ -223,32 +249,40 @@ namespace FigCraftBridge.Editor.Skin
                 Settle(gameRt);
 
                 Index(ctx);
+                ctx.FrameId = frameNode.id;
+                IndexIds(ctx);
                 ResolveImported(ctx);
                 ResolveGame(ctx);
                 ResolveKeep(ctx);
+                Orphans(ctx);
 
                 foreach (var id in ctx.Primary.Values.Where(id => !ctx.Imp.ContainsKey(id)).ToList())
                 {
                     ctx.Report.unresolved.Add($"import of tagged layer: {ctx.Nodes[id].name} (#{id})");
                     ctx.Primary.Remove(ctx.Game[id]);
                 }
+                StampIds(ctx);
+                AddComponents(ctx);
                 var primaries = ctx.Primary.Values.OrderBy(id => Depth(ctx.Game[id], ctx.GameRoot)).ThenBy(id => Order(ctx, id)).ToList();
                 ApplyRects(ctx, primaries);
                 ApplyFrameFit(ctx);
                 foreach (var id in primaries) ApplyGraphic(ctx, id);
                 foreach (var id in primaries) ApplyDecor(ctx, id);
                 foreach (var id in primaries) DisableLeftovers(ctx, id);
+                WireSelectables(ctx);
                 Settle(gameRt);
                 MeasureRects(ctx, primaries);
+                ApplyBinds(ctx);
+                FindUnbound(ctx);
 
                 // A screen with unresolved tags is not saved: copying its assets would only leave orphans in the art folder
-                if (!job.dryRun && ctx.Report.unresolved.Count == 0)
+                if (!job.dryRun && ctx.Report.unresolved.Count == 0 && ctx.Report.bindErrors.Count == 0)
                 {
                     CopyAssets(ctx);
                     CheckRefs(ctx);
                 }
 
-                ctx.Report.ok = ctx.Report.unresolved.Count == 0 && ctx.Report.leftRefs.Count == 0;
+                ctx.Report.ok = ctx.Report.unresolved.Count == 0 && ctx.Report.bindErrors.Count == 0 && ctx.Report.leftRefs.Count == 0;
                 gameRt.SetParent(null, false);
                 saved.Restore(gameRt);
                 if (!job.dryRun && ctx.Report.ok)
@@ -325,19 +359,23 @@ namespace FigCraftBridge.Editor.Skin
 
         private static void ResolveGame(Ctx ctx)
         {
-            var rootName = ctx.GameRoot.name;
             foreach (var node in ctx.Screen.nodes)
             {
                 Transform t;
                 if (node.parent == 0) t = ctx.GameRoot;
                 else if (string.IsNullOrEmpty(node.unity)) continue;
-                else if (node.unity == rootName) t = ctx.GameRoot;
-                else if (node.unity.StartsWith(rootName + "/", StringComparison.Ordinal)) t = ctx.GameRoot.Find(node.unity.Substring(rootName.Length + 1));
                 else
                 {
-                    var anchor = node.anchor == 0 || node.anchor == ctx.Screen.nodes[0].id ? ctx.GameRoot :
-                        ctx.Game.TryGetValue(node.anchor, out var a) ? a : null;
-                    t = anchor == null ? null : FindBySuffix(anchor, node.unity);
+                    var byPath = FindByTag(ctx, node);
+                    // The id the last skin left wins over the path: a layer renamed or moved in FigCraft keeps its game node
+                    if (ctx.ById.TryGetValue(node.id, out t))
+                    {
+                        ctx.Report.counts.matchedById++;
+                        if (byPath != null && byPath != t)
+                            ctx.Report.warnings.Add($"layer {node.name} (#{node.id}): tag {node.unity} names {Path(byPath, ctx.GameRoot)}, its id names {Path(t, ctx.GameRoot)} — using the id");
+                    }
+                    else t = byPath;
+                    if (t == null && ctx.Job.create) t = Create(ctx, node);
                 }
 
                 if (t == null)
@@ -397,6 +435,445 @@ namespace FigCraftBridge.Editor.Skin
             foreach (var t in ctx.GameRoot.GetComponentsInChildren<Transform>(true))
                 if (names.Contains(t.name)) ctx.Kept.Add(t);
         }
+
+        /// <summary>The game node a layer's <c>unity</c> tag names: a path from the prefab root, or a path suffix under the nearest tagged ancestor.</summary>
+        private static Transform FindByTag(Ctx ctx, NodeJob node)
+        {
+            var rootName = ctx.GameRoot.name;
+            if (node.unity == rootName) return ctx.GameRoot;
+            if (node.unity.StartsWith(rootName + "/", StringComparison.Ordinal)) return ctx.GameRoot.Find(node.unity.Substring(rootName.Length + 1));
+            var anchor = Anchor(ctx, node);
+            return anchor == null ? null : FindBySuffix(anchor, node.unity);
+        }
+
+        private static Transform Anchor(Ctx ctx, NodeJob node) =>
+            node.anchor == 0 || node.anchor == ctx.FrameId ? ctx.GameRoot : ctx.Game.TryGetValue(node.anchor, out var a) ? a : null;
+
+        /// <summary>
+        ///     Makes the game node a tagged layer names when the prefab lacks it: a RectTransform child named by the tag's last
+        ///     segment under the node the rest of the tag names (which must exist, or have been made earlier in this run).
+        /// </summary>
+        private static Transform Create(Ctx ctx, NodeJob node)
+        {
+            var rootName = ctx.GameRoot.name;
+            var path = node.unity.TrimEnd('/');
+            Transform parent;
+            string name;
+            if (path.StartsWith(rootName + "/", StringComparison.Ordinal))
+            {
+                var rel = path.Substring(rootName.Length + 1);
+                var cut = rel.LastIndexOf('/');
+                name = rel.Substring(cut + 1);
+                parent = cut < 0 ? ctx.GameRoot : ctx.GameRoot.Find(rel.Substring(0, cut));
+            }
+            else
+            {
+                var anchor = Anchor(ctx, node);
+                var cut = path.LastIndexOf('/');
+                name = path.Substring(cut + 1);
+                parent = anchor == null ? null : cut < 0 ? anchor : FindBySuffix(anchor, path.Substring(0, cut));
+            }
+            if (parent == null || name.Length == 0) return null;
+
+            var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
+            go.transform.SetParent(parent, false);
+            ctx.Created.Add(go.transform);
+            ctx.Report.counts.created++;
+            ctx.Report.created.Add($"{Path(go.transform, ctx.GameRoot)} (layer {node.name} #{node.id})");
+            return go.transform;
+        }
+
+        /// <summary>Game nodes an earlier skin of this frame marked with their layer id.</summary>
+        private static void IndexIds(Ctx ctx)
+        {
+            foreach (var mark in ctx.GameRoot.GetComponentsInChildren<FigCraftNodeId>(true))
+            {
+                if (mark.frame != ctx.FrameId) continue;
+                if (ctx.ById.TryGetValue(mark.id, out var other))
+                {
+                    ctx.Report.warnings.Add($"layer id #{mark.id} marks {Path(other, ctx.GameRoot)} and {Path(mark.transform, ctx.GameRoot)} — using the first");
+                    continue;
+                }
+                ctx.ById[mark.id] = mark.transform;
+            }
+        }
+
+        /// <summary>
+        ///     Marked game nodes no layer took this run. A node whose layer is gone is turned off or deleted with
+        ///     <see cref="Job.prune" />; never a node without a mark, a kept node, or one holding a node the design still uses.
+        /// </summary>
+        private static void Orphans(Ctx ctx)
+        {
+            var matched = new HashSet<Transform>(ctx.Game.Values);
+            foreach (var pair in ctx.ById.OrderBy(p => p.Key))
+            {
+                var t = pair.Value;
+                if (t == null || matched.Contains(t)) continue;
+
+                ctx.Report.counts.orphans++;
+                var path = Path(t, ctx.GameRoot);
+                var gone = !ctx.Nodes.ContainsKey(pair.Key);
+                var why = gone ? "its layer is gone" : "its layer has no unity tag now";
+                string action;
+                if (!gone || string.IsNullOrEmpty(ctx.Job.prune)) action = "kept";
+                else if (ctx.Kept.Any(k => k.IsChildOf(t)) || matched.Any(m => m != null && m.IsChildOf(t))) action = "kept (holds a node the design or the game keeps)";
+                else if (ctx.Job.prune == "delete" && Movable(t))
+                {
+                    Object.DestroyImmediate(t.gameObject);
+                    ctx.Report.counts.pruned++;
+                    action = "deleted";
+                }
+                else
+                {
+                    t.gameObject.SetActive(false);
+                    ctx.Report.counts.pruned++;
+                    action = "turned off";
+                }
+                ctx.Report.orphans.Add($"{path} (#{pair.Key}): {why} — {action}");
+            }
+        }
+
+        private static void StampIds(Ctx ctx)
+        {
+            foreach (var pair in ctx.Primary)
+            {
+                if (pair.Key == ctx.GameRoot) continue;
+                if (!pair.Key.TryGetComponent(out FigCraftNodeId mark)) mark = pair.Key.gameObject.AddComponent<FigCraftNodeId>();
+                mark.frame = ctx.FrameId;
+                mark.id = pair.Value;
+                mark.created |= ctx.Created.Contains(pair.Key);
+            }
+        }
+
+        #endregion
+
+        #region Components, bindings
+
+        /// <summary>
+        ///     Adds the components a layer's <c>component</c> tag lists. A made node whose layer is a text gets a TextMeshProUGUI
+        ///     (FigCraft's sample text as its content); its image comes from <see cref="ApplyGraphic" />.
+        /// </summary>
+        private static void AddComponents(Ctx ctx)
+        {
+            foreach (var pair in ctx.Game)
+            {
+                var node = ctx.Nodes[pair.Key];
+                var g = pair.Value;
+                if (g == ctx.GameRoot && !string.IsNullOrEmpty(node.component))
+                {
+                    ctx.Report.warnings.Add($"layer {node.name}: component tag on the frame — ignored");
+                    continue;
+                }
+                ctx.Imp.TryGetValue(pair.Key, out var src);
+                var srcText = src != null ? src.GetComponent<TMP_Text>() : null;
+                var types = new List<Type>();
+                foreach (var name in SplitTag(node.component))
+                {
+                    var type = FindComponentType(name, out var error);
+                    if (type == null) ctx.Report.bindErrors.Add($"{Path(g, ctx.GameRoot)}: component {name}: {error} (layer {node.name} #{node.id})");
+                    else types.Add(type);
+                }
+                if (ctx.Created.Contains(g) && srcText != null && g.GetComponent<Graphic>() == null && !types.Any(t => typeof(Graphic).IsAssignableFrom(t)))
+                    types.Insert(0, typeof(TextMeshProUGUI));
+
+                foreach (var type in types)
+                {
+                    if (g.GetComponent(type) != null) continue;
+                    if (typeof(Graphic).IsAssignableFrom(type) && g.GetComponent<Graphic>() is Graphic other)
+                    {
+                        ctx.Report.bindErrors.Add($"{Path(g, ctx.GameRoot)}: component {type.Name}: the node has a {other.GetType().Name} (one Graphic per GameObject)");
+                        continue;
+                    }
+                    var added = g.gameObject.AddComponent(type);
+                    if (added == null)
+                    {
+                        ctx.Report.bindErrors.Add($"{Path(g, ctx.GameRoot)}: component {type.Name} could not be added");
+                        continue;
+                    }
+                    if (added is TMP_Text text && srcText != null) text.text = srcText.text;
+                    ctx.Report.counts.componentsAdded++;
+                    ctx.Report.created.Add($"{Path(g, ctx.GameRoot)}: + {type.Name}");
+                }
+            }
+        }
+
+        /// <summary>A Selectable on a made or component-tagged node gets its own Graphic as target, or a clear touch area when it has none.</summary>
+        private static void WireSelectables(Ctx ctx)
+        {
+            foreach (var pair in ctx.Game)
+            {
+                var g = pair.Value;
+                if (!ctx.Created.Contains(g) && string.IsNullOrEmpty(ctx.Nodes[pair.Key].component)) continue;
+                if (!g.TryGetComponent(out Selectable selectable) || selectable.targetGraphic != null) continue;
+
+                if (!g.TryGetComponent(out Graphic graphic))
+                {
+                    var image = g.gameObject.AddComponent<Image>();
+                    image.color = new Color(1f, 1f, 1f, 0f);
+                    graphic = image;
+                    ctx.Report.counts.clearRaycast++;
+                    ctx.Report.clearRaycastList.Add(Path(g, ctx.GameRoot));
+                }
+                graphic.raycastTarget = true;
+                selectable.targetGraphic = graphic;
+            }
+        }
+
+        private static Type FindComponentType(string name, out string error)
+        {
+            error = null;
+            var direct = Type.GetType(name, false);
+            if (direct != null && typeof(Component).IsAssignableFrom(direct)) return direct;
+
+            var matches = TypeCache.GetTypesDerivedFrom<Component>()
+                .Where(t => !t.IsAbstract && !t.IsGenericTypeDefinition && (t.FullName == name || t.Name == name)).ToList();
+            if (matches.Count == 1) return matches[0];
+            if (matches.Count == 0)
+            {
+                error = "no Component type of that name";
+                return null;
+            }
+            var exact = matches.Where(t => t.FullName == name).ToList();
+            if (exact.Count == 1) return exact[0];
+            var engine = matches.Where(t => t.Namespace == "UnityEngine.UI" || t.Namespace == "TMPro" || t.Namespace == "UnityEngine").ToList();
+            if (engine.Count == 1) return engine[0];
+            error = "several types: " + string.Join(", ", matches.Select(t => t.FullName)) + " — use the full name";
+            return null;
+        }
+
+        private sealed class Binding
+        {
+            public Component Owner;
+            public SerializedObject Object;
+            public string Property;
+            public string Label;
+            public bool IsArray;
+            public int Index;
+            public Object Value;
+            public string Source;
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex BindPattern =
+            new System.Text.RegularExpressions.Regex(@"^(?:(?<owner>.+)\.)?(?<field>[A-Za-z_]\w*)(?:\[(?<index>\d*)\])?$");
+
+        /// <summary>
+        ///     Fills the serialized fields the layers' <c>bind</c> tags name with their game nodes (the field's type taken from
+        ///     the node: GameObject, or the component of that type). <c>field</c> belongs to a component on the prefab root,
+        ///     else on the node's nearest ancestor that has it; <c>Type.field</c> to the nearest component of that type.
+        ///     <c>field[i]</c> sets one element; <c>field[]</c> entries become the whole array, in layer order.
+        /// </summary>
+        private static void ApplyBinds(Ctx ctx)
+        {
+            var objects = new Dictionary<Component, SerializedObject>();
+            var all = new List<Binding>();
+            foreach (var node in ctx.Screen.nodes)
+            {
+                var entries = SplitTag(node.bind).ToList();
+                if (entries.Count == 0) continue;
+                if (!ctx.Game.TryGetValue(node.id, out var g) || g == null)
+                {
+                    ctx.Report.bindErrors.Add($"layer {node.name} (#{node.id}) binds {node.bind} but names no game node (unity tag)");
+                    continue;
+                }
+
+                foreach (var entry in entries)
+                {
+                    var b = Bind(ctx, g, entry, objects, out var error);
+                    if (b == null) ctx.Report.bindErrors.Add($"{Path(g, ctx.GameRoot)}: bind {entry}: {error} (layer {node.name} #{node.id})");
+                    else all.Add(b);
+                }
+            }
+
+            foreach (var group in all.GroupBy(b => (b.Object, b.Property)))
+            {
+                var list = group.ToList();
+                var prop = group.Key.Object.FindProperty(group.Key.Property);
+                if (!list[0].IsArray)
+                {
+                    if (list.Count > 1)
+                        ctx.Report.bindErrors.Add($"{list[0].Label}: bound by {list.Count} layers ({string.Join(", ", list.Select(b => b.Source))})");
+                    prop.objectReferenceValue = list[0].Value;
+                }
+                else if (list.All(b => b.Index < 0))
+                {
+                    prop.arraySize = list.Count;
+                    for (var i = 0; i < list.Count; i++) prop.GetArrayElementAtIndex(i).objectReferenceValue = list[i].Value;
+                }
+                else if (list.Any(b => b.Index < 0))
+                {
+                    ctx.Report.bindErrors.Add($"{list[0].Label}: mixes field[] and field[i]");
+                    continue;
+                }
+                else
+                {
+                    foreach (var dup in list.GroupBy(b => b.Index).Where(d => d.Count() > 1))
+                        ctx.Report.bindErrors.Add($"{list[0].Label}[{dup.Key}]: bound by {dup.Count()} layers");
+                    var size = list.Max(b => b.Index) + 1;
+                    if (prop.arraySize < size) prop.arraySize = size;
+                    foreach (var b in list) prop.GetArrayElementAtIndex(b.Index).objectReferenceValue = b.Value;
+                }
+                foreach (var b in list)
+                {
+                    ctx.Report.counts.bound++;
+                    ctx.Report.bindings.Add($"{b.Source} → {b.Label}{(b.IsArray ? b.Index < 0 ? "[]" : $"[{b.Index}]" : "")}");
+                    ctx.Bound.Add((b.Owner, b.Property));
+                }
+            }
+            foreach (var so in objects.Values) so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Binding Bind(Ctx ctx, Transform g, string entry, Dictionary<Component, SerializedObject> objects, out string error)
+        {
+            error = null;
+            var m = BindPattern.Match(entry);
+            if (!m.Success)
+            {
+                error = "not field, field[i], field[] or Type.field";
+                return null;
+            }
+            var ownerName = m.Groups["owner"].Value;
+            var field = m.Groups["field"].Value;
+            var indexed = m.Groups["index"].Success;
+            var index = indexed && m.Groups["index"].Value.Length > 0 ? int.Parse(m.Groups["index"].Value) : -1;
+
+            var owner = BindOwner(ctx, g, ownerName, field, objects, out var property, out error);
+            if (owner == null) return null;
+
+            var so = objects[owner];
+            var prop = so.FindProperty(property);
+            var info = FieldOf(owner.GetType(), property);
+            var isArray = prop.isArray && prop.propertyType != SerializedPropertyType.String;
+            var type = info == null ? null : isArray ? ElementType(info.FieldType) : info.FieldType;
+            var label = $"{owner.GetType().Name}.{field}";
+            if (type == null || !typeof(Object).IsAssignableFrom(type))
+            {
+                error = $"{label} is not a reference to a GameObject or Component";
+                return null;
+            }
+            if (isArray != indexed)
+            {
+                error = isArray ? $"{label} is an array: bind {field}[i] or {field}[]" : $"{label} is not an array";
+                return null;
+            }
+
+            Object value = type == typeof(GameObject) ? g.gameObject : typeof(Component).IsAssignableFrom(type) ? g.GetComponent(type) : null;
+            if (value == null)
+            {
+                error = $"{label} takes a {type.Name}: the node has none (add it with the component tag)";
+                return null;
+            }
+            return new Binding
+            {
+                Owner = owner, Object = so, Property = property, Label = label, IsArray = isArray, Index = index, Value = value,
+                Source = Path(g, ctx.GameRoot)
+            };
+        }
+
+        /// <summary>The component that holds <paramref name="field" /> (or its Unity <c>m_Field</c> form) for a node.</summary>
+        private static Component BindOwner(Ctx ctx, Transform g, string ownerName, string field, Dictionary<Component, SerializedObject> objects,
+            out string property, out string error)
+        {
+            property = null;
+            error = null;
+            var chain = new List<Transform>();
+            for (var t = g; t != null; t = t.parent)
+            {
+                chain.Add(t);
+                if (t == ctx.GameRoot) break;
+            }
+
+            string Has(Component c)
+            {
+                if (c == null || c is Transform) return null;
+                if (!objects.TryGetValue(c, out var so)) objects[c] = so = new SerializedObject(c);
+                if (so.FindProperty(field) != null) return field;
+                var unity = "m_" + char.ToUpperInvariant(field[0]) + field.Substring(1);
+                return so.FindProperty(unity) != null ? unity : null;
+            }
+
+            if (ownerName.Length == 0)
+            {
+                var levels = new List<Transform> { ctx.GameRoot };
+                levels.AddRange(chain.Where(t => t != ctx.GameRoot));
+                foreach (var t in levels)
+                {
+                    var hits = t.GetComponents<MonoBehaviour>().Where(c => Has(c) != null).ToList();
+                    if (hits.Count == 1)
+                    {
+                        property = Has(hits[0]);
+                        return hits[0];
+                    }
+                    if (hits.Count > 1)
+                    {
+                        error = $"several components on {Path(t, ctx.GameRoot)} have '{field}': {string.Join(", ", hits.Select(h => h.GetType().Name))} — use Type.{field}";
+                        return null;
+                    }
+                }
+                error = $"no component on the prefab root or the node's ancestors has a serialized field '{field}'";
+                return null;
+            }
+
+            bool Named(Component c) => c != null && (c.GetType().Name == ownerName || c.GetType().FullName == ownerName);
+            var found = chain.Select(t => t.GetComponents<Component>().Where(Named).ToList()).FirstOrDefault(l => l.Count > 0)
+                        ?? ctx.GameRoot.GetComponentsInChildren<Component>(true).Where(Named).ToList();
+            if (found.Count != 1)
+            {
+                error = found.Count == 0 ? $"no {ownerName} on the node, its ancestors or the prefab" : $"{found.Count} {ownerName} components, none on the node's ancestors";
+                return null;
+            }
+            property = Has(found[0]);
+            if (property == null)
+            {
+                error = $"{ownerName} has no serialized field '{field}'";
+                return null;
+            }
+            return found[0];
+        }
+
+        private static System.Reflection.FieldInfo FieldOf(Type type, string name)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                                                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (var t = type; t != null; t = t.BaseType)
+            {
+                var f = t.GetField(name, flags);
+                if (f != null) return f;
+            }
+            return null;
+        }
+
+        private static Type ElementType(Type type) =>
+            type.IsArray ? type.GetElementType() :
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GetGenericArguments()[0] : null;
+
+        /// <summary>Fields marked [FigBind] (any attribute class of that name) that no layer filled and that are still empty.</summary>
+        private static void FindUnbound(Ctx ctx)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public |
+                                                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (var mb in ctx.GameRoot.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null) continue;
+                for (var type = mb.GetType(); type != null && type != typeof(MonoBehaviour); type = type.BaseType)
+                {
+                    foreach (var f in type.GetFields(flags))
+                    {
+                        var attr = f.GetCustomAttributes(false).FirstOrDefault(a => a.GetType().Name == "FigBindAttribute");
+                        if (attr == null || ctx.Bound.Contains((mb, f.Name))) continue;
+
+                        var v = f.GetValue(mb);
+                        var empty = v == null || v is Object o && o == null ||
+                                    v is System.Collections.IList l && (l.Count == 0 || l.Cast<object>().Any(x => x == null || x is Object xo && xo == null));
+                        if (!empty) continue;
+                        var hint = attr.GetType().GetProperty("Path")?.GetValue(attr) as string;
+                        ctx.Report.unbound.Add($"{Path(mb.transform, ctx.GameRoot)}: {type.Name}.{f.Name}{(string.IsNullOrEmpty(hint) ? "" : " (expects " + hint + ")")}");
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<string> SplitTag(string value) =>
+            (value ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0);
 
         #endregion
 
