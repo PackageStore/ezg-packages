@@ -179,6 +179,9 @@ namespace FigCraftBridge.Editor.FigmaApi
         /// </summary>
         public float strokeWeight;
 
+        /// <summary>Dash and gap lengths along the stroke (FigCraft <c>dashes</c>); empty or null = solid.</summary>
+        public float[] strokeDashes;
+
         
         public enum StrokeAlign
         {

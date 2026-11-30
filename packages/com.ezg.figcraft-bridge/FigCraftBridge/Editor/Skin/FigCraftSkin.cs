@@ -448,7 +448,11 @@ namespace FigCraftBridge.Editor.Skin
                     var pivot = keepTurn ? new Vector2(0.5f, 0.5f) : src.pivot;
                     // Bottom-anchored: bottom pivot, so a panel the game grows at run time (a list) grows upward and the CTA row keeps its place
                     if (!keepTurn && anchorMin.y == 0f && anchorMax.y == 0f) pivot.y = 0f;
-                    PlaceLike(dst, anchorMin, anchorMax, pivot, src);
+                    // The parent is placed by a game layout group: its skin-time position is not its run-time one (a list
+                    // whose rows the game shows / hides, a centre-pivot content sized by a fitter). Keep the offset from
+                    // the parent's top-left, not the world position, or the child carries that drift into every row.
+                    var relative = dst.parent != null && ctx.LayoutDriven.Contains(dst.parent);
+                    PlaceLike(dst, anchorMin, anchorMax, pivot, src, relative);
                 }
 
                 if (dst.TryGetComponent(out ContentSizeFitter fitter) && fitter.enabled)
@@ -1133,7 +1137,8 @@ namespace FigCraftBridge.Editor.Skin
         ///     <paramref name="src" />'s size in world units. Holds for turned layers, whose world box is not their rect
         ///     (the world box is wider): set <paramref name="rt" />'s rotation and scale first.
         /// </summary>
-        private static void PlaceLike(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, RectTransform src)
+        private static void PlaceLike(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, RectTransform src,
+            bool relative = false)
         {
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
@@ -1142,6 +1147,13 @@ namespace FigCraftBridge.Editor.Skin
             var sr = src.rect;
             var at = src.TransformPoint(new Vector3(sr.xMin + pivot.x * sr.width, sr.yMin + pivot.y * sr.height, 0f));
             var p = parent.InverseTransformPoint(at);
+            if (relative && src.parent is RectTransform srcParent)
+            {
+                var sp = srcParent.InverseTransformPoint(at);
+                var spr = srcParent.rect;
+                var gpr = parent.rect;
+                p = new Vector3(gpr.xMin + (sp.x - spr.xMin), gpr.yMax + (sp.y - spr.yMax), 0f);
+            }
             float Ratio(float a, float b) => Mathf.Abs(b) > 1e-6f ? Mathf.Abs(a / b) : 1f;
             var size = new Vector2(sr.width * Ratio(src.lossyScale.x, rt.lossyScale.x), sr.height * Ratio(src.lossyScale.y, rt.lossyScale.y));
             var pr = parent.rect;
@@ -1159,6 +1171,8 @@ namespace FigCraftBridge.Editor.Skin
             {
                 var g = ctx.Game[id];
                 if (g == ctx.GameRoot || ctx.LayoutDriven.Contains(g)) continue;
+                // placed from its layout-driven parent's corner: its world rect follows the game layout, not FigCraft's
+                if (g.parent != null && ctx.LayoutDriven.Contains(g.parent)) continue;
 
                 var a = WorldRect((RectTransform)ctx.Imp[id]);
                 var b = WorldRect((RectTransform)g);

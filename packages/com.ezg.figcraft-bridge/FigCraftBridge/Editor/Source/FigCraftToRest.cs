@@ -344,6 +344,8 @@ namespace FigCraftBridge.Editor.Source
                 ["isMask"] = raw.Value<bool?>("isMask") ?? false,
             };
 
+            if (raw["dashes"] is JArray dashes && dashes.Count > 0)
+                node["strokeDashes"] = new JArray(dashes.Select(d => d.Value<float>()));
             if (raw["strokeSides"] is JArray sides && sides.Count == 4)
                 node["individualStrokeWeights"] = new JObject
                 {

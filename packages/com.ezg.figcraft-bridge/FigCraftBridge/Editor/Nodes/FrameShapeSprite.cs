@@ -76,8 +76,10 @@ namespace FigCraftBridge.Editor.Nodes
             var strokeSides = stroke == null ? Vector4.zero : StrokeSides(node) * share;
 
             var white = SolidTint.TryGetShapeTint(node, out _);
-            var key = ShapeSpriteCache.Key(node, width, height, radii, stroke, strokeSides, white, InnerShadows(node));
-            var cached = ShapeSpriteCache.Get(key);
+            // A dashed stroke has no uniform band to stretch: drawn at its size, never sliced or shared by the cache key
+            var dashed = stroke != null && Dashed(node);
+            var key = dashed ? null : ShapeSpriteCache.Key(node, width, height, radii, stroke, strokeSides, white, InnerShadows(node));
+            var cached = dashed ? null : ShapeSpriteCache.Get(key);
             if (cached != null) return cached;
             var pixels = Draw(node, width, height, radii, stroke, strokeSides, white);
 
@@ -88,7 +90,9 @@ namespace FigCraftBridge.Editor.Nodes
             var bottom = Mathf.CeilToInt(Mathf.Max(radii.w, radii.z, strokeSides.w)) + 1;
             if (left + right >= width) left = right = 0;
             if (top + bottom >= height) top = bottom = 0;
-            var slice = ServerRenderSlicer.Slice(pixels, width, height, new Vector4(left, bottom, right, top));
+            var slice = dashed
+                ? new ServerRenderSlicer.SliceResult { Pixels = pixels, Width = width, Height = height, Border = Vector4.zero }
+                : ServerRenderSlicer.Slice(pixels, width, height, new Vector4(left, bottom, right, top));
 
             var png = ServerRenderSlicer.EncodePng(slice);
             var folder = $"{FigmaPaths.FigmaImageFillFolder}/{ShapeFolderName}";
@@ -97,7 +101,7 @@ namespace FigCraftBridge.Editor.Nodes
             var existing = AssetDatabase.LoadAssetAtPath<Sprite>(path);
             if (existing != null)
             {
-                ShapeSpriteCache.Set(key, path);
+                if (!dashed) ShapeSpriteCache.Set(key, path);
                 return existing;
             }
 
@@ -120,7 +124,7 @@ namespace FigCraftBridge.Editor.Nodes
                 SpritePlatformOverride.Apply(importer, settings);
                 importer.SaveAndReimport();
             }
-            ShapeSpriteCache.Set(key, path);
+            if (!dashed) ShapeSpriteCache.Set(key, path);
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
@@ -188,6 +192,8 @@ namespace FigCraftBridge.Editor.Nodes
             var innerSize = size - new Vector2(strokeSides.x + strokeSides.z, strokeSides.y + strokeSides.w);
             var innerCentre = new Vector2(strokeSides.x + innerSize.x * 0.5f, strokeSides.y + innerSize.y * 0.5f);
             var hasBand = strokeSides != Vector4.zero;
+            var dashes = Dashed(node) ? node.strokeDashes : null;
+            var band = Mathf.Max(strokeSides.x, strokeSides.y, strokeSides.z, strokeSides.w);
 
             for (var row = 0; row < height; row++)
             for (var x = 0; x < width; x++)
@@ -222,6 +228,7 @@ namespace FigCraftBridge.Editor.Nodes
                     if (white) strokeColour = new Color(1f, 1f, 1f, strokeColour.a);
                     // Share of the covered area that is stroke; the coverage itself is applied once, below
                     strokeColour.a *= coverage > 0f ? Mathf.Clamp01((coverage - inner) / coverage) : 0f;
+                    if (dashes != null) strokeColour.a *= DashOn(figmaPoint, size, radii.x, band, dashes);
                     colour = Over(strokeColour, colour);
                 }
                 colour.a *= coverage;
@@ -343,6 +350,82 @@ namespace FigCraftBridge.Editor.Nodes
                 result[y * width + x] = value;
             }
             return result;
+        }
+
+        private static bool Dashed(Node node)
+        {
+            if (node.strokeDashes == null || node.strokeDashes.Length == 0) return false;
+            var total = 0f;
+            foreach (var d in node.strokeDashes) total += Mathf.Max(0f, d);
+            return total > 0f;
+        }
+
+        /// <summary>
+        ///     1 on a dash, 0 in a gap: the point's position along the stroke's centre line (clockwise from the end of the
+        ///     top-left corner, one corner radius for the whole box) against the pattern. An odd pattern repeats twice, as in
+        ///     Figma.
+        /// </summary>
+        private static float DashOn(Vector2 point, Vector2 size, float radius, float band, float[] dashes)
+        {
+            var inset = band * 0.5f;
+            var w = Mathf.Max(0f, size.x - band);
+            var h = Mathf.Max(0f, size.y - band);
+            var r = Mathf.Clamp(radius - inset, 0f, Mathf.Min(w, h) * 0.5f);
+            var p = point - new Vector2(inset, inset);
+            var arc = Mathf.PI * 0.5f * r;
+            float best = float.MaxValue, along = 0f, start = 0f;
+
+            void Line(Vector2 a, Vector2 b)
+            {
+                var ab = b - a;
+                var length = ab.magnitude;
+                var t = length > 0f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / (length * length)) : 0f;
+                var distance = (a + ab * t - p).magnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    along = start + t * length;
+                }
+                start += length;
+            }
+
+            void Arc(Vector2 centre, float fromAngle)
+            {
+                var offset = p - centre;
+                var angle = Mathf.Repeat(Mathf.Atan2(offset.y, offset.x) - fromAngle, 2f * Mathf.PI);
+                var t = Mathf.Clamp01(angle / (Mathf.PI * 0.5f));
+                if (angle > Mathf.PI * 1.25f) t = 0f;
+                var onArc = centre + new Vector2(Mathf.Cos(fromAngle + t * Mathf.PI * 0.5f), Mathf.Sin(fromAngle + t * Mathf.PI * 0.5f)) * r;
+                var distance = (onArc - p).magnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    along = start + t * arc;
+                }
+                start += arc;
+            }
+
+            // Figma space runs top down: angles grow clockwise on screen
+            Line(new Vector2(r, 0f), new Vector2(w - r, 0f));
+            Arc(new Vector2(w - r, r), -Mathf.PI * 0.5f);
+            Line(new Vector2(w, r), new Vector2(w, h - r));
+            Arc(new Vector2(w - r, h - r), 0f);
+            Line(new Vector2(w - r, h), new Vector2(r, h));
+            Arc(new Vector2(r, h - r), Mathf.PI * 0.5f);
+            Line(new Vector2(0f, h - r), new Vector2(0f, r));
+            Arc(new Vector2(r, r), Mathf.PI);
+
+            var count = dashes.Length % 2 == 0 ? dashes.Length : dashes.Length * 2;
+            var period = 0f;
+            for (var i = 0; i < count; i++) period += Mathf.Max(0f, dashes[i % dashes.Length]);
+            var position = Mathf.Repeat(along, period);
+            for (var i = 0; i < count; i++)
+            {
+                var length = Mathf.Max(0f, dashes[i % dashes.Length]);
+                if (position < length) return i % 2 == 0 ? 1f : 0f;
+                position -= length;
+            }
+            return 1f;
         }
 
         /// <summary>Anti-aliased coverage of a rounded box centred on the origin, from its signed distance.</summary>

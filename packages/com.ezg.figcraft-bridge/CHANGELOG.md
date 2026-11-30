@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.16] - 2026-11-30
+### Fixed
+- **Children of a layout-driven layer.** A layer whose parent a game layout group places (a list row) was placed at its
+  FigCraft world position, measured against the parent's skin-time position. That position is not the run-time one
+  when the list content has a centre pivot and a fitter sizes it from rows FigCraft does not draw (one extra row: every
+  row's children 121 px below the row at run time). Such a child now keeps its offset from the parent's top-left
+  corner, and the final rect check skips it.
+- **Dashed strokes.** A stroke's dash pattern (FigCraft `dashes`) was dropped, and the 9-slice stretched one dash into a
+  solid line (an empty-slot frame drawn dashed in FigCraft came in solid). The pattern now reaches the node
+  (`strokeDashes`), the shape sprite draws dashes and gaps along the stroke's centre line, and a dashed shape is kept
+  at its size, not sliced.
+
 ## [0.1.15] - 2026-11-29
 ### Added
 - **Project-wide gamma vertex colour audit**: `Tools~/figcraft_gamma.py` / batch entry
