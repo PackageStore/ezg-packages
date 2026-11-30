@@ -4,6 +4,30 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-11-30
+
+**Fixed** — Mốc tuần của `TimeManager` lệch vào Chủ nhật (báo từ Loot Hero)
+(`ezg.base.features` `sha256 7c87ec4a… → fb71b850…`: chỉ thay `Features/_Shared/Systems/TimeManager.cs`, mọi entry
+còn lại giữ nguyên byte, GUID giữ nguyên; file ở key riêng `unity-template/files/ezg.base.features-fb71b850.unitypackage`;
+mục `ezg.base.*` trong `asset-catalog.json` cố ý giữ bản cũ như các lần trước)
+- `GetNextWeekTime()` dùng `7 - DayOfWeek + Monday`; `DayOfWeek.Sunday = 0` nên Chủ nhật ra 8 ngày → mốc nhảy sang
+  thứ Hai tuần sau nữa: `GetRemainingTimeToNextWeek` (đếm ngược `UI_CooldownTimeView` NextWeek) dư 7 ngày suốt Chủ
+  nhật, `NextWeekEvent` hẹn 8 ngày nên game mở xuyên đêm Chủ nhật → thứ Hai lỡ mốc. Thứ Hai – thứ Bảy vẫn đúng.
+  Game nào reset gói tuần theo giá trị hàm này thì reset 00:00 Chủ nhật thay vì thứ Hai.
+- `IsNextWeek()` so `GetWeekOfYear` không kèm năm: vắng đúng 52 tuần (cùng số tuần, khác năm) thì không reset.
+  Trong lưới thử 2 năm, bản cũ sai 1.336 / 74.984 cặp (last, now).
+- Giờ cả hai tính trên chỉ số tuần UTC kể từ epoch (`GetWeekIndex(unix)`, public, tuần bắt đầu `DAY_OF_WEEK` =
+  thứ Hai 00:00 UTC), nên đếm ngược và reset luôn khớp nhau. `GetNextWeekTime` giữ quy ước cũ: thứ Hai 00:00 − 1 s
+  (như `GetNextDayTime`). `IsNextWeek` so `>` thay `!=`: chỉnh giờ lùi không reset tuần lại. Cùng cách đã chạy ở
+  s004 / s001 (`TimeManager.Calendar.cs`, 2026-10-01).
+- **Project đang chạy:** Feature Hub, tab Unity Packages → `ezg.base.features.time-week-fix` (optional, 4 KB) ghi đè
+  cả `TimeManager.cs` (cùng GUID). Project đã tự sửa file này (hoặc đã tách `TimeManager.Calendar.cs` như s004)
+  thì đừng cài: chép tay `GetWeekIndex` / `IsNextWeek` / `GetNextWeekTime` + 3 hằng ở đầu class.
+- Kiểm: file mới compile với Roslyn của Unity 6000.3.16f1 trên assembly đã build của một project sinh từ template;
+  chạy thật `GetNextWeekTime` / `GetRemainingTimeToNextWeek` ở 14 ngày × 3 mốc giờ (00:00:00 / 12:00:00 / 23:59:59),
+  hai đợt (giữa tháng 11 và quanh giao năm 2026 → 2027): luôn ra thứ Hai 00:00 kế tiếp − 1 s, khớp bản cũ trừ Chủ nhật
+  (bản cũ dư đúng 7 ngày); `IsNextWeek` khớp tham chiếu ở 74.984 cặp. Chưa mở project sinh từ template trong Editor.
+
 ## 2026-11-19
 
 **Fixed** — Mua bằng quảng cáo trong `PurchaseManager` kẹt khi chưa có ad (báo từ Loot Hero)
