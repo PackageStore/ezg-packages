@@ -457,30 +457,35 @@ namespace FigCraftBridge.Editor.Skin
         {
             var rootName = ctx.GameRoot.name;
             var path = node.unity.TrimEnd('/');
-            Transform parent;
-            string name;
-            if (path.StartsWith(rootName + "/", StringComparison.Ordinal))
-            {
-                var rel = path.Substring(rootName.Length + 1);
-                var cut = rel.LastIndexOf('/');
-                name = rel.Substring(cut + 1);
-                parent = cut < 0 ? ctx.GameRoot : ctx.GameRoot.Find(rel.Substring(0, cut));
-            }
-            else
-            {
-                var anchor = Anchor(ctx, node);
-                var cut = path.LastIndexOf('/');
-                name = path.Substring(cut + 1);
-                parent = anchor == null ? null : cut < 0 ? anchor : FindBySuffix(anchor, path.Substring(0, cut));
-            }
-            if (parent == null || name.Length == 0) return null;
+            var absolute = path.StartsWith(rootName + "/", StringComparison.Ordinal);
+            var segments = (absolute ? path.Substring(rootName.Length + 1) : path).Split('/');
+            if (segments.Any(s => s.Length == 0)) return null;
+            var anchor = absolute ? ctx.GameRoot : Anchor(ctx, node);
+            if (anchor == null) return null;
 
-            var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
-            go.transform.SetParent(parent, false);
-            ctx.Created.Add(go.transform);
-            ctx.Report.counts.created++;
-            ctx.Report.created.Add($"{Path(go.transform, ctx.GameRoot)} (layer {node.name} #{node.id})");
-            return go.transform;
+            // The deepest part of the tag that exists already; the segments after it are made (a row's Content/Label)
+            var parent = anchor;
+            var first = 0;
+            for (var k = segments.Length - 1; k > 0; k--)
+            {
+                var prefix = string.Join("/", segments, 0, k);
+                var found = absolute ? ctx.GameRoot.Find(prefix) : FindBySuffix(anchor, prefix);
+                if (found == null) continue;
+                parent = found;
+                first = k;
+                break;
+            }
+
+            for (var i = first; i < segments.Length; i++)
+            {
+                var go = new GameObject(segments[i], typeof(RectTransform)) { layer = parent.gameObject.layer };
+                go.transform.SetParent(parent, false);
+                parent = go.transform;
+                ctx.Report.counts.created++;
+                ctx.Report.created.Add($"{Path(parent, ctx.GameRoot)}{(i == segments.Length - 1 ? $" (layer {node.name} #{node.id})" : " (path)")}");
+            }
+            ctx.Created.Add(parent);
+            return parent;
         }
 
         /// <summary>Game nodes an earlier skin of this frame marked with their layer id.</summary>
@@ -1384,7 +1389,8 @@ namespace FigCraftBridge.Editor.Skin
 
         private static void Leftover(Ctx ctx, Transform t, HashSet<Transform> mapped)
         {
-            if (ctx.Decor.Contains(t) || ctx.Kept.Contains(t) || mapped.Contains(t)) return;
+            // TMP's own sub-mesh objects (fallback-font glyphs) belong to their text, not to the design
+            if (ctx.Decor.Contains(t) || ctx.Kept.Contains(t) || mapped.Contains(t) || t.GetComponent<TMP_SubMeshUI>() != null) return;
 
             var ancestor = mapped.Any(m => m.IsChildOf(t));
             if (!ancestor)

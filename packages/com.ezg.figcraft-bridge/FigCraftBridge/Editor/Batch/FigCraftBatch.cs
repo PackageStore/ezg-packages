@@ -93,6 +93,12 @@ namespace FigCraftBridge.Editor.Batch
             new Run(options, report => Exit(report.exitCode)).Start();
         }
 
+        /// <summary>Starts an import on the Editor update loop; <paramref name="done" /> gets the report on the main thread.</summary>
+        public static void Start(Options options, Action<Report> done)
+        {
+            new Run(options, done).Start();
+        }
+
         /// <summary>
         ///     Import <paramref name="options" />.screens (all screens when empty), check each and write the report.
         ///     Runs on the Editor update loop; await it from an Editor script.

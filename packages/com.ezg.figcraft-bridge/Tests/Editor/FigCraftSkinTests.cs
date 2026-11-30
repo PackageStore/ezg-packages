@@ -48,7 +48,7 @@ namespace FigCraftBridge.Tests
         {
             var report = Skin(Layers());
             Assert.IsTrue(report.ok, Describe(report));
-            Assert.AreEqual(2, report.counts.created, Describe(report));
+            Assert.AreEqual(3, report.counts.created, Describe(report));
 
             var go = PrefabUtility.LoadPrefabContents(Game);
             try
@@ -60,8 +60,8 @@ namespace FigCraftBridge.Tests
                 Assert.AreSame(made.GetComponent<Button>(), c.NewButton);
                 Assert.AreSame(go.transform.Find("Panel/Close").GetComponent<Button>(), c.Close);
                 Assert.AreSame(go.transform.Find("Panel").gameObject, c.Panel);
-                var label = made.Find("Label");
-                Assert.NotNull(label, "Panel/New/Label made");
+                var label = made.Find("Content/Label");
+                Assert.NotNull(label, "Panel/New/Content/Label made, Content on the way");
                 Assert.AreEqual("NEW", label.GetComponent<TextMeshProUGUI>().text);
                 var mark = made.GetComponent<FigCraftNodeId>();
                 Assert.AreEqual(4, mark.id);
@@ -187,7 +187,7 @@ namespace FigCraftBridge.Tests
             new Layer { Id = 2, Parent = 1, Name = "Panel", Unity = "screen_test/Panel", Bind = "_panel", X = 140, Y = 600, W = 800, H = 900 },
             new Layer { Id = 3, Parent = 2, Name = "Btn-Close", Unity = "Close", Bind = "_close", X = 840, Y = 620, W = 80, H = 80 },
             new Layer { Id = 4, Parent = 2, Name = "Btn-New", Unity = "New", Component = "Button", Bind = "_newButton", X = 340, Y = 1300, W = 400, H = 140 },
-            new Layer { Id = 5, Parent = 4, Name = "Label", Unity = "Label", X = 380, Y = 1330, W = 320, H = 80, Text = true },
+            new Layer { Id = 5, Parent = 4, Name = "Label", Unity = "Content/Label", X = 380, Y = 1330, W = 320, H = 80, Text = true },
             new Layer { Id = 6, Parent = 1, Name = "Title", X = 240, Y = 400, W = 600, H = 120, Text = true }
         };
 

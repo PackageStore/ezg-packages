@@ -9,17 +9,16 @@ Tags (FigCraft plugin data): the frame's `unity` = game prefab path, `unityKeep`
 ancestor; a layer's `skin = rect` = take only the rect; `component` = components the game node must have; `bind` =
 serialized fields it fills (`field`, `field[i]`, `field[]`, `Type.field`). A tagged layer whose game node is missing
 makes it (unless --no-create); nodes skinned from a layer now gone are listed, and with --prune off|delete turned off
-or deleted. Steps: import the screens (figcraft_import.py, unless
---no-import) -> job JSON from `figcraft-cli convert` -> Unity batch FigCraftBridge.Editor.Skin.FigCraftSkin.Run ->
-put back what Unity rewrote -> print the reports (<output>/<screen>.report.json). Exit 0 only when every tagged layer
+or deleted. Steps: job JSON from `figcraft-cli convert` -> ONE Unity pass (FigCraftBridge.Editor.Batch.FigCraftPipeline:
+import the screens unless --no-import, every --file in turn; skin; --after <static method>) in the Editor open on the
+project, else one batch Unity -> put back what Unity rewrote -> print the reports (<output>/<screen>.report.json). Exit 0 only when every tagged layer
 was found in both prefabs, every bind was set and the game prefabs keep no reference into the import folder; 1 when a screen failed;
-2 when it could not run. Run at the Unity project root with no Editor open on it.
+2 when it could not run. Run at the Unity project root.
 """
 import argparse
 import collections
 import json
 import os
-import subprocess
 import sys
 import time
 
@@ -134,8 +133,11 @@ def main():
     ap.add_argument("--art-folder", required=True, help="tracked folder the skinned prefabs' assets are copied to")
     ap.add_argument("--project", default=".", help="Unity project root (default: current folder)")
     ap.add_argument("--settings", default=fi.DEFAULT_SETTINGS, help="bridge settings asset")
-    ap.add_argument("--file", help="the .figcraft (default: the settings asset's)")
+    ap.add_argument("--file", action="append", default=[],
+                    help="a .figcraft holding some of the screens (repeatable; default: the settings asset's)")
     ap.add_argument("--no-import", action="store_true", help="skin from the prefabs imported already")
+    ap.add_argument("--offline", action="store_true", help="import from the cached document (images unchanged)")
+    ap.add_argument("--no-check", action="store_true", help="skip the import's visual check")
     ap.add_argument("--dry-run", action="store_true", help="match and report only, write no prefab or asset")
     ap.add_argument("--keep-name", action="append", default=[],
                     help="game node name never touched anywhere in the prefab (repeatable)")
@@ -146,6 +148,8 @@ def main():
                     help="a tagged layer whose game node is missing stays unresolved (default: the node is made)")
     ap.add_argument("--prune", choices=["off", "delete"],
                     help="game nodes skinned from a layer that is now gone: turn off or delete (default: report only)")
+    ap.add_argument("--after", help="static method Namespace.Type.Method run last in the same Unity pass (a capture)")
+    ap.add_argument("--batch", action="store_true", help="never use the open Editor (it must be closed)")
     ap.add_argument("--output", default=OUT_DIR, help="report folder")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
     ap.add_argument("--unity", help="Unity binary")
@@ -158,51 +162,48 @@ def main():
     if not os.path.isdir("Assets") or not os.path.isdir("ProjectSettings"):
         fi.die(2, "not a Unity project root (pass --project)")
     screens = [s.strip() for s in args.screens.split(",") if s.strip()]
-    if fi.editor_open():
-        fi.die(2, "an Editor holds this project (Temp/UnityLockfile): close it, or call FigCraftSkin.SkinJson inside it")
 
     fields = fi.read_settings(args.settings)
-    file = args.file or fields.get("FigCraftFile") or ""
+    files = args.file or [fields.get("FigCraftFile") or ""]
     page = fields.get("ScreensPageName") or "Screens"
     import_root = (fields.get("AssetsRootFolder") or "Assets/_Project/UI").rstrip("/")
-    if not file:
+    if not files[0]:
         fi.die(2, "the settings asset names no FigCraft file (pass --file)")
 
     t_all = time.time()
-    if not args.no_import:
-        cmd = [sys.executable, os.path.join(fi.HERE, "figcraft_import.py"), ",".join(screens), "--settings", args.settings]
-        for flag, value in (("--file", args.file), ("--unity", args.unity), ("--build-target", args.build_target)):
-            if value:
-                cmd += [flag, value]
-        for p in args.restore:
-            cmd += ["--restore", p]
-        for p in args.clean:
-            cmd += ["--clean", p]
-        log("import " + ",".join(screens))
-        code = subprocess.run(cmd).returncode
-        if code == 2:
-            fi.die(2, "figcraft_import.py could not run")
-        if code != 0:
-            log(f"figcraft_import.py exit {code} (visual check below threshold?) — skinning from the prefabs it wrote")
-
-    doc = fi.load_doc(file, DOC_JSON)
-    all_frames = fi.screen_nodes(doc, page)
-    frames = {f["name"]: f for f in all_frames}
-    design_w, design_h = design_size(all_frames, args.design)
     folder = fi.screen_prefab_folder(fields)
+    job_screens, imports, owners, all_frames = {}, [], {}, []
+    salt = fi.salt_hash([])
+    for i, file in enumerate(files):
+        doc = fi.load_doc(file, DOC_JSON if i == 0 else DOC_JSON[:-5] + f"-{i}.json")
+        frames_list = fi.screen_nodes(doc, page)
+        all_frames += frames_list
+        frames = {f["name"]: f for f in frames_list}
+        mine = [s for s in screens if s in frames and s not in job_screens]
+        for s in mine:
+            try:
+                job_screens[s] = build_screen(doc, frames[s], folder, args.keep_name)
+            except ValueError as e:
+                fi.die(2, str(e))
+            owners[s] = (file, doc)
+        if mine and not args.no_import:
+            report_path = fi.REPORT if not imports else fi.REPORT[:-5] + f"-{len(imports)}.json"
+            if os.path.exists(report_path):
+                os.remove(report_path)
+            imports.append({"file": file if args.file else "", "screens": mine, "root": "", "offline": args.offline,
+                            "check": not args.no_check, "reportPath": report_path})
+    unknown = [s for s in screens if s not in job_screens]
+    if unknown:
+        fi.die(2, f"no frame on page {page} of {', '.join(files)}: {', '.join(unknown)}")
+    if args.no_import:
+        for s, item in job_screens.items():
+            if not os.path.exists(item["imported"]):
+                fi.die(2, f"no imported prefab {item['imported']} (drop --no-import)")
+    design_w, design_h = design_size(all_frames, args.design)
     job = {"output": args.output, "artFolder": args.art_folder.rstrip("/"), "importRoot": import_root,
            "dryRun": args.dry_run, "designWidth": design_w, "designHeight": design_h,
-           "wrapMinLines": args.wrap_min_lines, "create": not args.no_create, "prune": args.prune or "", "screens": []}
-    for s in screens:
-        if s not in frames:
-            fi.die(2, f"no frame {s} on page {page}")
-        try:
-            item = build_screen(doc, frames[s], folder, args.keep_name)
-        except ValueError as e:
-            fi.die(2, str(e))
-        if not os.path.exists(item["imported"]):
-            fi.die(2, f"no imported prefab {item['imported']} (drop --no-import)")
-        job["screens"].append(item)
+           "wrapMinLines": args.wrap_min_lines, "create": not args.no_create, "prune": args.prune or "",
+           "screens": [job_screens[s] for s in screens]}
     os.makedirs(args.output, exist_ok=True)
     for s in screens:
         p = os.path.join(args.output, s + ".report.json")
@@ -211,39 +212,63 @@ def main():
     job_path = os.path.join(args.output, "job.json")
     with open(job_path, "w", encoding="utf-8") as fh:
         json.dump(job, fh, ensure_ascii=False, indent=1)
+    t_prep = time.time() - t_all
 
     fi.remove(args.clean + ["Temp/__Backupscenes"])
     restore_paths = args.restore + [args.settings]
     clean_before = fi.dirty(restore_paths)
-    os.makedirs(fi.LOG_DIR, exist_ok=True)
-    log_path = os.path.join(fi.LOG_DIR, time.strftime("skin-%Y%m%d-%H%M%S.log"))
-    env = dict(os.environ, FCB_SKIN_JOB=os.path.abspath(job_path))
-    cmd = [fi.unity_binary(args.unity), "-batchmode", "-projectPath", os.getcwd(), "-executeMethod", METHOD]
-    if args.build_target:
-        cmd += ["-buildTarget", args.build_target]
-    log(f"design {design_w:.0f}x{design_h:.0f}; Unity batch (limit {args.timeout} s), log {log_path}")
+    log(f"design {design_w:.0f}x{design_h:.0f}; {'import + ' if imports else ''}skin{' + ' + args.after if args.after else ''}"
+        f" in one Unity pass")
 
     def on_line(line, t):
-        if line.startswith("[FigCraftSkin]") or "error CS" in line or "Scripts have compiler errors" in line:
+        if line.startswith(("[FigCraftSkin]", "[FigCraftBatch]", "[FigCraftPipeline]", "[FigmaVisualCheck]")) \
+                or "error CS" in line or "Scripts have compiler errors" in line:
             print(f"  {t:6.1f} {line.rstrip()}", flush=True)
 
-    code, elapsed = fi.launch(cmd, env, log_path, args.timeout, on_line)
-    restored = fi.restore(restore_paths, clean_before)
+    request = {"imports": imports, "skinJob": os.path.abspath(job_path), "after": args.after or ""}
+    run, elapsed, where = fi.run_request(request, args.timeout, args.unity, args.build_target, "skin", on_line,
+                                         use_editor=not args.batch)
+    restored = fi.restore(restore_paths, clean_before) if where == "batch" else []
     fi.remove(args.clean)
     if restored:
         log(f"put back from git ({len(restored)}): {', '.join(restored)}")
 
-    ok = code == 0
+    # Screens whose import passed its check keep their hash, as figcraft_import.py does
+    state = fi.read_state()
+    for item in imports:
+        report = fi.read_json(item["reportPath"])
+        passed = {s["name"] for s in report.get("screens", []) if s.get("passed")}
+        for s in item["screens"]:
+            if s in passed:
+                file, doc = owners[s]
+                hashes = fi.screen_hashes(doc, page, salt)
+                screens_state = dict(state["files"].get(file or fields.get("FigCraftFile"), {}))
+                screens_state[s] = hashes[s]
+                fi.save_state(state, file or fields.get("FigCraftFile"), screens_state)
+        if report.get("exitCode", 0) != 0:
+            failing = [f"{x['name']} {x.get('minScore', 0):.3f}" for x in report.get("screens", []) if not x.get("passed")]
+            log(f"import {item['file'] or 'settings file'}: exit {report.get('exitCode')} "
+                f"(visual check below threshold?) {', '.join(failing)} — skinned from the prefabs it wrote")
+
+    ok = run.get("skinExit", 1) == 0 and run.get("exitCode", 1) != 2
     reports = {}
     for s in screens:
         passed, r = print_report(args.output, s)
         ok = passed and ok
         reports[s] = r
+    if run.get("error"):
+        log(f"error: {run['error']}")
     exit_code = 0 if ok else 1
-    log(f"Unity {elapsed:.1f} s · total {time.time() - t_all:.1f} s · exit {exit_code}")
+    seconds = {"prepare (convert, job)": round(t_prep, 1),
+               "import": round(sum(run.get("importSeconds") or []), 1), "skin": round(run.get("skinSeconds", 0), 1),
+               "after": round(run.get("afterSeconds", 0), 1),
+               f"Unity ({'open Editor' if where == 'editor' else 'batch'})": round(elapsed, 1),
+               "TOTAL": round(time.time() - t_all, 1)}
+    log(" · ".join(f"{k} {v:.1f} s" for k, v in seconds.items()) + f" · exit {exit_code}")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
-            json.dump({"exitCode": exit_code, "screens": screens, "reports": reports}, fh, ensure_ascii=False, indent=1)
+            json.dump({"exitCode": exit_code, "screens": screens, "reports": reports, "run": run, "where": where,
+                       "seconds": seconds}, fh, ensure_ascii=False, indent=1)
     return exit_code
 
 

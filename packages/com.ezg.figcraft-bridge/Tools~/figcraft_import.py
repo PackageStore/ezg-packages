@@ -16,11 +16,13 @@ differs from the last passing import, or its prefab is missing. The document is 
 outside Unity (~0.2 s). The hash is salted with the bridge version and any --salt file, so a bridge update re-imports
 every screen. A screen whose check fails keeps its old hash, so the next run retries it.
 
-Unity runs FigCraftBridge.Editor.Batch.FigCraftBatch.Import in batchmode and writes a JSON report
-(Library/FigCraftBridge/batch-report.json). This script prints a timing table and the per-screen result.
+One Unity pass imports every --file (FigCraftBridge.Editor.Batch.FigCraftPipeline): the Editor open on the project
+runs it (request file in Library/FigCraftBridge/requests, no second Unity), else one batch Unity (--batch forces
+that). Each file writes a JSON report (Library/FigCraftBridge/batch-report[-n].json); hashes are kept per file. This
+script prints a timing table and the per-screen result.
 
 Exit 0 = imported and every screen passed its visual check; 1 = import error, a check below its score or a time-out;
-2 = could not run (an Editor holds the project, no figcraft-cli, no Unity, an unknown screen name).
+2 = could not run (no figcraft-cli, no Unity, an unknown screen name, an open Editor that does not pick the run).
 """
 import argparse
 import hashlib
@@ -317,6 +319,78 @@ def launch(cmd, env, log_path, timeout, on_line):
     return p.returncode, time.time() - t0
 
 
+# ---------------------------------------------------------------- one Unity pass (open Editor or batch)
+
+PIPELINE = "FigCraftBridge.Editor.Batch.FigCraftPipeline.Batch"
+REQUEST_DIR = "Library/FigCraftBridge/requests"
+# An open Editor picks a request when idle (not compiling, not in Play): it may first finish a domain reload
+EDITOR_PICK_TIMEOUT = 120
+
+
+def run_request(request, timeout, unity=None, build_target=None, log_name="run", on_line=None, use_editor=True):
+    """Run a FigCraftPipeline request (imports, skin job, after-step) in ONE Unity pass.
+
+    The Editor open on this project picks it from Library/FigCraftBridge/requests (bridge >= 0.1.20); else one Unity
+    batch runs it. Returns (result dict, seconds, "editor" | "batch")."""
+    os.makedirs(REQUEST_DIR, exist_ok=True)
+    rid = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
+    req_path = os.path.join(REQUEST_DIR, rid + ".request.json")
+    res_path = os.path.join(REQUEST_DIR, rid + ".result.json")
+    request = dict(request, result=res_path)
+    if use_editor and editor_open():
+        tmp = req_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(request, fh, ensure_ascii=False, indent=1)
+        os.replace(tmp, req_path)
+        log(f"the open Editor runs it (request {req_path})")
+        t0 = time.time()
+        while not os.path.exists(res_path):
+            waited = time.time() - t0
+            if os.path.exists(req_path) and waited > EDITOR_PICK_TIMEOUT:
+                remove([req_path])
+                die(2, f"the open Editor did not pick the request in {EDITOR_PICK_TIMEOUT} s: is the bridge >= 0.1.20 "
+                       "compiled there, and the Editor idle (not compiling, not in Play mode, no modal dialog)?")
+            if waited > timeout:
+                die(1, f"the open Editor did not finish in {timeout} s (request {req_path})")
+            time.sleep(0.3)
+        result = read_json(res_path)
+        remove([res_path])
+        return result, time.time() - t0, "editor"
+
+    if editor_open():
+        die(2, "an Editor holds this project (Temp/UnityLockfile)")
+    with open(req_path, "w", encoding="utf-8") as fh:
+        json.dump(request, fh, ensure_ascii=False, indent=1)
+    os.makedirs(LOG_DIR, exist_ok=True)
+    log_path = os.path.join(LOG_DIR, time.strftime(f"{log_name}-%Y%m%d-%H%M%S.log"))
+    env = dict(os.environ, FCB_REQUEST=os.path.abspath(req_path))
+    cmd = [unity_binary(unity), "-batchmode", "-projectPath", os.getcwd(), "-executeMethod", PIPELINE]
+    if build_target:
+        cmd += ["-buildTarget", build_target]
+    log(f"Unity batch (limit {timeout} s), log {log_path}")
+    code, seconds = launch(cmd, env, log_path, timeout, on_line or (lambda line, t: None))
+    result = read_json(res_path)
+    remove([req_path, res_path])
+    if not result:
+        result = {"exitCode": code or 1, "error": "Unity wrote no result (compile error, or a bridge older than 0.1.20?)"}
+    return result, seconds, "batch"
+
+
+# ---------------------------------------------------------------- state (per file)
+
+def read_state():
+    state = read_json(STATE)
+    if "files" in state:
+        return state
+    # before multi-file runs: {"file": ..., "screens": {...}}
+    return {"files": {state["file"]: state.get("screens", {})}} if state.get("file") else {"files": {}}
+
+
+def save_state(state, file, screens):
+    state.setdefault("files", {})[file] = screens
+    write_state(state)
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -326,10 +400,12 @@ def main():
     ap.add_argument("--list", action="store_true", help="print which screens changed and stop")
     ap.add_argument("--project", default=".", help="Unity project root (default: current folder)")
     ap.add_argument("--settings", default=DEFAULT_SETTINGS, help="bridge settings asset")
-    ap.add_argument("--file", help="the .figcraft for this run (default: the settings asset's)")
+    ap.add_argument("--file", action="append", default=[],
+                    help="a .figcraft for this run (repeatable: every file in one Unity pass; default: the settings asset's)")
     ap.add_argument("--no-check", action="store_true", help="skip the visual check")
     ap.add_argument("--offline", action="store_true", help="rebuild from the cached document, do not read the file")
     ap.add_argument("--seed", action="store_true", help="record the current hashes as imported, do not open Unity")
+    ap.add_argument("--batch", action="store_true", help="never use the open Editor (it must be closed)")
     ap.add_argument("--timeout", type=int, help="seconds for Unity (default 90 + 9 per screen, at least 180)")
     ap.add_argument("--unity", help="Unity binary (default: UNITY_PATH, else the Hub path of ProjectVersion.txt)")
     ap.add_argument("--build-target", help="-buildTarget for Unity (keep the project's target to avoid a switch)")
@@ -344,61 +420,64 @@ def main():
         die(2, "not a Unity project root (pass --project)")
 
     fields = read_settings(args.settings)
-    file = args.file or fields.get("FigCraftFile") or ""
     page = fields.get("ScreensPageName") or "Screens"
-    if not file:
+    files = args.file or [fields.get("FigCraftFile") or ""]
+    if not files[0]:
         die(2, "the settings asset names no FigCraft file (pass --file)")
 
     t_all = time.time()
-    doc = load_doc(file, DOC_JSON)
-    hashes = screen_hashes(doc, page, salt_hash(args.salt))
-    t_hash = time.time() - t_all
-    state = read_json(STATE)
-    old = state.get("screens", {}) if state.get("file") == file else {}
+    salt = salt_hash(args.salt)
+    state = read_state()
     folder = screen_prefab_folder(fields)
+    wanted = [s.strip() for s in (args.screens or "").split(",") if s.strip()]
+    plan = []  # (file, hashes, targets)
+    found = set()
+    for i, file in enumerate(files):
+        doc = load_doc(file, DOC_JSON if i == 0 else DOC_JSON[:-5] + f"-{i}.json")
+        hashes = screen_hashes(doc, page, salt)
+        old = state["files"].get(file, {})
+        if args.all:
+            targets = sorted(hashes)
+        elif wanted:
+            targets = [s for s in wanted if s in hashes]
+            found.update(targets)
+        else:
+            targets = sorted(n for n, h in hashes.items()
+                             if old.get(n) != h or not os.path.exists(os.path.join(folder, n + ".prefab")))
+        plan.append((file, hashes, targets))
+        log(f"{file}: {len(hashes)} screens; to import {len(targets)}: {', '.join(targets) or '-'}")
+    unknown = [s for s in wanted if s not in found]
+    if wanted and unknown:
+        die(2, f"no frame on page {page} of {', '.join(files)}: {', '.join(unknown)}")
+    t_hash = time.time() - t_all
+    all_targets = [t for _, _, ts in plan for t in ts]
 
-    if args.all:
-        targets = sorted(hashes)
-    elif args.screens:
-        targets = [s.strip() for s in args.screens.split(",") if s.strip()]
-        unknown = [s for s in targets if s not in hashes]
-        if unknown:
-            die(2, f"no frame on page {page}: {', '.join(unknown)}")
-    else:
-        targets = sorted(n for n, h in hashes.items()
-                         if old.get(n) != h or not os.path.exists(os.path.join(folder, n + ".prefab")))
-    log(f"read + hash {len(hashes)} screens {t_hash:.1f} s; to import {len(targets)}: {', '.join(targets) or '-'}")
-
-    result = {"file": file, "targets": targets, "exitCode": 0}
+    result = {"files": files, "targets": all_targets, "exitCode": 0}
     if args.seed:
-        write_state({"file": file, "screens": hashes})
-        log(f"recorded {len(hashes)} hashes in {STATE}")
-    if args.seed or args.list or not targets:
+        for file, hashes, _ in plan:
+            save_state(state, file, hashes)
+        log(f"recorded the hashes of {len(plan)} file(s) in {STATE}")
+    if args.seed or args.list or not all_targets:
         if args.json:
             with open(args.json, "w", encoding="utf-8") as fh:
                 json.dump(result, fh, indent=1)
         return 0
-    if editor_open():
-        die(2, "an Editor holds this project (Temp/UnityLockfile): close it, or call FigCraftBatch.RunAsync inside it")
 
-    timeout = args.timeout or max(SILENT_TIMEOUT, BASE_TIMEOUT + PER_SCREEN * len(targets))
+    timeout = args.timeout or max(SILENT_TIMEOUT, BASE_TIMEOUT + PER_SCREEN * len(all_targets))
+    imports, reports_at = [], []
+    for i, (file, _, targets) in enumerate(plan):
+        if not targets:
+            continue
+        report_path = REPORT if not imports else REPORT[:-5] + f"-{len(imports)}.json"
+        if os.path.exists(report_path):
+            os.remove(report_path)
+        imports.append({"file": file if args.file else "", "screens": targets, "root": "", "offline": args.offline,
+                        "check": not args.no_check, "reportPath": report_path})
+        reports_at.append((file, report_path))
+
     remove(args.clean + ["Temp/__Backupscenes"])
     restore_paths = args.restore + [args.settings]
     clean_before = dirty(restore_paths)
-    os.makedirs(LOG_DIR, exist_ok=True)
-    log_path = os.path.join(LOG_DIR, time.strftime("import-%Y%m%d-%H%M%S.log"))
-    if os.path.exists(REPORT):
-        os.remove(REPORT)
-    env = dict(os.environ, FCB_SCREENS=",".join(targets), FCB_REPORT=REPORT)
-    if args.file:
-        env["FCB_FILE"] = args.file
-    if args.no_check:
-        env["FCB_CHECK"] = "0"
-    if args.offline:
-        env["FCB_OFFLINE"] = "1"
-    cmd = [unity_binary(args.unity), "-batchmode", "-projectPath", os.getcwd(), "-executeMethod", METHOD]
-    if args.build_target:
-        cmd += ["-buildTarget", args.build_target]
     marks = {}
 
     def on_line(line, t):
@@ -406,52 +485,62 @@ def main():
             if key not in marks and rx.search(line):
                 marks[key] = t
         if line.startswith("[FigCraftBatch]") or line.startswith("[FigmaVisualCheck]") \
-                or "error CS" in line or "Scripts have compiler errors" in line:
+                or line.startswith("[FigCraftPipeline]") or "error CS" in line or "Scripts have compiler errors" in line:
             print("  " + line.rstrip(), flush=True)
 
-    log(f"Unity batch (limit {timeout} s), log {log_path}")
-    code, t_unity = launch(cmd, env, log_path, timeout, on_line)
-    restored = restore(restore_paths, clean_before)
+    run, t_unity, where = run_request({"imports": imports}, timeout, args.unity, args.build_target, "import", on_line,
+                                      use_editor=not args.batch)
+    restored = restore(restore_paths, clean_before) if where == "batch" else []
     remove(args.clean)
+    code = run.get("exitCode", 1)
 
-    report = read_json(REPORT)
-    passed = {s["name"] for s in report.get("screens", []) if s.get("passed")}
-    if code == 0 and not report:
-        code = 1
-        log("Unity exited 0 but wrote no report (the batch method did not run: compile error?)")
-    done = [n for n in targets if n in passed]
-    if done:
-        screens = dict(old)
-        screens.update({n: hashes[n] for n in done})
-        write_state({"file": file, "screens": screens})
-    failed = [n for n in targets if n not in done]
-
-    print()
-    rows = [("read + hash (figcraft-cli convert, outside Unity)", t_hash)]
+    failed, rows = [], [("read + hash (figcraft-cli convert, outside Unity)", t_hash)]
     if "unity_ready" in marks:
         rows.append(("Unity start", marks["unity_ready"]))
-    for key, label in (("readSeconds", "read the file in Unity"), ("importSeconds", "import"),
-                       ("checkSeconds", "visual check")):
-        if report.get(key):
-            rows.append((label, report[key]))
-    if "exit" in marks:
+    reports = []
+    for file, report_path in reports_at:
+        report = read_json(report_path)
+        reports.append(report)
+        passed = {s["name"] for s in report.get("screens", []) if s.get("passed")}
+        targets = next(ts for f, _, ts in plan if f == file)
+        hashes = next(h for f, h, _ in plan if f == file)
+        done = [n for n in targets if n in passed]
+        if done:
+            screens = dict(state["files"].get(file, {}))
+            screens.update({n: hashes[n] for n in done})
+            save_state(state, file, screens)
+        failed += [n for n in targets if n not in done]
+        tag = f" ({os.path.basename(file)})" if len(reports_at) > 1 else ""
+        for key, label in (("readSeconds", "read the file in Unity"), ("importSeconds", "import"),
+                           ("checkSeconds", "visual check")):
+            if report.get(key):
+                rows.append((label + tag, report[key]))
+    if not any(reports) and code == 0:
+        code = 1
+        log("Unity wrote no import report (the batch method did not run: compile error?)")
+    if "exit" in marks and where == "batch":
         rows.append(("Unity exit", t_unity - marks["exit"]))
-    rows += [("Unity total", t_unity), ("TOTAL", time.time() - t_all)]
+    rows += [(f"Unity total ({'open Editor' if where == 'editor' else 'batch'})", t_unity), ("TOTAL", time.time() - t_all)]
+    print()
     for name, sec in rows:
         print(f"  {sec:7.1f} s  {name}")
-    for s in report.get("screens", []):
-        state_word = "PASS" if s.get("passed") else "FAIL"
-        extra = f" min {s['minScore']:.3f}" if s.get("checkedVisual") else ""
-        print(f"  {state_word} {s['name']}{extra}" + (f"  {s['error']}" if s.get("error") else ""))
-        for f in s.get("failing", [])[:5]:
-            print(f"      {f}")
-    if report.get("error"):
-        log(f"error: {report['error']}")
+    for report in reports:
+        for s in report.get("screens", []):
+            state_word = "PASS" if s.get("passed") else "FAIL"
+            extra = f" min {s['minScore']:.3f}" if s.get("checkedVisual") else ""
+            print(f"  {state_word} {s['name']}{extra}" + (f"  {s['error']}" if s.get("error") else ""))
+            for f in s.get("failing", [])[:5]:
+                print(f"      {f}")
+        if report.get("error"):
+            log(f"error: {report['error']}")
+    if run.get("error"):
+        log(f"error: {run['error']}")
     if failed:
         log(f"not passed ({len(failed)}), the next run retries: {', '.join(failed)}")
     if restored:
         log(f"put back from git ({len(restored)}): {', '.join(restored)}")
-    result.update({"exitCode": code, "failed": failed, "report": report, "seconds": dict(rows)})
+    result.update({"exitCode": code, "failed": failed, "report": reports[0] if len(reports) == 1 else reports,
+                   "where": where, "seconds": dict(rows)})
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=1)

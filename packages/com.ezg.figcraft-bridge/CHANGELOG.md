@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.20] - 2026-11-30
+### Added
+- **One Unity pass: `FigCraftBridge.Editor.Batch.FigCraftPipeline`.** A request (imports of any number of FigCraft
+  files, a skin job, a static `after` method such as a capture) runs in one Unity session: batch entry
+  `FigCraftPipeline.Batch` (`FCB_REQUEST`), or the Editor open on the project, which picks
+  `Library/FigCraftBridge/requests/<id>.request.json` when idle and writes `<id>.result.json`.
+  `FigCraftBatch.Start(options, done)` starts an import with a callback.
+- `Tools~/figcraft_import.py` and `figcraft_skin.py` use it: with the project open in an Editor they run there (no
+  second Unity, no "close the Editor"); else one batch Unity does import + skin (before: two). `--file` is
+  repeatable (several cluster files in one pass; import hashes are kept per file), `--batch` forces a batch Unity,
+  `figcraft_skin.py` takes `--offline`, `--no-check` and `--after Namespace.Type.Method`.
+### Fixed
+- A made node whose tag has several segments (`Content/Label` under a made row) makes the missing segments too.
+- The skin no longer turns off TMP's own `TMP_SubMeshUI` objects (fallback-font glyphs) as graphics the design lacks.
+
 ## [0.1.19] - 2026-11-30
 ### Fixed
 - **figcraft-cli 0.19.** Its headless `mcp` exits unless it gets `--automation-read-root` and `--automation-write-root`

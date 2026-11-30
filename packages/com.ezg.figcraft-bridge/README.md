@@ -126,7 +126,11 @@ bind and component errors, references left in the import folder, made nodes, bin
 orphans, warnings, layout notes, turned-off graphics, rect error). Exit 0 = every tag found, every bind set and no
 reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
 (game node names never touched), `--wrap-min-lines`, `--restore`, `--clean`, `--build-target`, `--json` as above.
-In an open Editor call `FigCraftSkin.SkinJson(jobJson)`.
+Both scripts run in ONE Unity pass (`FigCraftBridge.Editor.Batch.FigCraftPipeline`: imports of every `--file`,
+the skin, an `--after` static method): with the project open in an Editor they drop a request in
+`Library/FigCraftBridge/requests/` that the Editor runs when idle (not compiling, not in Play mode), else one batch
+Unity runs it (`--batch` forces that). Direct calls: `FigCraftSkin.SkinJson(jobJson)`, `FigCraftBatch.RunAsync` /
+`FigCraftBatch.Start`, `FigCraftPipeline.Start(requestPath, done)`.
 
 ## Gamma vertex colours across the project
 
