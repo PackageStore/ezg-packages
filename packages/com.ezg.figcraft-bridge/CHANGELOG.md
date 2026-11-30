@@ -8,6 +8,11 @@
   downloads itself (`<family>_<weight>_SDF.asset` beside its `.ttf` in the fonts folder). A kerned text on a project
   asset without pairs keeps the warning: turn kern off on the FigCraft text style, or bake the pairs into the asset.
 
+### Fixed
+- **Skin: lists open at their top.** A ScrollRect content, or a node with a vertical ContentSizeFitter, anchored to
+  its top or bottom edge gets the pivot of that edge (y 1 / 0, position 0). The import's centre pivot opened lists
+  scrolled to their middle and pushed the first card up.
+
 ## [0.1.21] - 2026-11-30
 ### Added
 - **Skin `--list-fields`** (job `listFields`): the report gains `layerMap` (each layer id and the game node it landed on)
