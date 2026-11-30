@@ -448,11 +448,10 @@ namespace FigCraftBridge.Editor.Skin
                     var pivot = keepTurn ? new Vector2(0.5f, 0.5f) : src.pivot;
                     // Bottom-anchored: bottom pivot, so a panel the game grows at run time (a list) grows upward and the CTA row keeps its place
                     if (!keepTurn && anchorMin.y == 0f && anchorMax.y == 0f) pivot.y = 0f;
-                    // The parent is placed by a game layout group: its skin-time position is not its run-time one (a list
-                    // whose rows the game shows / hides, a centre-pivot content sized by a fitter). Keep the offset from
-                    // the parent's top-left, not the world position, or the child carries that drift into every row.
-                    var relative = dst.parent != null && ctx.LayoutDriven.Contains(dst.parent);
-                    PlaceLike(dst, anchorMin, anchorMax, pivot, src, relative);
+                    // An ancestor is placed by a game layout group: its skin-time position is not its run-time one (a list
+                    // whose rows the game shows / hides, a centre-pivot content sized by a fitter). Keep the offset from that
+                    // ancestor's top-left, not the world position, or every layer under it carries the drift into every row.
+                    PlaceLike(dst, anchorMin, anchorMax, pivot, src, LayoutShift(ctx, dst.parent));
                 }
 
                 if (dst.TryGetComponent(out ContentSizeFitter fitter) && fitter.enabled)
@@ -835,15 +834,16 @@ namespace FigCraftBridge.Editor.Skin
             var srcRt = (RectTransform)src;
             rt.localScale = srcRt.localScale;
             rt.localRotation = srcRt.localRotation;
-            PlaceLike(rt, srcRt.anchorMin, srcRt.anchorMax, srcRt.pivot, srcRt);
+            var shift = LayoutShift(ctx, g);
+            PlaceLike(rt, srcRt.anchorMin, srcRt.anchorMax, srcRt.pivot, srcRt, shift);
             // Decor inside a sibling game block anchors to that block, not to the parent's top-left: a block anchored to the
             // bottom or centre moves with the aspect ratio and a corner-anchored decor would drift off it
             var host = srcRt.anchorMin == DefaultAnchor && srcRt.anchorMax == DefaultAnchor ? HostSibling(ctx, g, rt) : null;
-            if (host != null) PlaceLike(rt, host.anchorMin, host.anchorMax, srcRt.pivot, srcRt);
+            if (host != null) PlaceLike(rt, host.anchorMin, host.anchorMax, srcRt.pivot, srcRt, shift);
             else if (srcRt.anchorMin == DefaultAnchor && srcRt.anchorMax == DefaultAnchor && g is RectTransform gRt
                      && Mathf.Abs(WorldRect(srcRt).center.x - WorldRect(gRt).center.x) <= ImportTolerance)
                 // Decor centred on its parent: centre anchor, or a page narrowed on 9:16 shifts it off the centred blocks
-                PlaceLike(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), srcRt.pivot, srcRt);
+                PlaceLike(rt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), srcRt.pivot, srcRt, shift);
             if (g.GetComponent<LayoutGroup>() != null)
             {
                 if (!copy.TryGetComponent(out LayoutElement el)) el = copy.AddComponent<LayoutElement>();
@@ -1137,23 +1137,48 @@ namespace FigCraftBridge.Editor.Skin
         ///     <paramref name="src" />'s size in world units. Holds for turned layers, whose world box is not their rect
         ///     (the world box is wider): set <paramref name="rt" />'s rotation and scale first.
         /// </summary>
+        /// <summary>
+        ///     World offset that keeps a layer under a layout-driven node where FigCraft has it relative to that node: the nearest
+        ///     layout-driven ancestor of <paramref name="g" /> (itself included), its top-left now minus its FigCraft layer's.
+        ///     Zero when no ancestor is layout-driven.
+        /// </summary>
+        private static Vector3 LayoutShift(Ctx ctx, Transform g)
+        {
+            for (var t = g; t != null && t != ctx.GameRoot; t = t.parent)
+            {
+                if (!ctx.LayoutDriven.Contains(t)) continue;
+
+                foreach (var pair in ctx.Game)
+                {
+                    if (pair.Value != t || !ctx.Imp.TryGetValue(pair.Key, out var src)) continue;
+
+                    var now = WorldRect((RectTransform)t);
+                    var fig = WorldRect((RectTransform)src);
+                    return new Vector3(now.xMin - fig.xMin, now.yMax - fig.yMax, 0f);
+                }
+                return Vector3.zero;
+            }
+            return Vector3.zero;
+        }
+
+        /// <summary>A layer under a layout-driven node: placed from that node's corner, its world rect follows the game layout.</summary>
+        private static bool UnderLayout(Ctx ctx, Transform g)
+        {
+            for (var t = g.parent; t != null && t != ctx.GameRoot; t = t.parent)
+                if (ctx.LayoutDriven.Contains(t)) return true;
+            return false;
+        }
+
         private static void PlaceLike(RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, RectTransform src,
-            bool relative = false)
+            Vector3 shift = default)
         {
             rt.anchorMin = anchorMin;
             rt.anchorMax = anchorMax;
             rt.pivot = pivot;
             var parent = (RectTransform)rt.parent;
             var sr = src.rect;
-            var at = src.TransformPoint(new Vector3(sr.xMin + pivot.x * sr.width, sr.yMin + pivot.y * sr.height, 0f));
+            var at = src.TransformPoint(new Vector3(sr.xMin + pivot.x * sr.width, sr.yMin + pivot.y * sr.height, 0f)) + shift;
             var p = parent.InverseTransformPoint(at);
-            if (relative && src.parent is RectTransform srcParent)
-            {
-                var sp = srcParent.InverseTransformPoint(at);
-                var spr = srcParent.rect;
-                var gpr = parent.rect;
-                p = new Vector3(gpr.xMin + (sp.x - spr.xMin), gpr.yMax + (sp.y - spr.yMax), 0f);
-            }
             float Ratio(float a, float b) => Mathf.Abs(b) > 1e-6f ? Mathf.Abs(a / b) : 1f;
             var size = new Vector2(sr.width * Ratio(src.lossyScale.x, rt.lossyScale.x), sr.height * Ratio(src.lossyScale.y, rt.lossyScale.y));
             var pr = parent.rect;
@@ -1171,8 +1196,8 @@ namespace FigCraftBridge.Editor.Skin
             {
                 var g = ctx.Game[id];
                 if (g == ctx.GameRoot || ctx.LayoutDriven.Contains(g)) continue;
-                // placed from its layout-driven parent's corner: its world rect follows the game layout, not FigCraft's
-                if (g.parent != null && ctx.LayoutDriven.Contains(g.parent)) continue;
+                // placed from its layout-driven ancestor's corner: its world rect follows the game layout, not FigCraft's
+                if (UnderLayout(ctx, g)) continue;
 
                 var a = WorldRect((RectTransform)ctx.Imp[id]);
                 var b = WorldRect((RectTransform)g);

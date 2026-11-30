@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.17] - 2026-11-30
+### Fixed
+- **Every layer under a layout-driven layer.** 0.1.16 kept only the direct children of a layout-driven layer (a list row)
+  at their FigCraft offset; their own children and the decor copied into them (button faces, labels, an icon in a ring)
+  still took the row's skin-time drift (121 px below the button they belong to). Every placed layer and every decor
+  copy under a layout-driven ancestor now keeps its FigCraft offset from that ancestor's top-left, and the final rect
+  check skips them all.
+
 ## [0.1.16] - 2026-11-30
 ### Fixed
 - **Children of a layout-driven layer.** A layer whose parent a game layout group places (a list row) was placed at its
