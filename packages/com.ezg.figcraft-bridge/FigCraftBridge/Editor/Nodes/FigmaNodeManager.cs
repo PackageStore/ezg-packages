@@ -314,8 +314,8 @@ namespace FigCraftBridge.Editor.Nodes
             if (pairs != null && pairs.Count > 0) return;
             s_WarnedNoKerning.Add(fontAsset);
             Debug.LogWarning($"[FigCraftBridge] Text '{node.name}' is kerned in FigCraft, but font asset '{fontAsset.name}' " +
-                             "stores no kerning pairs and none could be read from its font file (no file found, or the file " +
-                             "has no GPOS pairs), so Unity sets it wider. Turn kern off on the FigCraft text style.");
+                             "stores no kerning pairs (the bridge never writes pairs into a project font asset), so Unity " +
+                             "sets it wider. Turn kern off on the FigCraft text style, or bake the pairs into the asset yourself.");
         }
 
         private static Paint TopVisiblePaint(Paint[] paints)

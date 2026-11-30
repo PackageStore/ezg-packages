@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.22] - 2026-11-30
+### Changed
+- **The import no longer writes kerning pairs into the project's font assets.** 0.1.12 filled an empty pair table from
+  the font file whenever a document held a kerned text, which re-spaced every game text drawn with that asset and
+  dirtied the asset on each import (100k+ lines of diff). Pairs are now loaded only into the assets the bridge
+  downloads itself (`<family>_<weight>_SDF.asset` beside its `.ttf` in the fonts folder). A kerned text on a project
+  asset without pairs keeps the warning: turn kern off on the FigCraft text style, or bake the pairs into the asset.
+
 ## [0.1.21] - 2026-11-30
 ### Added
 - **Skin `--list-fields`** (job `listFields`): the report gains `layerMap` (each layer id and the game node it landed on)

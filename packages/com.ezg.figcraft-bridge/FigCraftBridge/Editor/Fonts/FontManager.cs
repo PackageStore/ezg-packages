@@ -265,7 +265,8 @@ namespace FigCraftBridge.Editor.Fonts
         /// <summary>
         /// FigCraft kerns a text unless its kern feature is off; TMP kerns only by the pair records in the font
         /// asset. When a kerned text uses an asset (or a fallback of it) with no pairs, they are read from its
-        /// font file so Unity sets the text as narrow as FigCraft.
+        /// font file so Unity sets the text as narrow as FigCraft, for the bridge's own downloaded assets only:
+        /// the project's font assets are never written (a kerned text on one gets a warning instead).
         /// </summary>
         private static void EnsureKerningPairs(FigmaFontMapEntry fontMapEntry)
         {
@@ -275,10 +276,26 @@ namespace FigCraftBridge.Editor.Fonts
                 assets.AddRange(fontMapEntry.FontAsset.fallbackFontAssetTable.Where(fallback => fallback != null));
             foreach (var fontAsset in assets.Distinct())
             {
+                // A project font asset is shared by every game text: pairs written into it re-space the whole game
+                // and dirty the asset on each import. Only the assets the bridge downloads take pairs.
+                if (!IsBridgeFontAsset(fontAsset)) continue;
                 var added = TextMeshProFontUtils.LoadKerningPairs(fontAsset);
                 if (added > 0)
                     Debug.Log($"[FontManager] Loaded {added} kerning pairs from the font file into '{fontAsset.name}'.");
             }
+        }
+
+        /// <summary>
+        /// An asset <see cref="GoogleFontLibraryManager.ImportFont"/> made: <c>&lt;name&gt;_SDF.asset</c> beside its
+        /// downloaded <c>&lt;name&gt;.ttf</c> in the bridge's fonts folder.
+        /// </summary>
+        private static bool IsBridgeFontAsset(TMP_FontAsset fontAsset)
+        {
+            var path = AssetDatabase.GetAssetPath(fontAsset);
+            const string suffix = "_SDF.asset";
+            if (string.IsNullOrEmpty(path) || !path.EndsWith(suffix)) return false;
+            if (System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/') != FigmaPaths.FigmaFontsFolder) return false;
+            return AssetDatabase.LoadAssetAtPath<Font>(path.Substring(0, path.Length - suffix.Length) + ".ttf") != null;
         }
 
         /// <summary>
