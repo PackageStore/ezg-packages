@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.23] - 2026-11-30
+### Fixed
+- **Layers inside a turned instance or frame keep their own box.** A server-rendered layer under a turned ancestor
+  (a diamond close button: a 120 px Btn-Raised face turned 45°) was placed from absolute boxes, which are the turned
+  outline (170 px), so every stretched child came out 50 px too large or too small and off centre. Such a layer is
+  now placed in its parent's own space: its size plus its own stroke / shadow / blur outsets, at its relative
+  position; the parent's turn turns it in Unity (`NodeRenderBounds.Outsets`).
+
 ## [0.1.22] - 2026-11-30
 ### Changed
 - **The import no longer writes kerning pairs into the project's font assets.** 0.1.12 filled an empty pair table from

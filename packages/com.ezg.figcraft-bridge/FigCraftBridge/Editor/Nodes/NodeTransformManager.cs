@@ -231,6 +231,13 @@ namespace FigCraftBridge.Editor.Nodes
             targetRectTransform.anchorMin = targetRectTransform.anchorMax = new Vector2(0, 1);
             targetRectTransform.pivot = new Vector2(0, 1);
 
+            // Under a turned ancestor the absolute boxes are turned outlines: place in the parent's own space
+            if (UnderTurnedAncestor(figmaNode))
+            {
+                ApplyLocalRenderTransform(targetRectTransform, figmaNode, figmaParentNode, centerPivot, settings);
+                return;
+            }
+
             // A server render covers the render bounds (outside strokes, shadows), not the layout box
             var bounds = NodeRenderBounds.Of(figmaNode);
             targetRectTransform.sizeDelta = new Vector2(bounds.width, bounds.height);
@@ -264,6 +271,46 @@ namespace FigCraftBridge.Editor.Nodes
             // We'll also use these properties to apply pivot after, where required
             if (centerPivot) SetPivot(targetRectTransform, new Vector2(0.5f, 0.5f));
 
+        }
+
+        /// <summary>
+        ///     True when the node itself is not turned but sits under a turned ancestor: its absolute box is
+        ///     then the turned outline (a 120 px layer under a 45° parent reads 170 px), not its own box.
+        /// </summary>
+        private static bool UnderTurnedAncestor(Node node)
+        {
+            if (node.size == null || node.absoluteBoundingBox == null || node.relativeTransform == null) return false;
+            if (Mathf.Abs(node.relativeTransform[1, 0]) > 1e-4f) return false;
+            const float tolerance = 0.5f;
+            return Mathf.Abs(node.absoluteBoundingBox.width - node.size.x) > tolerance ||
+                   Mathf.Abs(node.absoluteBoundingBox.height - node.size.y) > tolerance;
+        }
+
+        /// <summary>
+        ///     A server render under a turned ancestor: its own box grown by its render outsets, placed at its
+        ///     relative position in the parent's space; the parent's turn turns it in Unity.
+        /// </summary>
+        private static void ApplyLocalRenderTransform(RectTransform target, Node figmaNode, Node figmaParentNode,
+            bool centerPivot, FigCraftBridgeSettings settings)
+        {
+            NodeRenderBounds.Outsets(figmaNode, out var left, out var top, out var right, out var bottom);
+            var size = new Vector2(figmaNode.size.x + left + right, figmaNode.size.y + top + bottom);
+            target.sizeDelta = size;
+            target.localRotation = Quaternion.identity;
+
+            if (ShouldAddLayoutElement(figmaParentNode, settings))
+            {
+                var layoutElement = target.gameObject.GetComponent<LayoutElement>();
+                if (layoutElement == null) layoutElement = target.gameObject.AddComponent<LayoutElement>();
+                layoutElement.preferredWidth = layoutElement.minWidth = size.x;
+                layoutElement.preferredHeight = layoutElement.minHeight = size.y;
+            }
+
+            target.anchoredPosition = new Vector2(figmaNode.relativeTransform[0, 2] - left,
+                -(figmaNode.relativeTransform[1, 2] - top));
+
+            if (figmaNode.constraints != null) ApplyFigmaConstraints(target, figmaNode, figmaParentNode);
+            if (centerPivot) SetPivot(target, new Vector2(0.5f, 0.5f));
         }
 
         /// <summary>

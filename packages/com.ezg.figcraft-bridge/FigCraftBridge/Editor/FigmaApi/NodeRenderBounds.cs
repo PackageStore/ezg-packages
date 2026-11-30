@@ -17,7 +17,24 @@ namespace FigCraftBridge.Editor.FigmaApi
             var box = node.absoluteBoundingBox;
             if (box == null) return null;
 
-            StrokeOutsets(node, out var left, out var top, out var right, out var bottom);
+            Outsets(node, out var left, out var top, out var right, out var bottom);
+            return new Rectangle
+            {
+                x = box.x - left,
+                y = box.y - top,
+                width = box.width + left + right,
+                height = box.height + top + bottom
+            };
+        }
+
+        /// <summary>
+        ///     How far the render reaches past the layout box on each side, in the node's own axes (outside
+        ///     strokes, drop shadows, layer blur). Under a turned ancestor the absolute boxes are the turned
+        ///     outline, so a layer placed in its parent's space grows its own box by these instead.
+        /// </summary>
+        public static void Outsets(Node node, out float left, out float top, out float right, out float bottom)
+        {
+            StrokeOutsets(node, out left, out top, out right, out bottom);
             foreach (var effect in node.effects ?? new Effect[0])
             {
                 if (effect == null || !effect.visible) continue;
@@ -39,14 +56,6 @@ namespace FigCraftBridge.Editor.FigmaApi
                     bottom = Mathf.Max(bottom, reach + dy);
                 }
             }
-
-            return new Rectangle
-            {
-                x = box.x - left,
-                y = box.y - top,
-                width = box.width + left + right,
-                height = box.height + top + bottom
-            };
         }
 
         private static void StrokeOutsets(Node node, out float left, out float top, out float right, out float bottom)
