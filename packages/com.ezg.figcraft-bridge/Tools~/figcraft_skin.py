@@ -148,6 +148,8 @@ def main():
                     help="a tagged layer whose game node is missing stays unresolved (default: the node is made)")
     ap.add_argument("--prune", choices=["off", "delete"],
                     help="game nodes skinned from a layer that is now gone: turn off or delete (default: report only)")
+    ap.add_argument("--list-fields", action="store_true",
+                    help="report each layer's game node and the game fields referencing prefab nodes (report layerMap / fieldRefs)")
     ap.add_argument("--after", help="static method Namespace.Type.Method run last in the same Unity pass (a capture)")
     ap.add_argument("--batch", action="store_true", help="never use the open Editor (it must be closed)")
     ap.add_argument("--output", default=OUT_DIR, help="report folder")
@@ -203,7 +205,7 @@ def main():
     job = {"output": args.output, "artFolder": args.art_folder.rstrip("/"), "importRoot": import_root,
            "dryRun": args.dry_run, "designWidth": design_w, "designHeight": design_h,
            "wrapMinLines": args.wrap_min_lines, "create": not args.no_create, "prune": args.prune or "",
-           "screens": [job_screens[s] for s in screens]}
+           "listFields": args.list_fields, "screens": [job_screens[s] for s in screens]}
     os.makedirs(args.output, exist_ok=True)
     for s in screens:
         p = os.path.join(args.output, s + ".report.json")

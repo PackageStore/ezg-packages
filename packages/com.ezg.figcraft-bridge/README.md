@@ -98,7 +98,9 @@ name) that stay empty are listed as `unbound`.
 
 Every game node a layer lands on gets `FigCraftBridge.Runtime.UI.FigCraftNodeId` (frame id + layer id). The next
 skin of that frame matches by id first and by the `unity` tag after, so a layer renamed, moved or re-tagged in
-FigCraft keeps its game node and its references. A marked node no layer takes is an orphan: listed, and with
+FigCraft keeps its game node and its references. `--list-fields` reports each layer's game node and every field of the game's
+own components that references a node of the prefab (`layerMap`, `fieldRefs`), to write the `bind` / `component` tags
+of a screen that code wired. A marked node no layer takes is an orphan: listed, and with
 `--prune off` turned off or `--prune delete` deleted when its layer is gone (never a node without a mark, a kept
 node, or one that holds a node the design still uses).
 

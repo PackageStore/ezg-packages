@@ -60,6 +60,9 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary>Game nodes skinned from a layer that is gone: "" = report only, "off" = deactivate, "delete" = destroy.</summary>
             public string prune = "";
 
+            /// <summary>Report each layer's game node and every game field that references a node of the prefab (for writing bind tags).</summary>
+            public bool listFields;
+
             public ScreenJob[] screens;
         }
 
@@ -124,6 +127,10 @@ namespace FigCraftBridge.Editor.Skin
             public List<string> bindings = new List<string>();
             public List<string> unbound = new List<string>();
             public List<string> orphans = new List<string>();
+            /// <summary><c>layer id \t game path</c> per layer that landed on a game node (with <see cref="Job.listFields" />).</summary>
+            public List<string> layerMap = new List<string>();
+            /// <summary><c>owner path \t owner type \t field \t index (-1 = not an array) \t target path \t target type</c>, read before the skin.</summary>
+            public List<string> fieldRefs = new List<string>();
             public List<string> warnings = new List<string>();
             public List<string> layout = new List<string>();
             public List<string> disabledList = new List<string>();
@@ -254,6 +261,7 @@ namespace FigCraftBridge.Editor.Skin
                 ResolveImported(ctx);
                 ResolveGame(ctx);
                 ResolveKeep(ctx);
+                if (job.listFields) ListFields(ctx);
                 Orphans(ctx);
 
                 foreach (var id in ctx.Primary.Values.Where(id => !ctx.Imp.ContainsKey(id)).ToList())
@@ -536,6 +544,40 @@ namespace FigCraftBridge.Editor.Skin
                 }
                 ctx.Report.orphans.Add($"{path} (#{pair.Key}): {why} — {action}");
             }
+        }
+
+        /// <summary>Object references of the game's own components that point into the prefab, as the builder or a person left them.</summary>
+        private static void ListFields(Ctx ctx)
+        {
+            foreach (var mb in ctx.GameRoot.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null) continue;
+                var ns = mb.GetType().Namespace ?? string.Empty;
+                if (ns.StartsWith("UnityEngine", StringComparison.Ordinal) || ns.StartsWith("TMPro", StringComparison.Ordinal) ||
+                    ns.StartsWith(BridgeNamespace, StringComparison.Ordinal)) continue;
+
+                var p = new SerializedObject(mb).GetIterator();
+                while (p.NextVisible(true))
+                {
+                    if (p.propertyType != SerializedPropertyType.ObjectReference || p.objectReferenceValue == null) continue;
+                    var target = p.objectReferenceValue is GameObject go ? go.transform : (p.objectReferenceValue as Component)?.transform;
+                    if (target == null || !target.IsChildOf(ctx.GameRoot)) continue;
+
+                    var path = p.propertyPath;
+                    var index = -1;
+                    var cut = path.IndexOf(".Array.data[", StringComparison.Ordinal);
+                    if (cut >= 0)
+                    {
+                        index = int.Parse(path.Substring(cut + 12, path.IndexOf(']', cut) - cut - 12));
+                        path = path.Substring(0, cut);
+                    }
+                    if (path.Contains(".")) continue;
+                    ctx.Report.fieldRefs.Add(string.Join("\t", Path(mb.transform, ctx.GameRoot), mb.GetType().Name, path, index.ToString(),
+                        Path(target, ctx.GameRoot), p.objectReferenceValue.GetType().Name));
+                }
+            }
+            foreach (var pair in ctx.Game.OrderBy(pair => Order(ctx, pair.Key)))
+                ctx.Report.layerMap.Add(pair.Key + "\t" + Path(pair.Value, ctx.GameRoot));
         }
 
         private static void StampIds(Ctx ctx)

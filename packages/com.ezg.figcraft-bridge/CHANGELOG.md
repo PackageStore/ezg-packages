@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.21] - 2026-11-30
+### Added
+- **Skin `--list-fields`** (job `listFields`): the report gains `layerMap` (each layer id and the game node it landed on)
+  and `fieldRefs` (every object-reference field of the game's own components that points into the prefab, read before
+  the skin: owner, type, field, index, target, target type). A project script turns them into `bind` / `component`
+  tags for screens a C# builder wired, so their layers carry the wiring from then on.
+
 ## [0.1.20] - 2026-11-30
 ### Added
 - **One Unity pass: `FigCraftBridge.Editor.Batch.FigCraftPipeline`.** A request (imports of any number of FigCraft
