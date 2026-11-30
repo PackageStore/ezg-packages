@@ -515,7 +515,11 @@ namespace FigCraftBridge.Editor.FigmaApi
             bool isSelectedPage,bool withinComponentDefinition, bool renderTopLevelExports, FigmaImportScope scope,
             Dictionary<string, Node> nodeLookup, bool onScreensPage)
         {
-            if (!figmaNode.visible || !InScope(figmaNode, scope)) return;
+            if (!InScope(figmaNode, scope)) return;
+            // A hidden layer is rendered too, so game code or an instance that turns it on shows its art.
+            // Hidden top-level layers of a page are scratch and stay skipped.
+            if (!figmaNode.visible && recursiveNodeDepth <= 1 && figmaNode.type != NodeType.COMPONENT &&
+                figmaNode.type != NodeType.COMPONENT_SET) return;
 
             // A "Use as mask" instance is one render, like a vector mask: see IsRenderedMask
             if (IsRenderedMask(figmaNode))
@@ -621,7 +625,6 @@ namespace FigCraftBridge.Editor.FigmaApi
         private static void AddRestyledSublayerRenders(Node node, HashSet<string> restyledIds,
             List<ServerRenderNodeData> substitutionNodeList, int recursiveNodeDepth, Dictionary<string, Node> nodeLookup)
         {
-            if (!node.visible) return;
             if (GetNodeSubstitutionStatus(node, recursiveNodeDepth))
             {
                 var needsOwnRender = NeedsOwnRender(node, restyledIds, nodeLookup);
@@ -685,8 +688,12 @@ namespace FigCraftBridge.Editor.FigmaApi
 
         private static bool NodesRenderDifferently(Node a, Node b, bool ignoreRgb, bool isRoot)
         {
-            if (a.visible != b.visible) return true;
-            if (!a.visible) return false;
+            // A render root is exported shown whatever its own visibility, so only its look is compared
+            if (!isRoot)
+            {
+                if (a.visible != b.visible) return true;
+                if (!a.visible) return false;
+            }
             if (a.type != b.type || FloatsDiffer(a.opacity, b.opacity) || a.blendMode != b.blendMode || a.isMask != b.isMask) return true;
             var aChildren = a.children ?? System.Array.Empty<Node>();
             var bChildren = b.children ?? System.Array.Empty<Node>();

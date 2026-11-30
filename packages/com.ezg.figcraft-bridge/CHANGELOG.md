@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.24] - 2026-12-01
+### Fixed
+- **Hidden layers keep their art.** A layer hidden in FigCraft (a Glow inside a component master that instances or game
+  code turn on) got no render: the render queue skipped hidden layers, and FigCraft's `export` draws a hidden layer as
+  a blank image. It imported as an `Image` without a sprite, so turning it on showed a flat colour block. Hidden layers
+  below a page's top level are now queued like shown ones, exported shown (`visible` set for the export and undone
+  after) and built inactive; an instance sublayer that stays hidden but is restyled (a gradient that differs only in
+  alpha) gets its own render, and a render root is compared and tinted by its look, not its own visibility.
+
 ## [0.1.23] - 2026-11-30
 ### Fixed
 - **Layers inside a turned instance or frame keep their own box.** A server-rendered layer under a turned ancestor

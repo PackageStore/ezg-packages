@@ -109,13 +109,14 @@ namespace FigCraftBridge.Editor.Source
                         continue;
                     }
                     var path = SourceTempFiles.PathFor("renders", SourceTempFiles.SafeName(nodeId) + ".png");
+                    var hidden = _nodes.TryGetValue(nodeId, out var renderNode) && !renderNode.visible;
                     try
                     {
-                        ExportPng(layerId, path, scale, useAbsoluteBounds);
+                        ExportPng(layerId, path, scale, useAbsoluteBounds, hidden);
                         images[nodeId] = SourceTempFiles.Url(path);
                         if (useAbsoluteBounds || !SizeDiffers(nodeId, path, scale)) continue;
                         var boxPath = SourceTempFiles.PathFor("render-boxes", SourceTempFiles.SafeName(nodeId) + ".png");
-                        ExportPng(layerId, boxPath, scale, true);
+                        ExportPng(layerId, boxPath, scale, true, hidden);
                         misfits.Add((nodeId, path, boxPath));
                     }
                     catch (Exception e)
@@ -257,17 +258,36 @@ namespace FigCraftBridge.Editor.Source
             source.ExportPng(layerId, Path.GetFullPath(path), scale, true);
         }
 
-        void ExportPng(long layerId, string path, int scale, bool layoutBox)
+        /// <param name="showHidden">
+        ///     FigCraft exports a hidden layer as a blank image, so a hidden layer is shown for its export and the change
+        ///     undone after: its GameObject imports inactive but carries the art it shows when turned on.
+        /// </param>
+        void ExportPng(long layerId, string path, int scale, bool layoutBox, bool showHidden = false)
         {
-            Cli().Call("export", WithDocument(new JObject
+            var cli = Cli();
+            if (showHidden)
+                cli.Call("set_properties", WithDocument(new JObject
+                {
+                    ["ids"] = new JArray(layerId),
+                    ["props"] = new JObject { ["visible"] = true },
+                    ["fields"] = new JArray("visible"),
+                }), ExportTimeout);
+            try
             {
-                ["ids"] = new JArray(layerId),
-                ["format"] = "png",
-                ["scale"] = scale,
-                ["includeBoundingBox"] = layoutBox,
-                ["colorProfile"] = "srgb",
-                ["path"] = path,
-            }), ExportTimeout);
+                cli.Call("export", WithDocument(new JObject
+                {
+                    ["ids"] = new JArray(layerId),
+                    ["format"] = "png",
+                    ["scale"] = scale,
+                    ["includeBoundingBox"] = layoutBox,
+                    ["colorProfile"] = "srgb",
+                    ["path"] = path,
+                }), ExportTimeout);
+            }
+            finally
+            {
+                if (showHidden) cli.Call("undo", WithDocument(new JObject()), ExportTimeout);
+            }
             if (!File.Exists(path)) throw new FigCraftCliException($"FigCraft wrote no file at {path}.");
         }
 

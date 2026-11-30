@@ -30,7 +30,8 @@ namespace FigCraftBridge.Editor.Nodes
             while (stack.Count > 0)
             {
                 var current = stack.Pop();
-                if (current == null || !current.visible) continue;
+                // The render root is exported shown even when hidden (FigCraftSource.ExportPng)
+                if (current == null || (current != node && !current.visible)) continue;
                 if (current.isMask || !IsPlainBlend(current.blendMode)) return false;
 
                 if (current.effects != null)

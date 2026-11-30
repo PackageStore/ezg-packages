@@ -222,7 +222,8 @@ namespace FigCraftBridge.Editor.Nodes
                 // If this is a component, we want to generate a prefab, to be used to link to instances later
                 if (figmaNode.type == NodeType.COMPONENT)
                     ComponentManager.GenerateComponentAssetFromNode(figmaNode, parentFigmaNode, nodeGameObject, figmaImportProcessData);
-                
+
+                if (!figmaNode.visible) nodeGameObject.SetActive(false);
                 return nodeGameObject;
             }
             
