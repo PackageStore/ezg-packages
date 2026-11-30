@@ -972,6 +972,10 @@ namespace FigCraftBridge.Editor.Skin
                     var pivot = keepTurn ? new Vector2(0.5f, 0.5f) : src.pivot;
                     // Bottom-anchored: bottom pivot, so a panel the game grows at run time (a list) grows upward and the CTA row keeps its place
                     if (!keepTurn && anchorMin.y == 0f && anchorMax.y == 0f) pivot.y = 0f;
+                    // A ScrollRect's content, or a node a vertical ContentSizeFitter sizes, grows from its anchored edge: a centre
+                    // pivot grows it both ways and the list opens scrolled to its middle
+                    if (!keepTurn && anchorMin.y == anchorMax.y && (anchorMin.y == 0f || anchorMin.y == 1f) && GrowsVertically(dst))
+                        pivot.y = anchorMin.y;
                     // An ancestor is placed by a game layout group: its skin-time position is not its run-time one (a list
                     // whose rows the game shows / hides, a centre-pivot content sized by a fitter). Keep the offset from that
                     // ancestor's top-left, not the world position, or every layer under it carries the drift into every row.
@@ -1016,6 +1020,14 @@ namespace FigCraftBridge.Editor.Skin
                 anchorMax.y = full ? 1f : edge;
                 if (!full && parent != ctx.GameRoot) ctx.FitParents.Add(parent);
             }
+        }
+
+        private static bool GrowsVertically(RectTransform rt)
+        {
+            if (rt.TryGetComponent(out ContentSizeFitter fitter) && fitter.enabled && fitter.verticalFit != ContentSizeFitter.FitMode.Unconstrained)
+                return true;
+            var scroll = rt.GetComponentInParent<ScrollRect>(true);
+            return scroll != null && scroll.content == rt && scroll.vertical;
         }
 
         private static bool IsScreen(Ctx ctx)
