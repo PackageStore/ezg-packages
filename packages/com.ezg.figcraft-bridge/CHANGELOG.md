@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.30] - 2026-12-01
+### Fixed
+- **A hidden layer of a main copied in from a library gets its image.** A library main is read-only in the file that
+  uses it, so showing its hidden layer for the export (a state the game turns on: a button's NotEnough stroke) failed and
+  the layer imported with no sprite, a solid colour block in Unity. When the layer cannot be shown in place, the bridge
+  now places a temporary instance of its main, shows the same layer there (an instance override), exports it and undoes
+  both changes.
+
 ## [0.1.29] - 2026-12-01
 ### Fixed
 - **Skin no longer deletes a tagged node whose name starts with `fc_`.** A layer may name a game node with the decor

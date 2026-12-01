@@ -32,6 +32,7 @@ namespace FigCraftBridge.Editor.Source
         JToken _document;
         string _archivePath;
         Dictionary<string, long> _layerIds = new Dictionary<string, long>();
+        Dictionary<long, FigCraftToRest.MainPath> _mainPaths = new Dictionary<long, FigCraftToRest.MainPath>();
         Dictionary<string, Node> _nodes = new Dictionary<string, Node>();
         Dictionary<string, JObject> _restNodes = new Dictionary<string, JObject>();
         Dictionary<string, float[]> _outsets = new Dictionary<string, float[]>();
@@ -77,6 +78,7 @@ namespace FigCraftBridge.Editor.Source
             FigCraftToRest.FillTextCase(doc, FigCraftToRest.ReadTextCase(archiveDocument));
             var converted = FigCraftToRest.Convert(doc, DocumentName);
             _layerIds = converted.LayerIds;
+            _mainPaths = converted.MainPaths;
             _restFile = converted.File;
             _restNodes = new Dictionary<string, JObject>();
             IndexRest(_restFile["document"] as JObject);
@@ -266,28 +268,84 @@ namespace FigCraftBridge.Editor.Source
         {
             var cli = Cli();
             if (showHidden)
-                cli.Call("set_properties", WithDocument(new JObject
+            {
+                try
                 {
-                    ["ids"] = new JArray(layerId),
-                    ["props"] = new JObject { ["visible"] = true },
-                    ["fields"] = new JArray("visible"),
-                }), ExportTimeout);
+                    Show(cli, layerId);
+                }
+                catch (FigCraftCliException) when (_mainPaths.ContainsKey(layerId))
+                {
+                    // A main copied in from a library is read-only in this file: show the layer in an instance of it.
+                    ExportThroughInstance(cli, _mainPaths[layerId], path, scale, layoutBox);
+                    return;
+                }
+            }
             try
             {
-                cli.Call("export", WithDocument(new JObject
-                {
-                    ["ids"] = new JArray(layerId),
-                    ["format"] = "png",
-                    ["scale"] = scale,
-                    ["includeBoundingBox"] = layoutBox,
-                    ["colorProfile"] = "srgb",
-                    ["path"] = path,
-                }), ExportTimeout);
+                Export(cli, layerId, path, scale, layoutBox);
             }
             finally
             {
                 if (showHidden) cli.Call("undo", WithDocument(new JObject()), ExportTimeout);
             }
+        }
+
+        /// <summary>
+        ///     Exports the layer at <paramref name="at"/> of a read-only main through a temporary instance of that main: the
+        ///     instance's copy of the layer is shown (an override, allowed on any instance), exported and every change undone.
+        /// </summary>
+        void ExportThroughInstance(FigCraftCli cli, FigCraftToRest.MainPath at, string path, int scale, bool layoutBox)
+        {
+            var created = cli.Call("run_command", WithDocument(new JObject
+            {
+                ["command"] = "instance.create",
+                ["params"] = new JObject { ["component"] = at.Main },
+            }), ExportTimeout);
+            var undo = 1;
+            try
+            {
+                var target = created.Value<long>("id");
+                foreach (var index in at.Path)
+                {
+                    var node = cli.Call("get_node", WithDocument(new JObject
+                    {
+                        ["id"] = target,
+                        ["depth"] = 1,
+                        ["fields"] = new JArray(),
+                    }), ExportTimeout);
+                    var children = node["children"] as JArray;
+                    if (children == null || index >= children.Count)
+                        throw new FigCraftCliException($"Instance of main {at.Main} has no child {index} under layer {target}.");
+                    target = children[index].Value<long>("id");
+                }
+                Show(cli, target);
+                undo++;
+                Export(cli, target, path, scale, layoutBox);
+            }
+            finally
+            {
+                for (var i = 0; i < undo; i++) cli.Call("undo", WithDocument(new JObject()), ExportTimeout);
+            }
+        }
+
+        void Show(FigCraftCli cli, long layerId) => cli.Call("set_properties", WithDocument(new JObject
+        {
+            ["ids"] = new JArray(layerId),
+            ["props"] = new JObject { ["visible"] = true },
+            ["fields"] = new JArray("visible"),
+        }), ExportTimeout);
+
+        void Export(FigCraftCli cli, long layerId, string path, int scale, bool layoutBox)
+        {
+            cli.Call("export", WithDocument(new JObject
+            {
+                ["ids"] = new JArray(layerId),
+                ["format"] = "png",
+                ["scale"] = scale,
+                ["includeBoundingBox"] = layoutBox,
+                ["colorProfile"] = "srgb",
+                ["path"] = path,
+            }), ExportTimeout);
             if (!File.Exists(path)) throw new FigCraftCliException($"FigCraft wrote no file at {path}.");
         }
 

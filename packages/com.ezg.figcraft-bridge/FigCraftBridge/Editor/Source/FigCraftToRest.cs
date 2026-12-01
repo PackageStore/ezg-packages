@@ -18,6 +18,24 @@ namespace FigCraftBridge.Editor.Source
             public JObject File;
             /// <summary>Importer node id -> FigCraft layer id, for renders.</summary>
             public Dictionary<string, long> LayerIds = new Dictionary<string, long>();
+
+            /// <summary>
+            ///     FigCraft layer id of a layer inside a main component -> that main and the child indices from it, so a
+            ///     layer of a read-only library main can be found again in an instance of the main.
+            /// </summary>
+            public Dictionary<long, MainPath> MainPaths = new Dictionary<long, MainPath>();
+        }
+
+        public readonly struct MainPath
+        {
+            public readonly long Main;
+            public readonly int[] Path;
+
+            public MainPath(long main, int[] path)
+            {
+                Main = main;
+                Path = path;
+            }
         }
 
         static readonly Dictionary<string, string> Types = new Dictionary<string, string>
@@ -74,6 +92,9 @@ namespace FigCraftBridge.Editor.Source
             foreach (var page in pages.OfType<JObject>())
                 foreach (var child in Children(page))
                     AssignIds(child, Id(child).ToString(CultureInfo.InvariantCulture), ctx);
+            foreach (var page in pages.OfType<JObject>())
+                foreach (var child in Children(page))
+                    MarkMainPaths(child, 0, new List<int>(), ctx);
 
             var restPages = new JArray();
             foreach (var page in pages.OfType<JObject>())
@@ -246,6 +267,27 @@ namespace FigCraftBridge.Editor.Source
         {
             ctx.Layers[Id(node)] = node;
             foreach (var child in Children(node)) Index(child, ctx);
+        }
+
+        static void MarkMainPaths(JObject node, long main, List<int> path, Context ctx)
+        {
+            if (node.Value<string>("type") == "COMPONENT")
+            {
+                main = Id(node);
+                path = new List<int>();
+            }
+            else if (main != 0)
+            {
+                ctx.Result.MainPaths[Id(node)] = new MainPath(main, path.ToArray());
+            }
+
+            var index = 0;
+            foreach (var child in Children(node))
+            {
+                path.Add(index++);
+                MarkMainPaths(child, main, path, ctx);
+                path.RemoveAt(path.Count - 1);
+            }
         }
 
         /// <summary>

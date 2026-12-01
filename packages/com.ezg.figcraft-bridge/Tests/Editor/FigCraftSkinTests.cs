@@ -179,6 +179,37 @@ namespace FigCraftBridge.Tests
             Assert.That(report.bindErrors.Any(e => e.Contains("Button")), Describe(report));
         }
 
+        [Test]
+        public void TaggedNodeWithDecorPrefixSurvivesReskin()
+        {
+            // 0.1.28: a node whose name starts with fc_ was collected as old decor and destroyed even when a layer tags it
+            // (a tab skin the game toggles by name, or a node under such a holder); the next pass then hit the destroyed target
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var panel = go.transform.Find("Panel");
+                Child(panel, "fc_Tab-On").gameObject.AddComponent<Image>();
+                Child(Child(panel, "fc_Holder"), "Mark").gameObject.AddComponent<Image>();
+                PrefabUtility.SaveAsPrefabAsset(go, Game);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+
+            var layers = Layers();
+            layers.Add(new Layer { Id = 7, Parent = 2, Name = "fc_Tab-On", Unity = "fc_Tab-On", X = 160, Y = 700, W = 300, H = 120 });
+            layers.Add(new Layer { Id = 8, Parent = 2, Name = "Mark", Unity = "fc_Holder/Mark", X = 500, Y = 700, W = 120, H = 120 });
+            for (var pass = 1; pass <= 2; pass++)
+            {
+                var report = Skin(layers);
+                Assert.IsTrue(report.ok, $"pass {pass}: {Describe(report)}");
+                Assert.AreEqual(0, report.counts.created - (pass == 1 ? 3 : 0), $"pass {pass}: no tagged fc_ node made again; {Describe(report)}");
+                Assert.NotNull(Find("Panel/fc_Tab-On"), $"pass {pass}: tagged fc_ node kept");
+                Assert.NotNull(Find("Panel/fc_Holder/Mark"), $"pass {pass}: tagged node under an fc_ holder kept");
+            }
+        }
+
         #region Fixtures
 
         private static List<Layer> Layers() => new List<Layer>
