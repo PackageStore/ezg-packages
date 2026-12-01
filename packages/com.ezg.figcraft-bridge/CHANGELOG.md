@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.27] - 2026-12-01
+### Fixed
+- **Skin keeps Preserve Aspect of game images a sample layer stands for.** A layer with no image (a placeholder for art the
+  game sets at run time: a hero figure, an icon) imports with Preserve Aspect off, and the skin copied that onto the game's
+  Image, so the art was stretched to the layer's rect. The skin now copies Preserve Aspect only from a layer that has an
+  image (on for a Fit fill, off for Fill / Crop); otherwise the game node keeps its own.
+
 ## [0.1.26] - 2026-12-01
 ### Fixed
 - **Skin keeps decor object ids.** A second skin of a prefab removed every `fc_` decor and copied it in again, so each run

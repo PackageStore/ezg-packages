@@ -1158,7 +1158,9 @@ namespace FigCraftBridge.Editor.Skin
             dst.color = src.color;
             dst.material = src.material == src.defaultMaterial ? null : src.material;
             dst.pixelsPerUnitMultiplier = src.pixelsPerUnitMultiplier;
-            dst.preserveAspect = src.preserveAspect;
+            // A layer with no image (a sample the game fills at run time: a hero art, an icon) says nothing about the
+            // aspect of the game's sprite: the game node keeps its Preserve Aspect
+            if (src.sprite != null) dst.preserveAspect = src.preserveAspect;
             dst.useSpriteMesh = src.useSpriteMesh;
             dst.enabled = true;
             if (keepFill) return;
