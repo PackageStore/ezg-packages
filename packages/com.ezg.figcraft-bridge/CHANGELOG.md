@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.29] - 2026-12-01
+### Fixed
+- **Skin no longer deletes a tagged node whose name starts with `fc_`.** A layer may name a game node with the decor
+  prefix (a tab skin layer the game turns on and off by name, `fc_Tab-On`); the skin listed it as old decor, deleted it
+  after this run's decor pass and made it again on the next run, and from 0.1.27 the leftover pass then touched the
+  deleted transform and the whole screen failed (`MissingReferenceException` in `DisableLeftovers`). Old decor that is,
+  or holds, a target of this run stays; the leftover pass skips destroyed targets.
+
 ## [0.1.28] - 2026-12-01
 ### Fixed
 - **A layer hidden in the design gets the same linear-alpha fix as a shown one.** A state layer kept hidden in the frame

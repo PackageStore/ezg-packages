@@ -1376,7 +1376,10 @@ namespace FigCraftBridge.Editor.Skin
         /// <summary>Removes the earlier decor no layer took again.</summary>
         private static void DropOldDecor(Ctx ctx)
         {
-            var gone = ctx.OldDecor.Where(t => t != null && !ctx.Decor.Contains(t)).ToList();
+            // A tagged layer can name a node with the decor prefix (a skin layer the game toggles by name): that node, and
+            // decor holding one, is a target of this run, not leftover decor
+            var targets = ctx.Primary.Keys.Where(k => k != null).ToList();
+            var gone = ctx.OldDecor.Where(t => t != null && !ctx.Decor.Contains(t) && !targets.Any(k => k.IsChildOf(t))).ToList();
             foreach (var t in gone) Object.DestroyImmediate(t.gameObject);
             if (gone.Count > 0) ctx.Report.warnings.Add($"removed {gone.Count} old decor");
             ctx.OldDecor.Clear();
@@ -1547,7 +1550,7 @@ namespace FigCraftBridge.Editor.Skin
         {
             if (ctx.Nodes[id].skin == "rect") return;
 
-            var mapped = new HashSet<Transform>(ctx.Primary.Keys);
+            var mapped = new HashSet<Transform>(ctx.Primary.Keys.Where(k => k != null));
             foreach (Transform child in ctx.Game[id]) Leftover(ctx, child, mapped);
         }
 
