@@ -88,8 +88,8 @@ namespace FigCraftBridge.Editor.Nodes
             var right = Mathf.CeilToInt(Mathf.Max(radii.y, radii.z, strokeSides.z)) + 1;
             var top = Mathf.CeilToInt(Mathf.Max(radii.x, radii.y, strokeSides.y)) + 1;
             var bottom = Mathf.CeilToInt(Mathf.Max(radii.w, radii.z, strokeSides.w)) + 1;
-            if (left + right >= width) left = right = 0;
-            if (top + bottom >= height) top = bottom = 0;
+            // Corners that meet across an axis (a circle, a pill's short side) leave no stretch zone there:
+            // Slice keeps that axis whole instead of taking the near-flat top of the curve for a band.
             var slice = dashed
                 ? new ServerRenderSlicer.SliceResult { Pixels = pixels, Width = width, Height = height, Border = Vector4.zero }
                 : ServerRenderSlicer.Slice(pixels, width, height, new Vector4(left, bottom, right, top));

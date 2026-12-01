@@ -25,7 +25,7 @@ namespace FigCraftBridge.Editor.FigmaApi
     public sealed class ServerRenderCache
     {
         /// <summary>Bump whenever the render request, the download import, the slicer, the tint or the multiply pass changes what a render PNG holds.</summary>
-        public const int FormatVersion = 5;
+        public const int FormatVersion = 6;
 
         /// <summary>Project-relative; under Library so it stays per machine and out of version control.</summary>
         public const string ManifestPath = "Library/FigCraftBridge/server-render-cache.json";

@@ -181,6 +181,10 @@ namespace FigCraftBridge.Editor.NineSlice
         private static AxisSlice SliceAxis(Color32[] pixels, int width, int height, bool columns, int geometryNear, int geometryFar)
         {
             var lineCount = columns ? width : height;
+            // Corners or strokes that meet across the axis (a circle, a pill's short side): the lines near the
+            // middle of the curve differ by less than the tolerance and read as a band, and slicing there draws
+            // the round shape as a squircle at any other size. The axis keeps its pixels and scales as a whole.
+            if (geometryNear + geometryFar >= lineCount - 1) return new AxisSlice();
             var (start, length) = UniformBand(pixels, width, height, columns);
             // A gradient along the axis still repeats a few lines per 8 bit step. Such a short band
             // would stretch as one flat stripe, so the geometry border (the whole centre stretches) wins.
@@ -341,6 +345,10 @@ namespace FigCraftBridge.Editor.NineSlice
             var radii = node.rectangleCornerRadii is { Length: 4 }
                 ? node.rectangleCornerRadii
                 : new[] { node.cornerRadius, node.cornerRadius, node.cornerRadius, node.cornerRadius };
+            // Clamped to half the short side as the renderer draws it: a 9999 "full round" on a pill must
+            // still leave the long axis its stretch zone.
+            var maxRadius = Mathf.Min(box.width, box.height) * 0.5f;
+            radii = new[] { Mathf.Min(radii[0], maxRadius), Mathf.Min(radii[1], maxRadius), Mathf.Min(radii[2], maxRadius), Mathf.Min(radii[3], maxRadius) };
 
             var hasStroke = node.strokes != null && node.strokes.Length > 0 && node.strokeWeight > 0;
             var insideStroke = !hasStroke ? 0f : node.strokeAlign switch

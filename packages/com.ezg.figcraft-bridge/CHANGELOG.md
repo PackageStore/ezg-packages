@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.32] - 2026-12-01
+### Fixed
+- **A round shape stays round at any size.** A circle (a disc, a rim, a halo: corners of 9999 or half the side) had its
+  near-flat top read as a band of equal lines, so the slicer cut its middle out and gave it a border of about half its
+  side: drawn Sliced at another size it became a rounded square with flat sides. An axis whose corners or strokes meet
+  across it now keeps all its pixels and no border (a circle imports Simple at node size); a pill keeps its stretch zone
+  along the long side, as server renders now clamp a 9999 radius to half the short side. The render cache format goes to 6,
+  so renders sliced by the old rule are made again.
+
 ## [0.1.31] - 2026-12-01
 ### Fixed
 - **Skin no longer stacks decor inside a tagged `fc_` node.** Old decor was collected only at its top level, so the decor
