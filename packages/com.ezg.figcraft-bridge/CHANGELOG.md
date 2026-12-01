@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.33] - 2026-12-01
+### Fixed
+- **A render an older slicer left is sliced again.** The importer marker held only the hash of the PNG, so a render
+  downloaded again byte for byte (one the older slicer had not cut down: a 128 disc with a border of 63) matched it and
+  kept the old border: after 0.1.32 such a disc still imported Sliced, not Simple at node size. The marker now carries the
+  slicer version, which is the render cache format (`figcraft-bridge-sliced:v7:` + MD5); a render with an older marker is
+  sliced again. The render cache format goes to 7, so renders cached by 0.1.32 are downloaded and sliced again. One an
+  older slicer cut down (offline, with no fresh download) keeps its border and gets the new marker, as its band is gone.
+
 ## [0.1.32] - 2026-12-01
 ### Fixed
 - **A round shape stays round at any size.** A circle (a disc, a rim, a halo: corners of 9999 or half the side) had its

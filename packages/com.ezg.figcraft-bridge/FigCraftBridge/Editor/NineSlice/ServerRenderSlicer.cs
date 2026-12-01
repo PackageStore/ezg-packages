@@ -38,11 +38,22 @@ namespace FigCraftBridge.Editor.NineSlice
         private const float ReferencePixelsPerUnit = 100f;
 
         /// <summary>
+        ///     The render format, which goes up with every slicer change. A download can be byte for byte
+        ///     the PNG an older version left (one it did not cut down), so only this number tells that the
+        ///     border on it was made by older rules.
+        /// </summary>
+        internal const int SlicerVersion = ServerRenderCache.FormatVersion;
+
+        /// <summary>
         ///     Importer userData of a render this pass wrote, followed by the MD5 of the PNG it left. A
         ///     compacted render has lost the long band that placed its border, so slicing it again would
         ///     guess; a file with a matching hash is skipped. A new download changes the hash.
         /// </summary>
-        private const string SlicedMarker = "figma-bridge-sliced:";
+        internal static readonly string SlicedMarker = $"figcraft-bridge-sliced:v{SlicerVersion}:";
+
+        /// <summary>Marker prefixes of older slicer versions: the version-less one, and any other version.</summary>
+        private const string LegacyMarker = "figma-bridge-sliced:";
+        private const string VersionedMarker = "figcraft-bridge-sliced:v";
 
         /// <param name="serverRenderNodes">
         ///     Renders downloaded by this import (every render offline). A render reused through
@@ -72,12 +83,24 @@ namespace FigCraftBridge.Editor.NineSlice
             Debug.Log($"[ServerRenderSlicer] {sliced} render(s) given a border, {compacted} cut down to their corners");
         }
 
-        private static bool SliceRender(string path, Node node, int renderScale, out bool wasCompacted)
+        internal static bool SliceRender(string path, Node node, int renderScale, out bool wasCompacted)
         {
             wasCompacted = false;
             var bytes = File.ReadAllBytes(path);
-            if (AssetImporter.GetAtPath(path) is TextureImporter previous && previous.userData == SlicedMarker + Md5(bytes))
-                return previous.spriteBorder != Vector4.zero;
+            if (AssetImporter.GetAtPath(path) is TextureImporter previous &&
+                ReadMarker(previous.userData, out var prefix, out var markedHash) && markedHash == Md5(bytes))
+            {
+                if (prefix == SlicedMarker) return previous.spriteBorder != Vector4.zero;
+                // An older version left these bytes. Cut down (an offline import has no fresh download),
+                // they lost the band that placed the border: keep it. Whole, they are sliced again.
+                if (IsSmallerThanRender(bytes, node, renderScale))
+                {
+                    Debug.LogWarning($"[ServerRenderSlicer] '{path}' was cut down by slicer {prefix.TrimEnd(':')}; " +
+                                     "its border is kept until an online sync downloads the render again");
+                    ConfigureImporter(path, previous.spriteBorder, ReferencePixelsPerUnit * renderScale, SlicedMarker + markedHash);
+                    return previous.spriteBorder != Vector4.zero;
+                }
+            }
 
             var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             try
@@ -385,6 +408,36 @@ namespace FigCraftBridge.Editor.NineSlice
             return designUnits <= 0f ? 0 : Mathf.CeilToInt(designUnits * renderScale) + 1;
         }
 
+        /// <summary>A slicer marker of this or an older version: its prefix (up to the hash) and the PNG hash.</summary>
+        internal static bool ReadMarker(string userData, out string prefix, out string hash)
+        {
+            prefix = hash = null;
+            if (string.IsNullOrEmpty(userData)) return false;
+            int hashStart;
+            if (userData.StartsWith(LegacyMarker, StringComparison.Ordinal)) hashStart = LegacyMarker.Length;
+            else if (userData.StartsWith(VersionedMarker, StringComparison.Ordinal))
+                hashStart = userData.IndexOf(':', VersionedMarker.Length) + 1;
+            else return false;
+            if (hashStart <= 0) return false;
+            prefix = userData.Substring(0, hashStart);
+            hash = userData.Substring(hashStart);
+            return true;
+        }
+
+        /// <summary>Whether the PNG is narrower or shorter than the node renders: the slicer cut its band down.</summary>
+        private static bool IsSmallerThanRender(byte[] png, Node node, int renderScale)
+        {
+            // PNG: 8 byte signature, IHDR length and type, then width and height big-endian
+            if (png.Length < 24) return false;
+            var width = (png[16] << 24) | (png[17] << 16) | (png[18] << 8) | png[19];
+            var height = (png[20] << 24) | (png[21] << 16) | (png[22] << 8) | png[23];
+            var bounds = NodeRenderBounds.Of(node);
+            if (bounds == null) return false;
+            // One pixel of slack for how the renderer rounds a fractional edge
+            return width + 1 < Mathf.FloorToInt(bounds.width * renderScale) ||
+                   height + 1 < Mathf.FloorToInt(bounds.height * renderScale);
+        }
+
         private static string Md5(byte[] bytes)
         {
             using var md5 = System.Security.Cryptography.MD5.Create();
@@ -419,8 +472,9 @@ namespace FigCraftBridge.Editor.NineSlice
         {
             if (previousBytes == null || currentBytes == null) return;
             if (AssetImporter.GetAtPath(path) is not TextureImporter importer) return;
-            if (importer.userData != SlicedMarker + Md5(previousBytes)) return;
-            var next = SlicedMarker + Md5(currentBytes);
+            // An older version's marker keeps its prefix, so the slicer still sees who sliced these bytes
+            if (!ReadMarker(importer.userData, out var prefix, out var hash) || hash != Md5(previousBytes)) return;
+            var next = prefix + Md5(currentBytes);
             if (next == importer.userData) return;
             importer.userData = next;
             importer.SaveAndReimport();
