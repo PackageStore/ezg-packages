@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.43] - 2026-12-02
+### Fixed
+- **The visual check leaves out "[ignore]" layers, as the import does.** The importer drops every layer named with
+  "[ignore]" with its subtree, but the FigCraft reference of the visual check was rendered with them shown: a state drawn
+  over a skin source's template rows in a "Rows [ignore]" frame scored its list well 0.50 although the import was right.
+  `FigCraftSource.RenderLayer` (the visual check's reference) and `RenderReference` now hide every "[ignore]" layer
+  under the layer in one step (`node.find`), export and undo it. Regression frame `Reg-VcIgnore`: 0.723 → pass.
+
 ## [0.1.42] - 2026-12-02
 ### Fixed
 - **A fixed width text breaks where FigCraft breaks it.** A text box one line tall was kept on one line unless TMP set

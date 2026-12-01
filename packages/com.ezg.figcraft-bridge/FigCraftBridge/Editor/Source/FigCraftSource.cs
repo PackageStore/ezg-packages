@@ -255,16 +255,56 @@ namespace FigCraftBridge.Editor.Source
             if (!_layerIds.TryGetValue(nodeId, out var layerId))
                 throw new FigCraftCliException($"No FigCraft layer has the id {nodeId}.");
             Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
-            ExportPng(layerId, Path.GetFullPath(path), scale, true);
+            ExportAsImported(layerId, Path.GetFullPath(path), scale);
         }
 
-        /// <summary>FigCraft's render of one layer at its layout box, read from the file the settings name.</summary>
+        /// <summary>
+        ///     Export of a layer with its <see cref="FigmaDataUtils.IgnoreMarker" /> layers hidden: the import drops them,
+        ///     so a reference to compare the import with must too.
+        /// </summary>
+        void ExportAsImported(long layerId, string path, int scale)
+        {
+            var cli = Cli();
+            var hidden = HideIgnored(cli, layerId);
+            try
+            {
+                ExportPng(layerId, path, scale, true);
+            }
+            finally
+            {
+                if (hidden) cli.Call("undo", WithDocument(new JObject()), ExportTimeout);
+            }
+        }
+
+        /// <summary>Hides every visible "[ignore]" layer under <paramref name="root" /> in one undo step; false when there is none.</summary>
+        bool HideIgnored(FigCraftCli cli, long root)
+        {
+            var found = cli.Call("run_command", WithDocument(new JObject
+            {
+                ["command"] = "node.find",
+                ["params"] = new JObject { ["root"] = root, ["name"] = FigmaDataUtils.IgnoreMarker },
+            }), ExportTimeout);
+            var ids = new JArray((found?["ids"] as JArray ?? new JArray()).Select(t => t.Value<long>()).Where(id => id != root).Cast<object>().ToArray());
+            if (ids.Count == 0) return false;
+            cli.Call("set_properties", WithDocument(new JObject
+            {
+                ["ids"] = ids,
+                ["props"] = new JObject { ["visible"] = false },
+                ["fields"] = new JArray("visible"),
+            }), ExportTimeout);
+            return true;
+        }
+
+        /// <summary>
+        ///     FigCraft's render of one layer at its layout box, read from the file the settings name, without the layers
+        ///     the import drops (the visual check's reference).
+        /// </summary>
         public static void RenderLayer(FigCraftBridgeSettings settings, long layerId, string path, int scale = 1)
         {
             FigmaFileTargets.Resolve(settings);
             using var source = new FigCraftSource(settings);
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".");
-            source.ExportPng(layerId, Path.GetFullPath(path), scale, true);
+            source.ExportAsImported(layerId, Path.GetFullPath(path), scale);
         }
 
         /// <param name="showHidden">
