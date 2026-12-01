@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.38] - 2026-12-02
+### Fixed
+- **The skin skips "[ignore]" layers as the importer does.** The importer drops every layer whose name contains
+  "[ignore]" (any case) with its subtree, but `Tools~/figcraft_skin.py` still put them in the skin job: a tagged layer
+  there was not found in the imported prefab (unresolved, so the skin refused to save the game prefab), and an untagged
+  one was looked for as decor. The job now leaves them out with their subtree, before duplicate names are numbered, so
+  the `nth` of the siblings matches the importer's.
+
 ## [0.1.37] - 2026-12-02
 ### Fixed
 - **An instance whose layers differ from this file's copy of its main is built from its own layers.** A file keeps a

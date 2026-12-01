@@ -31,6 +31,7 @@ METHOD = "FigCraftBridge.Editor.Skin.FigCraftSkin.Run"
 OUT_DIR = "Library/FigCraftBridge/skin"
 DOC_JSON = "Library/FigCraftBridge/skin-convert.json"
 DEFAULT_TIMEOUT = 300
+IGNORE_MARKER = "[ignore]"
 
 
 def log(msg):
@@ -81,6 +82,9 @@ def build_screen(doc, frame, prefab_folder, keep_names):
         seen = {}
         for c in n.get("children") or []:
             name = nodes[str(c)]["name"]
+            # The importer drops "[ignore]" layers with their subtree (FigmaDataUtils.IsIgnored), before it numbers duplicate names
+            if IGNORE_MARKER in name.lower():
+                continue
             k = seen.get(name, 0)
             seen[name] = k + 1
             walk(c, nid, child_anchor, k, depth + 1)
