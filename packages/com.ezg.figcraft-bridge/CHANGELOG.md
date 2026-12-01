@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.39] - 2026-12-02
+### Fixed
+- **A SCALE constraint keeps the box it was placed with.** The anchors of a layer with a SCALE constraint were set from
+  its layout box, while a server render is placed at its render bounds. A line 0 high with a 5 px stroke (a phone
+  glyph's speaker slot) got a rect 0 high and drew nothing, and every scaled render lost its outside strokes and
+  shadows on the scaled axis. The anchors now span the box placed: the render bounds for a render, the layout box
+  otherwise (unchanged there).
+
 ## [0.1.38] - 2026-12-02
 ### Fixed
 - **The skin skips "[ignore]" layers as the importer does.** The importer drops every layer whose name contains
