@@ -248,6 +248,9 @@ namespace UnityFigmaBridge.Editor.FigmaApi
         /// </summary>
         public LayoutAlign layoutAlign;
 
+        /// <summary>1 when a child of an auto-layout frame grows along the primary axis to fill it (Fill container), 0 otherwise.</summary>
+        public float layoutGrow;
+
         /// <summary>ABSOLUTE for a child of an auto-layout frame that keeps its own position.</summary>
         public string layoutPositioning;
 
@@ -255,6 +258,9 @@ namespace UnityFigmaBridge.Editor.FigmaApi
         public string layoutSizingHorizontal;
 
         public string layoutSizingVertical;
+
+        /// <summary>WRAP when an auto-layout frame wraps its children onto more lines, NO_WRAP or absent otherwise.</summary>
+        public string layoutWrap;
 
         /// <summary>True when an auto-layout frame counts its stroke in its size, as "Include strokes in layout".</summary>
         public bool strokesIncludedInLayout;

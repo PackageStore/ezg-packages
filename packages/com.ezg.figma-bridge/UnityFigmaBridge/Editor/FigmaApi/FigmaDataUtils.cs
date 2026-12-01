@@ -1034,7 +1034,8 @@ namespace UnityFigmaBridge.Editor.FigmaApi
             if (!hasVisibleFill && !hasStroke) return false;
             if (hasStroke) return true;
             if (node.type == NodeType.ELLIPSE || node.type == NodeType.STAR) return true;
-            if (MaxCornerRadius(node) > 0f) return true;
+            // A rounded node with only a TILE image fill is drawn by FigmaTiledFill at any size: a render would stretch its tiles
+            if (MaxCornerRadius(node) > 0f) return !TiledFill.DrawsLocally(node);
             return node.fills.Any(f => f != null && f.visible && IsGradient(f));
         }
 

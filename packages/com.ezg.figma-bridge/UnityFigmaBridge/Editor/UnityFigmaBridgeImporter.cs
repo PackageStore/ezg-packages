@@ -639,6 +639,9 @@ namespace UnityFigmaBridge.Editor
             ComponentManager.ResetProcessedSets();
             // One node per id before anything reads the document (a spliced document can repeat a component's id)
             DuplicateNodeIds.Resolve(figmaFile);
+            // Auto-layout children where their layout puts them (a stale position in the document is replaced)
+            StaleLayoutPositions.Repair(figmaFile);
+            HugRowLayout.Begin(s_UnityFigmaBridgeSettings);
             WarnMissingRequiredPages(figmaFile, s_UnityFigmaBridgeSettings);
 
             var importScope = s_UnityFigmaBridgeSettings.ImportSelectionOnly

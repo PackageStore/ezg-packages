@@ -63,6 +63,11 @@ namespace UnityFigmaBridge.Editor.Settings
                  "Ví dụ: hàng HUG căn giữa vẫn căn giữa khi một con bị ẩn hoặc text dài ra.")]
         public bool EnableAutoLayout = false;
 
+        [Tooltip("Khi tắt Enable Auto Layout: hàng auto layout HUG ngang (không nền, ≥ 2 con, có text HUG) được xếp lại lúc chạy " +
+                 "khi text đổi hoặc con bật / tắt: khe, padding Figma, mọc từ cạnh neo (FigmaHugRow).\n" +
+                 "Ví dụ: hàng \"120 → 148 +28\" neo phải, số thành 1333 thì mũi tên và chip dịch sang, không đè.")]
+        public bool RelayoutHugRows = true;
+
         [Tooltip("Chỉ bind MonoBehaviour trong namespace này vào screen.\nVí dụ: MyGame.UI")]
         public string ScreenBindingNamespace="";
 

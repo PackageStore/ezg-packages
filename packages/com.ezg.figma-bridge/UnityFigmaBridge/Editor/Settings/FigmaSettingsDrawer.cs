@@ -40,7 +40,7 @@ namespace UnityFigmaBridge.Editor.Settings
             ("Layout & Nine-Slice", new[]
             {
                 "CollapseSliceGrids", "SliceServerRenders", "AddLayoutElements",
-                "EnableAutoLayout", "ClipContentAsMask", "ButtonNamePattern"
+                "EnableAutoLayout", "RelayoutHugRows", "ClipContentAsMask", "ButtonNamePattern"
             }),
             ("Advanced", new[]
             {
@@ -63,6 +63,8 @@ namespace UnityFigmaBridge.Editor.Settings
             {
                 case "RunTimeAssetsScenePath":
                     return Dependency(so, "BuildPrototypeFlow", p => p.boolValue);
+                case "RelayoutHugRows":
+                    return Dependency(so, "EnableAutoLayout", p => !p.boolValue);
                 case "TextWidthPadding":
                 case "TextHeightPadding":
                     return Dependency(so, "TextFitMode",

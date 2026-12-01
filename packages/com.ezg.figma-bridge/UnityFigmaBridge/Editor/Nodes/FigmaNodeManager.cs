@@ -172,6 +172,9 @@ namespace UnityFigmaBridge.Editor.Nodes
                             contentSizeFitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
                     }
 
+                    // A text that grows in a row laid out at runtime (HugRowLayout) is marked with its sample
+                    HugRowLayout.ApplyText(nodeGameObject, text, node, figmaImportProcessData);
+
                     // Stroke and drop shadow are drawn by a material preset
                     var textEffect = TextEffect.FromNode(node);
                     textEffect.FontSize = baseStyle.fontSize;
@@ -191,6 +194,9 @@ namespace UnityFigmaBridge.Editor.Nodes
                 case NodeType.CONNECTOR:
                     break;
             }
+
+            // A row that hugs its width is laid out again when its texts change (HugRowLayout)
+            if (!NodeIsSubstitution(node, figmaImportProcessData)) HugRowLayout.ApplyRow(nodeGameObject, node, figmaImportProcessData);
 
             // Setup opacity - this is done by applying a CanvasGroup
             // Only apply if the opacity is less than 1, or of there is a CanvasGroup already
@@ -216,6 +222,8 @@ namespace UnityFigmaBridge.Editor.Nodes
         {
             var image = nodeGameObject.GetComponent<Image>();
             if (image == null) image = nodeGameObject.AddComponent<Image>();
+            // Only a TILE or PATTERN fill keeps it (TiledFill.Apply below); an instance can inherit one its own fill does not want
+            TiledFill.Remove(nodeGameObject);
 
             // A shape collapsed along one axis is drawn at the size its parent lets it grow to
             var shapeNode = CollapsedShape.Expanded(node, parentNode, figmaImportProcessData.NodeLookupDictionary);
@@ -266,10 +274,20 @@ namespace UnityFigmaBridge.Editor.Nodes
                 // Image.Tiled draws tiles of (sprite size / pixelsPerUnitMultiplier)
                 image.type = Image.Type.Tiled;
                 image.pixelsPerUnitMultiplier = PatternRenderToTileRatio(firstFill, figmaImportProcessData);
+                TiledFill.Apply(nodeGameObject, image, node, sprite.rect.size / (sprite.pixelsPerUnit / 100f * image.pixelsPerUnitMultiplier));
             }
             // Only the 9-slice pass slices a fill: a border already on its importer can be left from an
             // earlier import, or belong to a slice grid elsewhere that shares the fill
-            else if (sprite != null && firstFill.scaleMode == Paint.ScaleMode.TILE) image.type = Image.Type.Tiled;
+            else if (sprite != null && firstFill.scaleMode == Paint.ScaleMode.TILE)
+            {
+                // Tiles of the image's pixels times the fill's scaling factor, from the node's top-left corner
+                image.type = Image.Type.Tiled;
+                var tile = TiledFill.TileSize(sprite, firstFill);
+                image.pixelsPerUnitMultiplier = tile.x > 0f ? sprite.rect.width / tile.x * (100f / sprite.pixelsPerUnit) : 1f;
+                TiledFill.Apply(nodeGameObject, image, node, tile);
+                // The tiles and the corner radii are drawn (FigmaTiledFill): nothing left for a post-processor
+                if (TiledFill.DrawsLocally(node)) return;
+            }
             else image.type = Image.Type.Simple;
             image.preserveAspect = sprite != null && !isPattern && firstFill.scaleMode == Paint.ScaleMode.FIT;
 

@@ -54,28 +54,51 @@ namespace UnityFigmaBridge.Editor.Nodes
         /// </summary>
         public static TypeStyle.TextAlignHorizontal? Side(Node text, IReadOnlyDictionary<Node, Node> parents)
         {
-            if (text == null || text.type != NodeType.TEXT || text.style == null || parents == null) return null;
-            if (text.style.textAutoResize != TypeStyle.TextAutoResize.WIDTH_AND_HEIGHT) return null;
-            // A multi-line text shows its alignment between its lines
-            if (!string.IsNullOrEmpty(text.characters) && text.characters.IndexOfAny(LineBreaks) >= 0) return null;
-            if (text.layoutSizingHorizontal == "FILL") return null;
-
-            var side = GrowthSide(text, parents);
+            if (!IsGrowingText(text) || parents == null) return null;
+            var side = Walk(text, parents, out _);
             return side == text.style.textAlignHorizontal ? null : side;
+        }
+
+        /// <summary>
+        ///     The row <see cref="HugRowLayout"/> lays out that <paramref name="text"/> grows in (its walk up
+        ///     the hugging frames stops there), or null.
+        /// </summary>
+        public static Node RowOf(Node text, IReadOnlyDictionary<Node, Node> parents)
+        {
+            if (!IsGrowingText(text) || parents == null) return null;
+            Walk(text, parents, out var row);
+            return row;
+        }
+
+        /// <summary>A one-line auto-width text that does not fill its parent: the kind that grows with its characters.</summary>
+        public static bool IsGrowingText(Node text)
+        {
+            if (text == null || text.type != NodeType.TEXT || text.style == null) return false;
+            if (text.style.textAutoResize != TypeStyle.TextAutoResize.WIDTH_AND_HEIGHT) return false;
+            // A multi-line text shows its alignment between its lines
+            if (!string.IsNullOrEmpty(text.characters) && text.characters.IndexOfAny(LineBreaks) >= 0) return false;
+            return text.layoutSizingHorizontal != "FILL";
         }
 
         private static readonly char[] LineBreaks = { '\n', '\r', '\u2028', '\u2029' };
 
-        private static TypeStyle.TextAlignHorizontal? GrowthSide(Node text, IReadOnlyDictionary<Node, Node> parents)
+        /// <summary>
+        ///     Walks up from <paramref name="start"/> (a text, or a row <see cref="HugRowLayout"/> lays out) through the
+        ///     frames that hug it to the side it grows from. A hugging row that <see cref="HugRowLayout"/> lays out at
+        ///     runtime ends the walk: the row packs its children from its left padding, so they grow to the right,
+        ///     and <paramref name="row"/> is that row.
+        /// </summary>
+        internal static TypeStyle.TextAlignHorizontal? Walk(Node start, IReadOnlyDictionary<Node, Node> parents, out Node row)
         {
-            var node = text;
+            row = null;
+            var node = start;
             while (parents.TryGetValue(node, out var parent) && parent != null)
             {
                 var horizontal = parent.layoutMode == Node.LayoutMode.HORIZONTAL;
                 var vertical = parent.layoutMode == Node.LayoutMode.VERTICAL;
                 if ((!horizontal && !vertical) || node.layoutPositioning == "ABSOLUTE")
                     // Placed by its own position: a text grows from its alignment, a hugging frame from its constraint
-                    return node == text ? null : FromConstraint(node.constraints);
+                    return node == start && start.type == NodeType.TEXT ? null : FromConstraint(node.constraints);
 
                 var placed = parent.children?.Where(c => c != null && c.visible && c.layoutPositioning != "ABSOLUTE").ToList();
                 var hugsWidth = parent.layoutSizingHorizontal == "HUG";
@@ -84,9 +107,18 @@ namespace UnityFigmaBridge.Editor.Nodes
                     if (hugsWidth)
                     {
                         if (DrawsSomething(parent)) return null;
+                        if (HugRowLayout.Manages(parent))
+                        {
+                            row = parent;
+                            return TypeStyle.TextAlignHorizontal.LEFT;
+                        }
                         node = parent;
                         continue;
                     }
+                    // A child that fills the row takes up what the others give back: what comes before every
+                    // filling child keeps its left edge, what comes after them its right edge
+                    var fillsSide = FillsSide(placed, node);
+                    if (fillsSide != null) return fillsSide;
                     switch (parent.primaryAxisAlignItems)
                     {
                         case Node.PrimaryAxisAlignItems.CENTER: return TypeStyle.TextAlignHorizontal.CENTER;
@@ -116,6 +148,28 @@ namespace UnityFigmaBridge.Editor.Nodes
                     _ => TypeStyle.TextAlignHorizontal.LEFT
                 };
             }
+            return null;
+        }
+
+        /// <summary>
+        ///     The edge <paramref name="node"/> keeps in a fixed row with children that fill it (layoutGrow or FILL):
+        ///     left before all of them, right after all of them, centre between; null without such a child.
+        /// </summary>
+        private static TypeStyle.TextAlignHorizontal? FillsSide(List<Node> placed, Node node)
+        {
+            if (placed == null) return null;
+            var index = placed.IndexOf(node);
+            if (index < 0) return null;
+            bool before = false, after = false;
+            for (var i = 0; i < placed.Count; i++)
+            {
+                if (i == index || !(placed[i].layoutGrow > 0f || placed[i].layoutSizingHorizontal == "FILL")) continue;
+                if (i < index) before = true;
+                else after = true;
+            }
+            if (before && after) return TypeStyle.TextAlignHorizontal.CENTER;
+            if (before) return TypeStyle.TextAlignHorizontal.RIGHT;
+            if (after) return TypeStyle.TextAlignHorizontal.LEFT;
             return null;
         }
 
@@ -172,7 +226,7 @@ namespace UnityFigmaBridge.Editor.Nodes
             };
 
         /// <summary>A visible fill, stroke or effect: a plate Unity keeps at its design size.</summary>
-        private static bool DrawsSomething(Node node) =>
+        internal static bool DrawsSomething(Node node) =>
             Visible(node.fills) || Visible(node.strokes) ||
             (node.effects != null && node.effects.Any(e => e != null && e.visible));
 

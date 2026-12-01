@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.8.36] - 2026-11-30
+### Fixed
+- **A TILE image fill is tiled as Figma tiles it.** Figma lays tiles of the image's pixels times the
+  fill's `scalingFactor` from the node's top-left corner; the Image was tiled at the image's own
+  size (a cloud pattern at 1.35 came out at 1) from the bottom-left corner, so the cut row was the
+  top one and ran across the panel's border and dashed line. The fill's `pixelsPerUnitMultiplier`
+  now gives the Figma tile size (from the source texture's pixels, before any max texture size), and
+  the new runtime mesh effect `FigmaTiledFill` lays the tiles from the top-left corner at any size.
+  A PATTERN fill gets the same origin.
+- **A rounded node filled with one tiled image is drawn in Unity, not rendered.** A corner radius sent
+  such a node to a Figma render at its design size: the striped fill of a progress bar (a 48 px tile
+  at 0.636, in a 188 x 28 pill) came back as one 188 x 28 image and every longer bar stretched its
+  stripes. A childless rectangle-like node whose only visible paint is one TILE image fill, without
+  stroke or effect (`TiledFill.DrawsLocally`), is no longer a shape render: `FigmaTiledFill` draws its
+  tiles inside its corner radii (Figma's clamping, a half-unit anti-aliased edge), so the stripes keep
+  their size at any bar length. A sprite that cannot repeat (atlas-packed, Clamp) keeps UGUI's tiling.
+  The tiles are mapped onto the sprite's whole rect, not its outer UV: a sprite imported with a Tight
+  mesh has its outer UV trimmed to the opaque pixels, which would make every tile larger than the image.
+- **Auto-layout children are placed where their layout puts them.** The REST document can keep a
+  position the layout no longer gives: a text-template instance hugging its "Lv.1" (60 wide) kept the
+  text at x = 140, half of what the master's 341-wide sample shrank by, so the hero card's level was
+  imported right of its frame while every instance in Figma shows it at the frame's left edge (554
+  one-text frames in one document). `StaleLayoutPositions.Repair` runs before the document is read:
+  in a frame that hugs its primary axis, does not wrap and whose children's sizes add up to its own,
+  a child more than 1 unit from its packed position (start padding, item spacing) is moved there, on
+  the counter axis too (padding and counter alignment), with its subtree's absolute bounds. Frames
+  whose sizes disagree are left alone. The frames are in `StaleLayoutPositions.LastReport`.
+- **A row that hugs its width is laid out again when its texts change.** Without Unity layout groups
+  (`EnableAutoLayout` off) a row such as "120 -> 148 +28" kept the sample's positions, so "1333" ran
+  into the arrow after it. With the new setting `RelayoutHugRows` (on by default, read only when
+  `EnableAutoLayout` is off), a horizontal auto-layout frame that hugs its width, draws nothing, does
+  not wrap or space its children apart and has two or more children of which one can change length (a
+  one-line auto-width text, a row, or a frame hugging one) gets the runtime `FigmaHugRow`: when a text
+  marked `FigmaHugText` changes or a child is shown or hidden, it packs its children from the left
+  padding with Figma's spacing (each child's design length plus its texts' and nested rows' growth)
+  and resizes around the edge `HugTextGrowth` finds for it (its constraint, or the side its parent
+  keeps: the end of a space-between row grows to the left). Nothing moves while the content is the
+  sample's. The texts of such a row are aligned left in their box and, in `FixedRectAutoSize`, draw at
+  their design size past it instead of shrinking or ending in an ellipsis (Figma never shrinks a
+  hugging text). `HugTextGrowth.RowOf` tells which row a text grows in.
+- **A hugging frame next to a child that fills its row keeps the edge Figma keeps.** In a fixed row
+  laid out from the left with a `Spacer` that fills it, the values after the spacer keep their right
+  edge in Figma (the spacer takes what they give back); `HugTextGrowth` read only the row's alignment
+  and grew them from the left, past the row's right padding. A child before every filling child
+  (`layoutGrow` or FILL) keeps its left edge, one after all of them its right edge, one between them
+  its centre.
+
 ## [0.8.35] - 2026-11-28
 ### Fixed
 - **A one-line auto-width text in an auto-layout frame grows the way Figma grows it.** Figma grows
