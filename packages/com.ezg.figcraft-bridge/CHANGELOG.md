@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.40] - 2026-12-02
+### Fixed
+- **FrameFit keeps a page inside its safe area.** On a layer that also holds a safe area component (`SafeArea`, which
+  sets the layer's anchors to the device safe area), FrameFit wrote the anchors back to the full parent (0..1, or its
+  centre when it shrank the page), so on a notch phone the page header sat under the notch. FrameFit now leaves the
+  anchors to that component and fits the page inside the box they span: full size there when the box is tall enough,
+  else scaled by box height / design height in its middle. Layers without such a component work as before. No
+  re-skin is needed: the runtime component finds the safe area component itself.
+
 ## [0.1.39] - 2026-12-02
 ### Fixed
 - **A SCALE constraint keeps the box it was placed with.** The anchors of a layer with a SCALE constraint were set from

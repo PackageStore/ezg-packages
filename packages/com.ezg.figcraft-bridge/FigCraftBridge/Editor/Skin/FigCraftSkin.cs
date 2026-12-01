@@ -1278,7 +1278,8 @@ namespace FigCraftBridge.Editor.Skin
 
                 if (!page.TryGetComponent(out FrameFit fit)) fit = page.gameObject.AddComponent<FrameFit>();
                 fit.designHeight = ctx.Job.designHeight;
-                ctx.Report.layout.Add($"{Path(page, ctx.GameRoot)}: FrameFit — scales evenly when the parent is shorter than {ctx.Job.designHeight:0}");
+                var box = FrameFit.HasAnchorOwner(page.gameObject) ? "the safe area its SafeArea anchors span" : "the parent";
+                ctx.Report.layout.Add($"{Path(page, ctx.GameRoot)}: FrameFit — scales evenly when {box} is shorter than {ctx.Job.designHeight:0}");
             }
         }
 
