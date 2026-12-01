@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.35] - 2026-12-01
+### Added
+- **Warning when Unity draws characters in another family than FigCraft.** A game title font with no digits draws
+  them through a fallback of another family (a body font), while FigCraft draws the layer's own digits unless a style
+  run names another family: the glyphs differ, so the text is wider or narrower and shifts 2–3 px in its box (small
+  chips and pills failed the visual check at SSIM 0.62 with no hint why). The import now reads each text's style runs
+  from the archive (`figcraftRuns` on the REST node; one font per text is still drawn) and warns once per FigCraft /
+  Unity family pair with the characters and up to 6 layers: TMP's drawing family (the mapped asset, else the first
+  fallback that has the character) against the run over the character, else the layer's family. A family extended
+  from another ("Cinzel Viet" / "Cinzel") counts as the same; white space and characters no asset has are skipped.
+  Fix in the design file (a run of the fallback's family at the size the game draws it) or in the font asset.
+
 ## [0.1.34] - 2026-12-01
 ### Fixed
 - **A gap changed in FigCraft reaches a game layout group.** Skinned cells under a game `GridLayoutGroup` or

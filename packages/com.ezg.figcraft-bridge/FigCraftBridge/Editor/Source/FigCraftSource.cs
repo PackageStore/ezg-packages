@@ -76,6 +76,7 @@ namespace FigCraftBridge.Editor.Source
             FigCraftToRest.FillTextAlignVertical(doc, FigCraftToRest.ReadTextAlignVertical(archiveDocument));
             FigCraftToRest.FillTextKern(doc, FigCraftToRest.ReadTextKern(archiveDocument));
             FigCraftToRest.FillTextCase(doc, FigCraftToRest.ReadTextCase(archiveDocument));
+            FigCraftToRest.FillTextRuns(doc, FigCraftToRest.ReadTextRuns(archiveDocument));
             var converted = FigCraftToRest.Convert(doc, DocumentName);
             _layerIds = converted.LayerIds;
             _mainPaths = converted.MainPaths;

@@ -166,8 +166,71 @@ namespace FigCraftBridge.Editor.Fonts
                 EnsureKerningPairs(fontMapEntry);
             }
 
+            WarnFaceMismatches(textNodes, fontMap);
             AssetDatabase.SaveAssets();
             return fontMap;
+        }
+
+        /// <summary>
+        ///     One warning per (FigCraft family, Unity family) pair for the characters TMP draws with a fallback of
+        ///     another family (or the mapped asset draws where a FigCraft run names another family): the glyphs differ,
+        ///     so the text shifts in its box and the visual check drops. The fix belongs in the design file (a run of
+        ///     the fallback's family) or the font asset, so this only reports.
+        /// </summary>
+        private static void WarnFaceMismatches(List<Node> textNodes, FigmaFontMap fontMap)
+        {
+            var found = new Dictionary<(string design, string drawn, string asset), (HashSet<uint> chars, List<string> layers, int count)>();
+            foreach (var textNode in textNodes)
+            {
+                var entry = fontMap.GetFontMapping(textNode.style?.fontFamily, textNode.style?.fontWeight ?? 0);
+                var asset = entry?.FontAsset;
+                if (asset == null || string.IsNullOrEmpty(textNode.characters)) continue;
+
+                var codePoints = TextMeshProFontUtils.ToCodePoints(textNode.characters).ToList();
+                var family = textNode.style.fontFamily;
+                foreach (var index in TextFaceCheck.Mismatches(codePoints, family, textNode.figcraftRuns, c => DrawingFamily(asset, c)))
+                {
+                    var key = (TextFaceCheck.DesignFamily(index, family, textNode.figcraftRuns), DrawingFamily(asset, codePoints[index]), asset.name);
+                    if (!found.TryGetValue(key, out var hit)) hit = (new HashSet<uint>(), new List<string>(), 0);
+                    hit.chars.Add(codePoints[index]);
+                    var layer = $"{textNode.name} '{textNode.characters}' ({textNode.id})";
+                    if (!hit.layers.Contains(layer))
+                    {
+                        hit.count++;
+                        if (hit.layers.Count < 6) hit.layers.Add(layer);
+                    }
+                    found[key] = hit;
+                }
+            }
+
+            foreach (var pair in found)
+            {
+                var (design, drawn, assetName) = pair.Key;
+                var chars = string.Join(" ", pair.Value.chars.OrderBy(c => c).Select(c => char.ConvertFromUtf32((int)c)));
+                Debug.LogWarning($"[FontManager] {pair.Value.count} text layer(s) draw {chars} in '{drawn}' in Unity " +
+                                 $"(through '{assetName}') where FigCraft draws '{design}': the glyphs differ, so the text shifts " +
+                                 $"in its box. In FigCraft give those characters a '{drawn}' style run at the size the game draws " +
+                                 $"them, or give '{assetName}' the glyphs. Layers: {string.Join("; ", pair.Value.layers)}" +
+                                 (pair.Value.count > pair.Value.layers.Count ? $"; +{pair.Value.count - pair.Value.layers.Count} more" : string.Empty));
+            }
+        }
+
+        /// <summary>
+        ///     Family of the asset TMP draws <paramref name="unicode" /> with: the asset itself, else the first of its
+        ///     fallbacks (depth first) that has it; null when none has it.
+        /// </summary>
+        private static string DrawingFamily(TMP_FontAsset asset, uint unicode, int depth = 0)
+        {
+            if (asset == null || depth > 4) return null;
+            if (asset.characterLookupTable != null && asset.characterLookupTable.ContainsKey(unicode)) return asset.faceInfo.familyName;
+            if (asset.fallbackFontAssetTable == null) return null;
+            foreach (var fallback in asset.fallbackFontAssetTable)
+            {
+                if (fallback == null || fallback == asset) continue;
+                var family = DrawingFamily(fallback, unicode, depth + 1);
+                if (family != null) return family;
+            }
+            return null;
         }
 
         /// <summary>

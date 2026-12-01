@@ -500,6 +500,12 @@ namespace FigCraftBridge.Editor.FigmaApi
         public TypeStyle style;
 
         /// <summary>
+        /// FigCraft style runs of the text (read from the archive), with the family each run sets; null when the
+        /// whole text has the layer's style. The import draws one font per text: the runs only feed the font check.
+        /// </summary>
+        public FigCraftTextRun[] figcraftRuns;
+
+        /// <summary>
         /// Array with same number of elements as characeters in text box, each element is a reference to the
         /// styleOverrideTable defined below and maps to the corresponding character in the characters field.
         /// Elements with value 0 have the default type style
@@ -1068,6 +1074,14 @@ namespace FigCraftBridge.Editor.FigmaApi
     {
         public float position; // Value between 0 and 1 representing position along gradient axis
         public Color color; //Color attached to corresponding position
+    }
+
+    /// <summary>One FigCraft style run: code points [start, end) and the family it sets (empty = the layer's).</summary>
+    public class FigCraftTextRun
+    {
+        public int start;
+        public int end;
+        public string fontFamily;
     }
 
     /// <summary>

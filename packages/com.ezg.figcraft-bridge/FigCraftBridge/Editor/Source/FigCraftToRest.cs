@@ -259,6 +259,67 @@ namespace FigCraftBridge.Editor.Source
             return map;
         }
 
+        /// <summary>
+        ///     <c>inspect_document</c> does not carry a text's style runs, so each text layer with runs gets
+        ///     <c>figcraftRuns</c> from the archive (copied into the REST node, read by the font check).
+        ///     Returns the number of layers filled.
+        /// </summary>
+        public static int FillTextRuns(JObject document, IReadOnlyDictionary<long, JArray> runs)
+        {
+            if (runs == null || runs.Count == 0) return 0;
+            var filled = 0;
+            void Walk(JObject node)
+            {
+                if (node.Value<string>("type") == "TEXT" && node["figcraftRuns"] == null && runs.TryGetValue(Id(node), out var value))
+                {
+                    node["figcraftRuns"] = value.DeepClone();
+                    filled++;
+                }
+                foreach (var child in Children(node)) Walk(child);
+            }
+            foreach (var page in (document["pages"] as JArray ?? new JArray()).OfType<JObject>())
+                foreach (var child in Children(page)) Walk(child);
+            return filled;
+        }
+
+        /// <summary>
+        ///     Layer id -> style runs (<c>start</c>, <c>end</c>, <c>fontFamily</c>) of every text layer in an archive's
+        ///     <c>document.json</c>; a layer inside an instance with no runs of its own and the master's characters
+        ///     takes the master's (<c>source</c>) runs.
+        /// </summary>
+        public static Dictionary<long, JArray> ReadTextRuns(JObject archiveDocument)
+        {
+            var map = new Dictionary<long, JArray>();
+            if (!(archiveDocument?["nodes"] is JObject nodes)) return map;
+            JArray Own(JObject layer)
+            {
+                if (!(layer["runs"] is JArray runs) || runs.Count == 0) return null;
+                var result = new JArray();
+                foreach (var run in runs.OfType<JObject>())
+                    result.Add(new JObject
+                    {
+                        ["start"] = run.Value<int?>("start") ?? 0,
+                        ["end"] = run.Value<int?>("end") ?? 0,
+                        ["fontFamily"] = run.SelectToken("style.font_family")?.Type == JTokenType.String
+                            ? run.SelectToken("style.font_family").Value<string>()
+                            : string.Empty,
+                    });
+                return result;
+            }
+            foreach (var property in nodes.Properties())
+            {
+                if (!(property.Value is JObject layer) || layer.Value<string>("type") != "text" ||
+                    !long.TryParse(property.Name, out var id)) continue;
+                var runs = Own(layer);
+                if (runs == null && layer["runs"] == null && layer["source"] is JToken source && source.Type == JTokenType.Integer &&
+                    nodes[source.Value<long>().ToString(CultureInfo.InvariantCulture)] is JObject master &&
+                    master.Value<string>("characters") == layer.Value<string>("characters"))
+                    runs = Own(master);
+                if (runs != null) map[id] = runs;
+            }
+            return map;
+        }
+
         static IEnumerable<JObject> Children(JObject node) => (node["children"] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
 
         static long Id(JObject node) => node.Value<long>("id");
@@ -420,6 +481,7 @@ namespace FigCraftBridge.Editor.Source
             {
                 node["characters"] = raw.Value<string>("characters") ?? string.Empty;
                 node["style"] = TextStyle(raw);
+                if (raw["figcraftRuns"] is JArray runs) node["figcraftRuns"] = runs.DeepClone();
             }
             if (type == "COMPONENT")
                 ctx.Components[restId] = new JObject
