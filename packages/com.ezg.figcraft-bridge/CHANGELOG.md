@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.26] - 2026-12-01
+### Fixed
+- **Skin keeps decor object ids.** A second skin of a prefab removed every `fc_` decor and copied it in again, so each run
+  gave the decor new object ids (a large prefab diff for no change) and a Prefab Variant's overrides on its base's decor
+  lost their target when the base was skinned again. The earlier decor is now written in place by name (rect, active,
+  component values, children); only decor no layer takes any more is removed.
+
 ## [0.1.25] - 2026-12-01
 ### Added
 - **Instance slot content is imported.** Layers an instance holds of its own (content put in a slot of the master, an id

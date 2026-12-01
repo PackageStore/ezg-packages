@@ -174,6 +174,9 @@ namespace FigCraftBridge.Editor.Skin
             public readonly Dictionary<int, HashSet<Transform>> SubTargets = new Dictionary<int, HashSet<Transform>>();
             public readonly HashSet<Transform> Kept = new HashSet<Transform>();
             public readonly HashSet<Transform> Decor = new HashSet<Transform>();
+
+            /// <summary>Decor of an earlier skin: reused in place by name (stable object ids), the rest removed after the decor pass.</summary>
+            public readonly HashSet<Transform> OldDecor = new HashSet<Transform>();
             public readonly HashSet<Transform> LayoutDriven = new HashSet<Transform>();
             public readonly HashSet<RectTransform> FitParents = new HashSet<RectTransform>();
             public readonly Dictionary<Object, Object> Copies = new Dictionary<Object, Object>();
@@ -279,6 +282,7 @@ namespace FigCraftBridge.Editor.Skin
                 ApplyFrameFit(ctx);
                 foreach (var id in primaries) ApplyGraphic(ctx, id);
                 foreach (var id in primaries) ApplyDecor(ctx, id);
+                DropOldDecor(ctx);
                 foreach (var id in primaries) DisableLeftovers(ctx, id);
                 WireSelectables(ctx);
                 Settle(gameRt);
@@ -1353,15 +1357,27 @@ namespace FigCraftBridge.Editor.Skin
             }
         }
 
-        /// <summary>Removes the decor of an earlier skin (the prefab was not rebuilt): else this run adds new copies and the old ones stay, turned off.</summary>
+        /// <summary>
+        ///     Marks the decor of an earlier skin (the prefab was not rebuilt). This run writes onto it in place by name, so its object
+        ///     ids stay (a Prefab Variant's overrides on a base's decor keep their target); what this run does not reuse is removed by
+        ///     <see cref="DropOldDecor"/>.
+        /// </summary>
         private static void RemoveOldDecor(Ctx ctx)
         {
             var old = ctx.GameRoot.GetComponentsInChildren<Transform>(true)
                 .Where(t => t != ctx.GameRoot && t.name.StartsWith(DecorPrefix, StringComparison.Ordinal) && Movable(t)
                             && (t.parent == null || !t.parent.name.StartsWith(DecorPrefix, StringComparison.Ordinal)))
                 .ToList();
-            foreach (var t in old) Object.DestroyImmediate(t.gameObject);
-            if (old.Count > 0) ctx.Report.warnings.Add($"removed {old.Count} old decor");
+            ctx.OldDecor.UnionWith(old);
+        }
+
+        /// <summary>Removes the earlier decor no layer took again.</summary>
+        private static void DropOldDecor(Ctx ctx)
+        {
+            var gone = ctx.OldDecor.Where(t => t != null && !ctx.Decor.Contains(t)).ToList();
+            foreach (var t in gone) Object.DestroyImmediate(t.gameObject);
+            if (gone.Count > 0) ctx.Report.warnings.Add($"removed {gone.Count} old decor");
+            ctx.OldDecor.Clear();
         }
 
         private static Transform CopyDecor(Ctx ctx, Transform src, Transform g, bool shallow)
@@ -1413,13 +1429,13 @@ namespace FigCraftBridge.Editor.Skin
         }
 
         /// <summary>
-        ///     Decor of the same name a base prefab already holds under <paramref name="g"/> (a Prefab Variant skinned
-        ///     from an instance of the base's design): its objects cannot be removed, so a new copy would stack on top.
+        ///     Decor of the same name already under <paramref name="g"/>: from a base prefab (a Prefab Variant skinned from an
+        ///     instance of the base's design; it cannot be removed, so a new copy would stack on top) or from an earlier skin (reused to keep its ids).
         /// </summary>
         private static Transform InheritedDecor(Ctx ctx, Transform g, string name)
         {
             foreach (Transform child in g)
-                if (child.name == name && !Movable(child) && !ctx.Decor.Contains(child)) return child;
+                if (child.name == name && (!Movable(child) || ctx.OldDecor.Contains(child)) && !ctx.Decor.Contains(child)) return child;
             return null;
         }
 
@@ -1456,8 +1472,12 @@ namespace FigCraftBridge.Editor.Skin
                 }
                 used.Add(target);
             }
-            foreach (var c in old.GetComponents<Behaviour>())
-                if (c != null && !used.Contains(c) && c.enabled) c.enabled = false;
+            foreach (var c in old.GetComponents<Component>())
+            {
+                if (c == null || c is Transform || used.Contains(c)) continue;
+                if (Movable(old) && !(c is CanvasRenderer)) Object.DestroyImmediate(c);
+                else if (c is Behaviour b && b.enabled) b.enabled = false;
+            }
 
             var oldChildren = old.Cast<Transform>().ToList();
             var taken = new HashSet<Transform>();
@@ -1472,7 +1492,11 @@ namespace FigCraftBridge.Editor.Skin
                 else child.SetParent(old, false);
             }
             foreach (var child in oldChildren)
-                if (!taken.Contains(child) && child.gameObject.activeSelf) child.gameObject.SetActive(false);
+            {
+                if (taken.Contains(child)) continue;
+                if (Movable(child)) Object.DestroyImmediate(child.gameObject);
+                else if (child.gameObject.activeSelf) child.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>The smallest game child of <paramref name="g" /> (point anchor other than top-left) holding the decor's centre; null = none.</summary>
