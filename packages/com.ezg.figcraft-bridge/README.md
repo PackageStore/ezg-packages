@@ -106,7 +106,8 @@ of a screen that code wired. A marked node no layer takes is an orphan: listed, 
 node, or one that holds a node the design still uses).
 
 What a skin does, per tagged layer: the game node gets the layer's rect (in a parent's layout group: a
-`LayoutElement` of that size; an `AspectRatioFitter` is turned off), its Image (sprite, colour, type, material;
+`LayoutElement` of that size, and the group takes its cell size, spacing, start corner, column or row count and
+padding from where the FigCraft cells sit; an `AspectRatioFitter` is turned off), its Image (sprite, colour, type, material;
 a game `Filled` image keeps how it fills), `Mask`, `CanvasGroup` alpha and text style (font, size, colour,
 gradient, case, alignment, spacing, wrap; a legacy `Text` gets the project TTF whose family is the design's).
 Untagged layers under it are copied in as `fc_` decor, in FigCraft's order (a game prefab that is a Prefab Variant: decor its base already holds is updated in place as overrides, never stacked); game graphics the design has no layer

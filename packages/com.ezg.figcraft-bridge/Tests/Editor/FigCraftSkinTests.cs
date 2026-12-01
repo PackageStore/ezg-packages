@@ -213,7 +213,108 @@ namespace FigCraftBridge.Tests
             }
         }
 
+        [Test]
+        public void GridTakesCellSizeGapsAndPaddingFromFigCraftCells()
+        {
+            // 0.1.34: cells under a GridLayoutGroup only got a LayoutElement, so a gap changed in FigCraft never reached the game
+            EditGame(panel =>
+            {
+                var grid = Child(panel, "Grid").gameObject.AddComponent<GridLayoutGroup>();
+                grid.cellSize = new Vector2(100f, 100f);
+                grid.spacing = new Vector2(10f, 10f);
+                grid.childAlignment = TextAnchor.UpperCenter;
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = 2;
+                for (var i = 0; i < 5; i++) Child(grid.transform, "Cell" + i).gameObject.AddComponent<Image>();
+            });
+
+            // 3 columns of 180 × 160, gaps 30 × 44, centred in a 720 wide grid (60 each side), 20 from its top
+            var layers = Layers();
+            layers.Add(new Layer { Id = 10, Parent = 2, Name = "Grid", Unity = "Grid", X = 180, Y = 700, W = 720, H = 600 });
+            for (var i = 0; i < 5; i++)
+                layers.Add(new Layer { Id = 11 + i, Parent = 10, Name = "Cell" + i, Unity = "Cell" + i, X = 240 + i % 3 * 210, Y = 720 + i / 3 * 204, W = 180, H = 160 });
+
+            for (var pass = 1; pass <= 2; pass++)
+            {
+                var report = Skin(layers);
+                Assert.IsTrue(report.ok, $"pass {pass}: {Describe(report)}");
+                Assert.IsFalse(report.warnings.Any(w => w.Contains("cells land")), $"pass {pass}: {Describe(report)}");
+                Assert.AreEqual(pass == 1, report.layout.Any(l => l.Contains("from the FigCraft cells")), $"pass {pass}: changes once, then holds");
+                ReadGame(go =>
+                {
+                    var grid = go.transform.Find("Panel/Grid").GetComponent<GridLayoutGroup>();
+                    Assert.AreEqual(new Vector2(180f, 160f), grid.cellSize);
+                    Assert.AreEqual(new Vector2(30f, 44f), grid.spacing);
+                    Assert.AreEqual(3, grid.constraintCount);
+                    Assert.AreEqual(GridLayoutGroup.Corner.UpperLeft, grid.startCorner);
+                    Assert.AreEqual(GridLayoutGroup.Axis.Horizontal, grid.startAxis);
+                    Assert.AreEqual(20, grid.padding.top);
+                    Assert.AreEqual(0, grid.padding.left - grid.padding.right, "centred: the sides stay even");
+                });
+            }
+        }
+
+        [Test]
+        public void RowTakesSpacingAndPaddingFromFigCraftCells()
+        {
+            EditGame(panel =>
+            {
+                var row = Child(panel, "Row").gameObject.AddComponent<HorizontalLayoutGroup>();
+                row.spacing = 5f;
+                row.childAlignment = TextAnchor.UpperLeft;
+                row.childControlWidth = row.childControlHeight = false;
+                row.childForceExpandWidth = row.childForceExpandHeight = false;
+                foreach (var name in new[] { "A", "B", "C" }) Child(row.transform, name).gameObject.AddComponent<Image>();
+            });
+
+            var layers = Layers();
+            layers.Add(new Layer { Id = 20, Parent = 2, Name = "Row", Unity = "Row", X = 160, Y = 1100, W = 760, H = 100 });
+            var names = new[] { "A", "B", "C" };
+            for (var i = 0; i < 3; i++)
+                layers.Add(new Layer { Id = 21 + i, Parent = 20, Name = names[i], Unity = names[i], X = 200 + i * 130, Y = 1110, W = 100, H = 80 });
+
+            var report = Skin(layers);
+            Assert.IsTrue(report.ok, Describe(report));
+            Assert.IsFalse(report.warnings.Any(w => w.Contains("cells land")), Describe(report));
+            ReadGame(go =>
+            {
+                var row = go.transform.Find("Panel/Row").GetComponent<HorizontalLayoutGroup>();
+                Assert.AreEqual(30f, row.spacing);
+                Assert.AreEqual(40, row.padding.left);
+                Assert.AreEqual(10, row.padding.top);
+                // the row does not control its children's size: the rect takes the FigCraft size, not only the LayoutElement
+                Assert.AreEqual(new Vector2(100f, 80f), ((RectTransform)go.transform.Find("Panel/Row/B")).sizeDelta);
+            });
+        }
+
         #region Fixtures
+
+        private static void EditGame(System.Action<Transform> edit)
+        {
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                edit(go.transform.Find("Panel"));
+                PrefabUtility.SaveAsPrefabAsset(go, Game);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        private static void ReadGame(System.Action<GameObject> read)
+        {
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                read(go);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
 
         private static List<Layer> Layers() => new List<Layer>
         {

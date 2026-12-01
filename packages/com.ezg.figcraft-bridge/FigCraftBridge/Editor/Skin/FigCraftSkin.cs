@@ -942,6 +942,7 @@ namespace FigCraftBridge.Editor.Skin
         private static void ApplyRects(Ctx ctx, List<int> primaries)
         {
             var depth = -1;
+            var cells = new Dictionary<LayoutGroup, List<int>>();
             foreach (var id in primaries)
             {
                 var g = ctx.Game[id];
@@ -950,6 +951,7 @@ namespace FigCraftBridge.Editor.Skin
                 var d = Depth(g, ctx.GameRoot);
                 if (d != depth)
                 {
+                    FitGroups(ctx, cells);
                     // A resized parent: rebuild the layout of the level below before measuring it
                     Settle((RectTransform)ctx.GameRoot);
                     depth = d;
@@ -965,9 +967,20 @@ namespace FigCraftBridge.Editor.Skin
                     if (el == null) el = dst.gameObject.AddComponent<LayoutElement>();
                     el.minWidth = el.preferredWidth = target.width;
                     el.minHeight = el.preferredHeight = target.height;
+                    // A line group that does not control a child's size on an axis reads the rect, not the LayoutElement
+                    if (group is HorizontalOrVerticalLayoutGroup hv)
+                    {
+                        float Ratio(float a, float b) => Mathf.Abs(b) > 1e-6f ? Mathf.Abs(a / b) : 1f;
+                        if (!hv.childControlWidth)
+                            dst.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, src.rect.width * Ratio(src.lossyScale.x, dst.lossyScale.x));
+                        if (!hv.childControlHeight)
+                            dst.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, src.rect.height * Ratio(src.lossyScale.y, dst.lossyScale.y));
+                    }
                     ctx.LayoutDriven.Add(dst);
                     ctx.Report.counts.layoutDriven++;
                     ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: {group.GetType().Name} on the parent places it → LayoutElement {target.width:0}×{target.height:0}");
+                    if (!cells.TryGetValue(group, out var list)) cells[group] = list = new List<int>();
+                    list.Add(id);
                 }
                 else
                 {
@@ -999,7 +1012,208 @@ namespace FigCraftBridge.Editor.Skin
                     ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: ContentSizeFitter drives the size (kept)");
                 ctx.Report.counts.rects++;
             }
+            FitGroups(ctx, cells);
         }
+
+        /// <summary>
+        ///     A game layout group places the skinned cells, so their FigCraft gaps reach the game only through the group:
+        ///     cell size, spacing, start corner, column count and padding are read off the FigCraft cells. Only groups with
+        ///     a skinned cell change.
+        /// </summary>
+        private static void FitGroups(Ctx ctx, Dictionary<LayoutGroup, List<int>> cells)
+        {
+            foreach (var pair in cells)
+            {
+                var group = pair.Key;
+                var items = pair.Value.Select(id => (dst: (RectTransform)ctx.Game[id], src: (RectTransform)ctx.Imp[id]))
+                    .Where(i => i.dst.gameObject.activeSelf && i.src.localRotation == Quaternion.identity)
+                    .OrderBy(i => i.dst.GetSiblingIndex()).ToList();
+                // A hidden FigCraft layer (a state the frame does not show) imports inactive and is never laid out: its cells say nothing
+                if (items.Count == 0 || items.Any(i => !i.src.gameObject.activeInHierarchy)) continue;
+
+                var g = (RectTransform)group.transform;
+                var path = Path(g, ctx.GameRoot);
+                var before = GroupValues(group);
+                var rects = items.Select(i => LocalRect(g, i.src)).ToList();
+                if (group is GridLayoutGroup grid) FitGrid(ctx, grid, rects, path);
+                else if (group is HorizontalOrVerticalLayoutGroup line) FitLine(ctx, line, items.Select(i => i.dst).ToList(), rects, path);
+                FitPadding(ctx, group, items[0].dst, items[0].src);
+
+                var after = GroupValues(group);
+                if (after != before) ctx.Report.layout.Add($"{path}: {group.GetType().Name} {before} → {after} (from the FigCraft cells)");
+                var err = items.Max(i =>
+                {
+                    Rect a = WorldRect(i.src), b = WorldRect(i.dst);
+                    return Mathf.Max(Mathf.Abs(a.xMin - b.xMin), Mathf.Abs(a.yMax - b.yMax));
+                });
+                if (err > RectTolerance) ctx.Report.warnings.Add($"{path}: cells land {err:0.#} px off FigCraft (the cells are not on one {group.GetType().Name} grid)");
+            }
+            cells.Clear();
+        }
+
+        private static void FitGrid(Ctx ctx, GridLayoutGroup grid, List<Rect> rects, string path)
+        {
+            var size = rects[0].size;
+            if (rects.Any(r => Mathf.Abs(r.width - size.x) > RectTolerance || Mathf.Abs(r.height - size.y) > RectTolerance))
+            {
+                ctx.Report.warnings.Add($"{path}: FigCraft cells differ in size; GridLayoutGroup cell size and spacing kept");
+                return;
+            }
+            grid.cellSize = new Vector2(Snap(size.x), Snap(size.y));
+
+            var cols = Clusters(rects.Select(r => r.xMin));
+            var rows = Clusters(rects.Select(r => r.yMax));
+            var spacing = grid.spacing;
+            if (cols.Count > 1) spacing.x = Snap(MinStep(cols) - size.x);
+            if (rows.Count > 1) spacing.y = Snap(MinStep(rows) - size.y);
+            grid.spacing = spacing;
+
+            // The first cell in the game's child order sits in the start corner; the second one says which axis fills first
+            var first = rects[0];
+            var corner = (int)grid.startCorner;
+            var right = (corner & 1) != 0;
+            var lower = (corner & 2) != 0;
+            if (cols.Count > 1)
+            {
+                if (Mathf.Abs(first.xMin - cols[0]) <= RectTolerance) right = false;
+                else if (Mathf.Abs(first.xMin - cols[cols.Count - 1]) <= RectTolerance) right = true;
+            }
+            if (rows.Count > 1)
+            {
+                if (Mathf.Abs(first.yMax - rows[rows.Count - 1]) <= RectTolerance) lower = false;
+                else if (Mathf.Abs(first.yMax - rows[0]) <= RectTolerance) lower = true;
+            }
+            grid.startCorner = (GridLayoutGroup.Corner)((lower ? 2 : 0) + (right ? 1 : 0));
+            if (rects.Count > 1)
+            {
+                if (Mathf.Abs(rects[1].yMax - first.yMax) <= RectTolerance) grid.startAxis = GridLayoutGroup.Axis.Horizontal;
+                else if (Mathf.Abs(rects[1].xMin - first.xMin) <= RectTolerance) grid.startAxis = GridLayoutGroup.Axis.Vertical;
+            }
+            // A single FigCraft row or column does not say how many the game fits: the count is kept then
+            if (grid.constraint == GridLayoutGroup.Constraint.FixedColumnCount && rows.Count > 1) grid.constraintCount = cols.Count;
+            else if (grid.constraint == GridLayoutGroup.Constraint.FixedRowCount && cols.Count > 1) grid.constraintCount = rows.Count;
+        }
+
+        private static void FitLine(Ctx ctx, HorizontalOrVerticalLayoutGroup line, List<RectTransform> dsts, List<Rect> rects, string path)
+        {
+            var horizontal = line is HorizontalLayoutGroup;
+            if (horizontal ? line.childForceExpandWidth : line.childForceExpandHeight)
+            {
+                ctx.Report.layout.Add($"{path}: child force expand spreads the cells, spacing kept");
+                return;
+            }
+
+            // Only neighbours in the laid-out order: a game child between two cells (not in FigCraft) widens their gap
+            var laid = line.transform.Cast<Transform>()
+                .Where(t => t.gameObject.activeSelf && !(t.TryGetComponent(out LayoutElement e) && e.ignoreLayout)).ToList();
+            var gaps = new List<float>();
+            for (var i = 0; i + 1 < dsts.Count; i++)
+            {
+                if (laid.IndexOf(dsts[i]) + 1 != laid.IndexOf(dsts[i + 1])) continue;
+                Rect a = rects[i], b = rects[i + 1];
+                gaps.Add(horizontal
+                    ? line.reverseArrangement ? a.xMin - b.xMax : b.xMin - a.xMax
+                    : line.reverseArrangement ? b.yMin - a.yMax : a.yMin - b.yMax);
+            }
+            if (gaps.Count == 0) return;
+            if (gaps.Any(gap => gap < -RectTolerance))
+            {
+                ctx.Report.warnings.Add($"{path}: FigCraft cells are not in the game's child order; spacing kept");
+                return;
+            }
+
+            gaps.Sort();
+            if (gaps[gaps.Count - 1] - gaps[0] > RectTolerance)
+                ctx.Report.warnings.Add($"{path}: FigCraft gaps differ ({gaps[0]:0.#}…{gaps[gaps.Count - 1]:0.#}); spacing = the middle one");
+            line.spacing = Snap(gaps[gaps.Count / 2]);
+        }
+
+        /// <summary>Moves the first cell onto its FigCraft place through the padding on the side the group aligns to.</summary>
+        private static void FitPadding(Ctx ctx, LayoutGroup group, RectTransform dst, RectTransform src)
+        {
+            var g = (RectTransform)group.transform;
+            var col = (int)group.childAlignment % 3;
+            var row = (int)group.childAlignment / 3;
+            // A group whose size follows its padding (a fitter, a parent layout) moves again: a second round settles it
+            for (var round = 0; round < 2; round++)
+            {
+                Settle((RectTransform)ctx.GameRoot);
+                Rect now = LocalRect(g, dst), fig = LocalRect(g, src);
+                var dx = Mathf.RoundToInt(fig.xMin - now.xMin);
+                var dy = Mathf.RoundToInt(fig.yMax - now.yMax);
+                if (dx == 0 && dy == 0) return;
+
+                var p = group.padding;
+                p = new RectOffset(p.left, p.right, p.top, p.bottom);
+                if (col == 0) p.left += dx;
+                else if (col == 2) p.right -= dx;
+                else
+                {
+                    p.left += dx;
+                    p.right -= dx;
+                }
+                if (row == 0) p.top -= dy;
+                else if (row == 2) p.bottom += dy;
+                else
+                {
+                    p.top -= dy;
+                    p.bottom += dy;
+                }
+                group.padding = p;
+            }
+            Settle((RectTransform)ctx.GameRoot);
+        }
+
+        private static string GroupValues(LayoutGroup group)
+        {
+            var p = group.padding;
+            var pad = $"padding {p.left},{p.right},{p.top},{p.bottom}";
+            switch (group)
+            {
+                case GridLayoutGroup grid:
+                    return $"cell {grid.cellSize.x:0.##}×{grid.cellSize.y:0.##}, spacing {grid.spacing.x:0.##},{grid.spacing.y:0.##}, " +
+                           $"{grid.startCorner} {grid.startAxis}, {grid.constraint} {grid.constraintCount}, {pad}";
+                case HorizontalOrVerticalLayoutGroup line:
+                    return $"spacing {line.spacing:0.##}, {pad}";
+                default:
+                    return pad;
+            }
+        }
+
+        /// <summary>The rect's box in <paramref name="space" />'s local units (y up).</summary>
+        private static Rect LocalRect(RectTransform space, RectTransform rt)
+        {
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            float xMin = float.MaxValue, yMin = float.MaxValue, xMax = float.MinValue, yMax = float.MinValue;
+            foreach (var c in corners)
+            {
+                var p = space.InverseTransformPoint(c);
+                xMin = Mathf.Min(xMin, p.x);
+                yMin = Mathf.Min(yMin, p.y);
+                xMax = Mathf.Max(xMax, p.x);
+                yMax = Mathf.Max(yMax, p.y);
+            }
+            return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        }
+
+        /// <summary>Distinct values, ascending; values within <see cref="RectTolerance" /> of the previous one count as it.</summary>
+        private static List<float> Clusters(IEnumerable<float> values)
+        {
+            var result = new List<float>();
+            foreach (var v in values.OrderBy(v => v))
+                if (result.Count == 0 || v - result[result.Count - 1] > RectTolerance) result.Add(v);
+            return result;
+        }
+
+        private static float MinStep(List<float> sorted)
+        {
+            var step = float.MaxValue;
+            for (var i = 1; i < sorted.Count; i++) step = Mathf.Min(step, sorted[i] - sorted[i - 1]);
+            return step;
+        }
+
+        private static float Snap(float v) => Mathf.Round(v * 100f) / 100f;
 
         /// <summary>
         ///     A game canvas scales with the screen: the design frame (e.g. 1080 × 2400) is wider on 9:16 and taller on long

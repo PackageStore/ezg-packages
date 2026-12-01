@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.34] - 2026-12-01
+### Fixed
+- **A gap changed in FigCraft reaches a game layout group.** Skinned cells under a game `GridLayoutGroup` or
+  `Horizontal` / `VerticalLayoutGroup` only got a `LayoutElement` of their size, so the group kept the game's spacing
+  and a new gap between FigCraft cells never reached the game (a result grid's row step had to be set by hand). The
+  skin now reads the group's values off the FigCraft cells: grid cell size, spacing, start corner, start axis and the
+  fixed column / row count (when FigCraft shows more than one row / column); line spacing between neighbouring cells
+  (kept when child force expand spreads them); and padding on the side the group aligns to, so the first cell lands
+  on its FigCraft place. A line group that does not control its children's size now also gets the cell rect at the
+  FigCraft size (it never read the `LayoutElement`). Cells of a layer hidden in FigCraft (a state the frame does not
+  show) are not read. Only groups with a skinned cell change; each change is a `layout` line of the report, and
+  cells still off FigCraft after it are a warning. Tests `GridTakesCellSizeGapsAndPaddingFromFigCraftCells`,
+  `RowTakesSpacingAndPaddingFromFigCraftCells`.
+
 ## [0.1.33] - 2026-12-01
 ### Fixed
 - **A render an older slicer left is sliced again.** The importer marker held only the hash of the PNG, so a render
