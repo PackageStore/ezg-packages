@@ -91,6 +91,7 @@ namespace FigCraftBridge.Editor.Source
             _outsets = RenderBoundsFit.Load();
             foreach (var pair in _outsets)
                 if (_restNodes.TryGetValue(pair.Key, out var restNode)) RenderBoundsFit.Apply(restNode, pair.Value);
+            TextLineWidths.Measure(cli, WithDocument, _restNodes, _layerIds, ExportTimeout);
             WriteCachedDocument();
 
             var figmaFile = FigmaApiUtils.ReadDocument(FigmaApiUtils.CachedDocumentPath);

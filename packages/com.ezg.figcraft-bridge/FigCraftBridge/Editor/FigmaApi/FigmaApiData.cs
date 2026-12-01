@@ -495,6 +495,12 @@ namespace FigCraftBridge.Editor.FigmaApi
         public string characters;
 
         /// <summary>
+        ///     Width FigCraft lays the characters out at on one line, measured by the source for a fixed width text
+        ///     (0 when not measured). FigCraft breaks the text exactly when this passes the box width.
+        /// </summary>
+        public float figcraftLineWidth;
+
+        /// <summary>
         /// Style of text including font family and weight (see type style section for more information)
         /// </summary>
         public TypeStyle style;

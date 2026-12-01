@@ -644,21 +644,33 @@ namespace FigCraftBridge.Editor.FigmaApi
         ///     The slicer can only stretch a render that has a uniform band or a rectangle's corner geometry.
         ///     A vector shape, or an image or pattern fill, rendered at the component's size and drawn at
         ///     another size distorts, so an instance that resizes such a node needs a render at its own size.
+        ///     So does a box whose children scale with it: FigCraft scales their geometry but keeps their stroke
+        ///     widths, which neither a sliced nor a scaled render draws. The node is a layer inside an instance
+        ///     (compared with the component's layer) or an instance placed on its own (compared with its component).
         /// </summary>
-        private static bool IsStretchedUnsliceable(Node node, Dictionary<string, Node> nodeLookup)
+        internal static bool IsStretchedUnsliceable(Node node, Dictionary<string, Node> nodeLookup)
         {
+            if (node.size == null) return false;
             var separator = node.id.LastIndexOf(';');
-            if (separator < 0 || node.size == null) return false;
-            if (!nodeLookup.TryGetValue(node.id.Substring(separator + 1), out var componentNode) || componentNode.size == null) return false;
+            var componentId = separator >= 0 ? node.id.Substring(separator + 1)
+                : node.type == NodeType.INSTANCE ? node.componentId : null;
+            if (string.IsNullOrEmpty(componentId) || !nodeLookup.TryGetValue(componentId, out var componentNode) ||
+                componentNode?.size == null) return false;
             const float tolerance = 0.5f;
-            if (Mathf.Abs(node.size.x - componentNode.size.x) <= tolerance &&
-                Mathf.Abs(node.size.y - componentNode.size.y) <= tolerance) return false;
+            var stretchedX = Mathf.Abs(node.size.x - componentNode.size.x) > tolerance;
+            var stretchedY = Mathf.Abs(node.size.y - componentNode.size.y) > tolerance;
+            if (!stretchedX && !stretchedY) return false;
 
             var hasBitmapFill = node.fills != null && node.fills.Any(fill => fill != null && fill.visible &&
                 (fill.type == Paint.PaintType.IMAGE || fill.type == Paint.PaintType.PATTERN || IsShaderPaint(fill)));
             var isRectangleLike = node.type is NodeType.RECTANGLE or NodeType.FRAME or NodeType.COMPONENT or NodeType.INSTANCE;
-            return hasBitmapFill || !isRectangleLike;
+            return hasBitmapFill || !isRectangleLike || HasScalingChild(node, stretchedX, stretchedY);
         }
+
+        private static bool HasScalingChild(Node node, bool stretchedX, bool stretchedY) =>
+            node.children != null && node.children.Any(child => child?.constraints != null &&
+                (stretchedX && child.constraints.horizontal == LayoutConstraint.HorizontalLayoutConstraint.SCALE ||
+                 stretchedY && child.constraints.vertical == LayoutConstraint.VerticalLayoutConstraint.SCALE));
 
         /// <summary>
         ///     Whether an instance sublayer drawn as one render needs a render of its own. The component's

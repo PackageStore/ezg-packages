@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.42] - 2026-12-02
+### Fixed
+- **A fixed width text breaks where FigCraft breaks it.** A text box one line tall was kept on one line unless TMP set
+  the characters more than 15 % wider than the box, a margin for TMP's slightly wider advances. FigCraft breaks the text
+  as soon as its one-line width passes the box, so a text 7 % too wide (a perk row's 666 px line in a 620 px box) showed
+  two lines in FigCraft and one overflowing line in Unity. The file source now asks FigCraft for that width
+  (`TextLineWidths`: each candidate set to auto width in one step, its width read, the step undone) and stores it on the
+  node as `figcraftLineWidth`, cached with the document for offline imports; the wrap follows it, and the TMP margin
+  stays only for a text FigCraft could not measure (a read-only library layer). Test `FigCraftLayoutMatchTests`.
+- **An instance resized with scale-constraint children gets a render at its own size.** An instance placed on its own
+  (not inside another instance) always took its component's render, stretched. For a vector icon resized 160 → 240 the
+  strokes came out 1.5 times thicker and blurred, where FigCraft scales the geometry and keeps the stroke widths. Such an
+  instance, and a box inside an instance whose children scale with it, now gets its own render; a box whose children are
+  pinned or stretched still uses the sliced component render. Test `FigCraftLayoutMatchTests`.
+
 ## [0.1.41] - 2026-12-02
 ### Fixed
 - **A text without a stroke or shadow keeps its layer opacity and visibility.** The text branch of

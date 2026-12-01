@@ -400,20 +400,23 @@ namespace FigCraftBridge.Editor.Nodes
 
         /// <summary>
         ///     FigCraft breaks a fixed width text at word boundaries once it is wider than its box, even when the box holds
-        ///     one line (the text overflows below). True when the text has a break point and TMP sets it more than
-        ///     <see cref="WrapWidthMargin" /> wider than the box: a margin TMP's own advances never explain.
+        ///     one line (the text overflows below). With FigCraft's own one-line width (<see cref="Node.figcraftLineWidth" />)
+        ///     that is the answer; without it, true when TMP sets the text more than <see cref="WrapWidthMargin" /> wider
+        ///     than the box: a margin TMP's own advances never explain.
         /// </summary>
-        private static bool WrapsInFixedWidth(TMP_Text text, Node node)
+        internal static bool WrapsInFixedWidth(TMP_Text text, Node node)
         {
             if (node.style.textAutoResize == TypeStyle.TextAutoResize.WIDTH_AND_HEIGHT || node.size == null || node.size.x <= 0f) return false;
             var characters = node.characters ?? string.Empty;
             if (characters.Trim().IndexOfAny(BreakChars) < 0) return false;
+            if (node.figcraftLineWidth > 0f) return node.figcraftLineWidth > node.size.x + LineWidthTolerance;
             var width = text.GetPreferredValues(characters, float.PositiveInfinity, float.PositiveInfinity).x;
             return width > node.size.x * WrapWidthMargin;
         }
 
         private static readonly char[] BreakChars = { ' ', '-','–', '—', '/' };
         private const float WrapWidthMargin = 1.15f;
+        private const float LineWidthTolerance = 0.5f;
 
         private static bool IsCapHeightTrimmed(TypeStyle style)
         {
