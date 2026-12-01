@@ -1377,9 +1377,22 @@ namespace FigCraftBridge.Editor.Skin
         private static void DropOldDecor(Ctx ctx)
         {
             // A tagged layer can name a node with the decor prefix (a skin layer the game toggles by name): that node, and
-            // decor holding one, is a target of this run, not leftover decor
+            // decor holding one, is a target of this run, not leftover decor; its own decor children are still old decor
             var targets = ctx.Primary.Keys.Where(k => k != null).ToList();
-            var gone = ctx.OldDecor.Where(t => t != null && !ctx.Decor.Contains(t) && !targets.Any(k => k.IsChildOf(t))).ToList();
+            var gone = new List<Transform>();
+            var open = new Queue<Transform>(ctx.OldDecor.Where(t => t != null));
+            while (open.Count > 0)
+            {
+                var t = open.Dequeue();
+                if (ctx.Decor.Contains(t)) continue;
+                if (!targets.Any(k => k.IsChildOf(t)))
+                {
+                    gone.Add(t);
+                    continue;
+                }
+                foreach (Transform c in t)
+                    if (c.name.StartsWith(DecorPrefix, StringComparison.Ordinal) && Movable(c)) open.Enqueue(c);
+            }
             foreach (var t in gone) Object.DestroyImmediate(t.gameObject);
             if (gone.Count > 0) ctx.Report.warnings.Add($"removed {gone.Count} old decor");
             ctx.OldDecor.Clear();

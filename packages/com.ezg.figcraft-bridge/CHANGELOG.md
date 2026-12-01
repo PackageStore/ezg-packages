@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.31] - 2026-12-01
+### Fixed
+- **Skin no longer stacks decor inside a tagged `fc_` node.** Old decor was collected only at its top level, so the decor
+  copies under a tagged node named with the prefix (`fc_Tab-On` / `fc_Tab-Off`) were never old decor: each skin added one
+  more set (a screen's tabs held 6 copies of Edge / Face / Highlight after 6 runs). The decor children of old decor that
+  is, or holds, a target of the run are now checked as old decor too and removed when this run does not reuse them.
+
 ## [0.1.30] - 2026-12-01
 ### Fixed
 - **A hidden layer of a main copied in from a library gets its image.** A library main is read-only in the file that

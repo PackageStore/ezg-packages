@@ -200,13 +200,16 @@ namespace FigCraftBridge.Tests
             var layers = Layers();
             layers.Add(new Layer { Id = 7, Parent = 2, Name = "fc_Tab-On", Unity = "fc_Tab-On", X = 160, Y = 700, W = 300, H = 120 });
             layers.Add(new Layer { Id = 8, Parent = 2, Name = "Mark", Unity = "fc_Holder/Mark", X = 500, Y = 700, W = 120, H = 120 });
-            for (var pass = 1; pass <= 2; pass++)
+            // 0.1.30: decor inside a tagged fc_ node was never collected as old decor, so each pass stacked one more copy
+            layers.Add(new Layer { Id = 9, Parent = 7, Name = "Face", X = 170, Y = 710, W = 280, H = 100 });
+            for (var pass = 1; pass <= 3; pass++)
             {
                 var report = Skin(layers);
                 Assert.IsTrue(report.ok, $"pass {pass}: {Describe(report)}");
                 Assert.AreEqual(0, report.counts.created - (pass == 1 ? 3 : 0), $"pass {pass}: no tagged fc_ node made again; {Describe(report)}");
                 Assert.NotNull(Find("Panel/fc_Tab-On"), $"pass {pass}: tagged fc_ node kept");
                 Assert.NotNull(Find("Panel/fc_Holder/Mark"), $"pass {pass}: tagged node under an fc_ holder kept");
+                Assert.AreEqual(1, CountChildren("Panel/fc_Tab-On", "fc_Face"), $"pass {pass}: one decor copy in the tagged fc_ node; {Describe(report)}");
             }
         }
 
@@ -240,6 +243,20 @@ namespace FigCraftBridge.Tests
             {
                 var t = go.transform.Find(path);
                 return t == null ? (bool?)null : t.gameObject.activeSelf;
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(go);
+            }
+        }
+
+        private static int CountChildren(string path, string name)
+        {
+            var go = PrefabUtility.LoadPrefabContents(Game);
+            try
+            {
+                var t = go.transform.Find(path);
+                return t == null ? -1 : t.Cast<Transform>().Count(c => c.name == name);
             }
             finally
             {
