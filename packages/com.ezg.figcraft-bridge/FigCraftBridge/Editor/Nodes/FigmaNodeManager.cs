@@ -168,10 +168,10 @@ namespace FigCraftBridge.Editor.Nodes
                             contentSizeFitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
                     }
 
-                    // Stroke and drop shadow are drawn by a material preset
+                    // Stroke and drop shadow are drawn by a material preset. A text without them still falls
+                    // through to the opacity and visibility below
                     var textEffect = TextEffect.FromNode(node);
-                    if (!textEffect.Any) return;
-                    text.fontMaterial = FontManager.GetEffectMaterialPreset(matchingFontMapping, textEffect);
+                    if (textEffect.Any) text.fontMaterial = FontManager.GetEffectMaterialPreset(matchingFontMapping, textEffect);
                     break;
                 case NodeType.SLICE:
                     break;

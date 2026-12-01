@@ -18,7 +18,8 @@ namespace FigCraftBridge.Editor.Nodes
     ///     once with the layer hidden (what lies under it) and once at alpha 1, the sRGB blend of the two at
     ///     the design alpha is the target, and the alpha is fitted by least squares in linear light over the
     ///     pixels the layer changes. Parents are fitted before their children, so a child is measured over
-    ///     its already corrected parent. Only pixels over an opaque backdrop (or a popup's dim) count: a layer over a
+    ///     its already corrected parent. A group of several opaque graphics gets one alpha per graphic
+    ///     (<see cref="FitChildren"/>): one alpha cannot land two colours on the sRGB blend. Only pixels over an opaque backdrop (or a popup's dim) count: a layer over a
     ///     see-through part of the frame (a HUD drawn over the game view) keeps its design alpha, as do
     ///     component prefabs, which have no backdrop; a screen writes its corrected alpha as an override on
     ///     the component instance it holds. A layer hidden in the design (a state the game turns on at run time)
@@ -95,13 +96,16 @@ namespace FigCraftBridge.Editor.Nodes
             {
                 var camera = CreateCamera(scene, renderTexture);
                 var instance = Stage(prefab, scene, camera, width, height);
+                // Graphics a group fit has already given their own alpha: not fitted again as layers of their own
+                var handled = new HashSet<Graphic>();
 
                 foreach (var target in Targets(instance.transform))
                 {
+                    if (!target.IsGroup && handled.Contains(target.Graphic)) continue;
                     var swapped = ShowHidden(instance.transform, target.Transform);
                     try
                     {
-                        FitTarget(target, instance, camera, renderTexture, result);
+                        FitTarget(target, instance, camera, renderTexture, result, handled);
                     }
                     finally
                     {
@@ -161,7 +165,7 @@ namespace FigCraftBridge.Editor.Nodes
         }
 
         private static void FitTarget(Target target, GameObject instance, Camera camera, RenderTexture renderTexture,
-            List<(int[], bool, Color)> result)
+            List<(int[], bool, Color)> result, HashSet<Graphic> handled)
         {
             // Only the pixels under the layer can change: read back its box, not the whole frame
             var region = Region(target.Transform, camera, renderTexture);
@@ -194,6 +198,9 @@ namespace FigCraftBridge.Editor.Nodes
             // channel that needs the most, or that channel stays short (white over brown came out grey)
             if (flat) alpha = Mathf.Max(alpha, FitChannelAlpha(under, full, designAlpha));
             target.Alpha = alpha;
+            if (target.IsGroup && !flat &&
+                FitChildren(target, drawn, over, under, full, designAlpha, instance, camera, renderTexture, region, result, handled))
+                return;
             if (target.IsGroup)
             {
                 if (Mathf.Abs(alpha - designAlpha) >= 0.5f / 255f)
@@ -236,6 +243,113 @@ namespace FigCraftBridge.Editor.Nodes
                 if (past) over.Add(graphic);
             }
             return over;
+        }
+
+        /// <summary>Largest number of graphics in a group fitted one by one (each costs three draws).</summary>
+        private const int MaxGroupChildren = 8;
+
+        /// <summary>Two draws of a pixel within this many levels per channel count as the same.</summary>
+        private const int SameLevels = 2;
+
+        /// <summary>
+        ///     A translucent group of several opaque graphics in different colours (a dark fill under a gold rim)
+        ///     cannot match FigCraft with one alpha: in linear light each colour needs its own. Each graphic, in draw
+        ///     order, gets the alpha that brings the pixels it draws on top (no later graphic of the group changes them)
+        ///     closest to FigCraft's group blend: the group drawn at 1, blended over what lies under it at the design
+        ///     alpha in sRGB. The group takes the largest of those alphas and each graphic's colour alpha the rest of
+        ///     its own. Unity multiplies a group's alpha into each graphic on its own, so this draws as one alpha per
+        ///     graphic. False (nothing changed) when a graphic is already translucent, a mask, or under another
+        ///     translucent group: those are fitted as layers of their own.
+        /// </summary>
+        private static bool FitChildren(Target target, Graphic[] drawn, List<Graphic> over, Color32[] under, Color32[] full,
+            float designAlpha, GameObject instance, Camera camera, RenderTexture renderTexture, RectInt region,
+            List<(int[], bool, Color)> result, HashSet<Graphic> handled)
+        {
+            drawn = System.Array.FindAll(drawn, graphic => graphic.enabled);
+            if (drawn.Length < 2 || drawn.Length > MaxGroupChildren) return false;
+            foreach (var graphic in drawn)
+                if (graphic.color.a < MaxAlpha || graphic.GetComponent<Mask>() != null) return false;
+            foreach (var group in target.Transform.GetComponentsInChildren<CanvasGroup>(false))
+                if (group != target.Group && group.alpha < MaxAlpha) return false;
+
+            var goal = new float[under.Length * 3];
+            for (var p = 0; p < under.Length; p++)
+            {
+                goal[p * 3] = ToLinear((under[p].r + designAlpha * (full[p].r - under[p].r)) / 255f);
+                goal[p * 3 + 1] = ToLinear((under[p].g + designAlpha * (full[p].g - under[p].g)) / 255f);
+                goal[p * 3 + 2] = ToLinear((under[p].b + designAlpha * (full[p].b - under[p].b)) / 255f);
+            }
+
+            var groupAlpha = target.Group.alpha;
+            var own = new float[drawn.Length];
+            for (var i = 0; i < drawn.Length; i++) own[i] = drawn[i].canvasRenderer.GetAlpha();
+            var overAlpha = new float[over.Count];
+            for (var i = 0; i < over.Count; i++)
+            {
+                overAlpha[i] = over[i].canvasRenderer.GetAlpha();
+                over[i].canvasRenderer.SetAlpha(0f);
+            }
+            var fitted = new float[drawn.Length];
+            try
+            {
+                target.Group.alpha = 1f;
+                for (var i = 0; i < drawn.Length; i++)
+                {
+                    // Later graphics hidden: the pixels where they change nothing are this graphic's own
+                    for (var j = 0; j < drawn.Length; j++) drawn[j].canvasRenderer.SetAlpha(j <= i ? own[j] : 0f);
+                    var mine = i == drawn.Length - 1 ? full : Render(camera, renderTexture, region);
+                    for (var j = 0; j < i; j++) drawn[j].canvasRenderer.SetAlpha(own[j] * fitted[j]);
+                    var top = Render(camera, renderTexture, region);
+                    drawn[i].canvasRenderer.SetAlpha(0f);
+                    var below = Render(camera, renderTexture, region);
+
+                    double sxy = 0, sxx = 0;
+                    for (var p = 0; p < under.Length; p++)
+                    {
+                        if (under[p].a < MinBackdropAlpha || !Same(mine[p], full[p])) continue;
+                        var u = below[p];
+                        var f = top[p];
+                        if (u.r == f.r && u.g == f.g && u.b == f.b) continue;
+                        AccumulateGoal(u.r, f.r, goal[p * 3], ref sxy, ref sxx);
+                        AccumulateGoal(u.g, f.g, goal[p * 3 + 1], ref sxy, ref sxx);
+                        AccumulateGoal(u.b, f.b, goal[p * 3 + 2], ref sxy, ref sxx);
+                    }
+                    fitted[i] = sxx < MinSignal ? groupAlpha : Mathf.Clamp((float)(sxy / sxx), MinAlpha, 1f);
+                }
+            }
+            finally
+            {
+                for (var i = 0; i < drawn.Length; i++) drawn[i].canvasRenderer.SetAlpha(own[i]);
+                for (var i = 0; i < over.Count; i++) over[i].canvasRenderer.SetAlpha(overAlpha[i]);
+            }
+
+            var largest = 0f;
+            foreach (var alpha in fitted) largest = Mathf.Max(largest, alpha);
+            target.Group.alpha = largest;
+            if (Mathf.Abs(largest - designAlpha) >= 0.5f / 255f)
+                result.Add((PathOf(instance.transform, target.Transform), true, new Color(1f, 1f, 1f, largest)));
+            for (var i = 0; i < drawn.Length; i++)
+            {
+                handled.Add(drawn[i]);
+                var share = fitted[i] / largest;
+                if (share >= MaxAlpha) continue;
+                var color = drawn[i].color;
+                color.a *= share;
+                drawn[i].color = color;
+                result.Add((PathOf(instance.transform, drawn[i].transform), false, color));
+            }
+            return true;
+        }
+
+        private static bool Same(Color32 a, Color32 b) =>
+            Mathf.Abs(a.r - b.r) <= SameLevels && Mathf.Abs(a.g - b.g) <= SameLevels && Mathf.Abs(a.b - b.b) <= SameLevels;
+
+        private static void AccumulateGoal(byte under, byte full, float goal, ref double sxy, ref double sxx)
+        {
+            var u = s_ToLinear[under];
+            var x = s_ToLinear[full] - u;
+            sxy += x * (goal - u);
+            sxx += x * x;
         }
 
         /// <summary>Pixel box of every Graphic under <paramref name="node"/>, itself included.</summary>

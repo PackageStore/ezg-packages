@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.41] - 2026-12-02
+### Fixed
+- **A text without a stroke or shadow keeps its layer opacity and visibility.** The text branch of
+  `FigmaNodeManager.ApplyUnityComponentPropertiesForNode` returned as soon as the text had no stroke or drop shadow,
+  before the shared code that adds the CanvasGroup for a layer opacity below 1 and sets the GameObject active from the
+  layer's visibility. Such a text came out fully opaque (a claimed mission row at opacity 0.45 had its labels at 100 %)
+  and a hidden text stayed active. The branch now only picks the effect material when there is an effect and falls
+  through. Test `TextOpacityTests`.
+- **A translucent group of several colours matches FigCraft in a Linear project.** The linear-alpha pass gave a group
+  (a CanvasGroup below 1) one alpha for all its graphics. In linear light each colour needs its own alpha to land on
+  FigCraft's sRGB blend, so a group of a dark fill under a gold rim at opacity 0.45 came out with the fill far darker
+  than FigCraft (#0E0803 drawn as #070302). A group of two to eight opaque graphics now has each graphic fitted on the
+  pixels it draws on top, against the group drawn at 1 and blended at the design opacity; the group keeps the largest
+  alpha and each graphic's colour alpha takes the rest. Unity applies a group alpha to each graphic on its own, so the
+  result draws the same at run time and a script that fades the group still fades all of it.
+
 ## [0.1.40] - 2026-12-02
 ### Fixed
 - **FrameFit keeps a page inside its safe area.** On a layer that also holds a safe area component (`SafeArea`, which
