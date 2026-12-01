@@ -700,8 +700,8 @@ namespace FigCraftBridge.Editor.FigmaApi
             if (aChildren.Length != bChildren.Length) return true;
             if (a.type == NodeType.TEXT && !string.Equals(a.characters, b.characters, StringComparison.Ordinal)) return true;
             if (PaintsDiffer(a.fills, b.fills, ignoreRgb) || PaintsDiffer(a.strokes, b.strokes, ignoreRgb)) return true;
-            if (FloatsDiffer(a.strokeWeight, b.strokeWeight) || a.strokeAlign != b.strokeAlign || FloatsDiffer(a.cornerRadius, b.cornerRadius)) return true;
-            if (!FloatArraysEqual(a.rectangleCornerRadii, b.rectangleCornerRadii)) return true;
+            if (FloatsDiffer(a.strokeWeight, b.strokeWeight) || a.strokeAlign != b.strokeAlign) return true;
+            if (CornersRenderDifferently(a, b)) return true;
             if (ArcDataDiffers(a.arcData, b.arcData) || EffectsDiffer(a.effects, b.effects)) return true;
             if (!isRoot)
             {
@@ -827,6 +827,43 @@ namespace FigCraftBridge.Editor.FigmaApi
             if (ToByte(a.a) != ToByte(b.a)) return true;
             return !ignoreRgb && (ToByte(a.r) != ToByte(b.r) || ToByte(a.g) != ToByte(b.g) || ToByte(a.b) != ToByte(b.b));
         }
+
+        /// <summary>
+        ///     The four corner radii a node draws (top left, top right, bottom right, bottom left; one
+        ///     cornerRadius stands for all four), each clamped to half the node's short side as FigCraft draws
+        ///     them, so a resized instance layer reporting its master's radius compares by what it draws.
+        /// </summary>
+        public static float[] ClampedCornerRadii(Node node)
+        {
+            var radii = RawCornerRadii(node);
+            var limit = node.size != null ? Mathf.Max(0f, Mathf.Min(node.size.x, node.size.y) * 0.5f) : float.MaxValue;
+            for (var i = 0; i < radii.Length; i++) radii[i] = Mathf.Clamp(radii[i], 0f, limit);
+            return radii;
+        }
+
+        private static float[] RawCornerRadii(Node node) =>
+            node.rectangleCornerRadii is { Length: 4 }
+                ? (float[])node.rectangleCornerRadii.Clone()
+                : new[] { node.cornerRadius, node.cornerRadius, node.cornerRadius, node.cornerRadius };
+
+        /// <summary>
+        ///     Corners draw alike when their clamped radii match. A corner held at half the short side is
+        ///     fully round, and its render cannot stretch (the slicer keeps that axis whole), so it only
+        ///     matches a node with the same short side: an instance resized from a 128 disc master (r 64) to
+        ///     240 draws a 240 square with r 64 corners, not the master's disc stretched to 240.
+        /// </summary>
+        internal static bool CornersRenderDifferently(Node a, Node b)
+        {
+            if (!FloatArraysEqual(ClampedCornerRadii(a), ClampedCornerRadii(b))) return true;
+            if (a.size == null || b.size == null) return false;
+            var aShort = Mathf.Min(a.size.x, a.size.y);
+            var bShort = Mathf.Min(b.size.x, b.size.y);
+            if (Mathf.Abs(aShort - bShort) <= 0.5f) return false;
+            return IsFullyRound(a, aShort) || IsFullyRound(b, bShort);
+        }
+
+        private static bool IsFullyRound(Node node, float shortSide) =>
+            shortSide > 0f && RawCornerRadii(node).Any(radius => radius > 0f && radius >= shortSide * 0.5f - 1e-3f);
 
         private static bool FloatArraysEqual(float[] a, float[] b)
         {

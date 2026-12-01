@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.36] - 2026-12-01
+### Fixed
+- **An instance resized from a fully round master draws its own corners.** A layer whose corner radius is half its
+  short side (a 128 disc with r 64, a 42 high pill with r 21) renders with no stretch zone on that axis, so an instance
+  that resized it took the master's render stretched: a 240 instance keeping r 64 showed a disc instead of a rounded
+  square, a pill made taller showed oval ends. Corners are now compared clamped to half the short side, and a fully round
+  corner whose short side changed counts as drawn differently, so the instance layer gets its own render (ported from
+  com.ezg.figma-bridge `CornersRenderDifferently`). Test `InstanceCornerRenderTests`.
+
 ## [0.1.35] - 2026-12-01
 ### Added
 - **Warning when Unity draws characters in another family than FigCraft.** A game title font with no digits draws
