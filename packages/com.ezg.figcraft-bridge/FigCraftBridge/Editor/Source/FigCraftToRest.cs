@@ -24,6 +24,9 @@ namespace FigCraftBridge.Editor.Source
             ///     layer of a read-only library main can be found again in an instance of the main.
             /// </summary>
             public Dictionary<long, MainPath> MainPaths = new Dictionary<long, MainPath>();
+
+            /// <summary>"name (layer id) → main name" of each instance built from its own layers: see <see cref="DrawsOtherLayers"/>.</summary>
+            public List<string> StaleInstances = new List<string>();
         }
 
         public readonly struct MainPath
@@ -77,6 +80,7 @@ namespace FigCraftBridge.Editor.Source
             public readonly Dictionary<long, JObject> Layers = new Dictionary<long, JObject>();
             public readonly Dictionary<long, string> RestIds = new Dictionary<long, string>();
             public readonly HashSet<long> Assigning = new HashSet<long>();
+            public readonly HashSet<long> Detached = new HashSet<long>();
             public readonly JObject Components = new JObject();
             public readonly JObject ComponentSets = new JObject();
             public readonly Result Result = new Result();
@@ -364,6 +368,13 @@ namespace FigCraftBridge.Editor.Source
             {
                 var master = MasterOf(node, ctx);
                 if (master != null) EnsureAssigned(master, ctx);
+                if (master != null && DrawsOtherLayers(node, master))
+                {
+                    Detach(node, master, ctx);
+                    foreach (var child in Children(node))
+                        AssignIds(child, Id(child).ToString(CultureInfo.InvariantCulture), ctx);
+                    return;
+                }
                 var prefix = restId.StartsWith("I", StringComparison.Ordinal) ? restId : "I" + restId;
                 AssignPaired(Children(node).ToList(), master != null ? Children(master).ToList() : null, prefix, ctx);
                 return;
@@ -389,11 +400,42 @@ namespace FigCraftBridge.Editor.Source
                     : Id(counterpart).ToString(CultureInfo.InvariantCulture);
                 var restId = prefix + ";" + (masterRestId.StartsWith("I", StringComparison.Ordinal) ? masterRestId.Substring(1) : masterRestId);
                 ctx.RestIds[Id(child)] = restId;
-                if (child.Value<string>("type") == "INSTANCE")
+                if (child.Value<string>("type") == "INSTANCE" && ctx.Detached.Contains(Id(counterpart)) &&
+                    MasterOf(child, ctx) is JObject main && DrawsOtherLayers(child, main))
+                {
+                    // The master-side copy was built as a frame from the same layers: pair with it as a frame
+                    Detach(child, main, ctx);
+                    AssignPaired(Children(child).ToList(), Children(counterpart).ToList(), prefix, ctx);
+                }
+                else if (child.Value<string>("type") == "INSTANCE")
                     AssignIds(child, restId, ctx);
                 else
                     AssignPaired(Children(child).ToList(), Children(counterpart).ToList(), prefix, ctx);
             }
+        }
+
+        /// <summary>
+        ///     An instance mirrors its main layer for layer. When its layers differ in number or type from the main's,
+        ///     the file's copy of the main is older than the one the instance was made from (a library main updated in
+        ///     the library file, its read-only copy here not), and FigCraft draws the instance's own layers. Built as an
+        ///     instance of that stale main, its layers were paired by place with layers it does not have (a diamond
+        ///     button's Outline on the old main's Cross, the rest left without art).
+        /// </summary>
+        static bool DrawsOtherLayers(JObject instance, JObject main)
+        {
+            var own = Children(instance).ToList();
+            var mains = Children(main).ToList();
+            if (own.Count != mains.Count) return true;
+            for (var i = 0; i < own.Count; i++)
+                if (own[i].Value<string>("type") != mains[i].Value<string>("type")) return true;
+            return false;
+        }
+
+        /// <summary>Builds the instance as a frame of its own layers, and lists it for the import warning.</summary>
+        static void Detach(JObject instance, JObject main, Context ctx)
+        {
+            if (!ctx.Detached.Add(Id(instance))) return;
+            ctx.Result.StaleInstances.Add($"{instance.Value<string>("name")} ({Id(instance)}) → {main.Value<string>("name")} ({Id(main)})");
         }
 
         static JObject MasterOf(JObject instance, Context ctx) =>
@@ -415,7 +457,7 @@ namespace FigCraftBridge.Editor.Source
             ctx.Result.LayerIds[restId] = id;
 
             var rawType = raw.Value<string>("type") ?? "VECTOR";
-            var type = Types.TryGetValue(rawType, out var mapped) ? mapped : "VECTOR";
+            var type = ctx.Detached.Contains(id) ? "FRAME" : Types.TryGetValue(rawType, out var mapped) ? mapped : "VECTOR";
             var bounds = raw["absoluteBounds"] as JObject;
             var width = raw.Value<float?>("width") ?? bounds?.Value<float?>("width") ?? 0f;
             var height = raw.Value<float?>("height") ?? bounds?.Value<float?>("height") ?? 0f;

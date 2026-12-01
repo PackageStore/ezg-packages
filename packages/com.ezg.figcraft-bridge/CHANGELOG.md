@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.37] - 2026-12-02
+### Fixed
+- **An instance whose layers differ from this file's copy of its main is built from its own layers.** A file keeps a
+  read-only copy of each library main its instances use; when the library main changed and the copy here did not (a
+  popup master copied in later carries a close button made from the newer main), the instance's layers no longer match
+  the main's. The importer paired them by place with layers the instance does not have: a diamond close button drew only
+  its shadow (its Outline sprite landed on the old main's Cross, the rest had no art; visual check 0.574–0.581). Such an
+  instance (layer count or a layer type differs from its main) is now built as a frame of its own layers, as FigCraft
+  draws it; inside another instance it pairs with the main-side copy built the same way. The import warns with each
+  instance and its main, so the library copy can be updated. Test `StaleMainInstanceTests`.
+
 ## [0.1.36] - 2026-12-01
 ### Fixed
 - **An instance resized from a fully round master draws its own corners.** A layer whose corner radius is half its

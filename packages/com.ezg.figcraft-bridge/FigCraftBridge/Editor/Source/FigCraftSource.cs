@@ -80,6 +80,11 @@ namespace FigCraftBridge.Editor.Source
             var converted = FigCraftToRest.Convert(doc, DocumentName);
             _layerIds = converted.LayerIds;
             _mainPaths = converted.MainPaths;
+            if (converted.StaleInstances.Count > 0)
+                Debug.LogWarning($"[FigCraftBridge] {converted.StaleInstances.Count} instance(s) have other layers than this file's copy " +
+                                 "of their main (a library main updated without updating its copy here): built as frames of their own " +
+                                 "layers, as FigCraft draws them. Update the library in this file to keep them instances:\n  " +
+                                 string.Join("\n  ", converted.StaleInstances.Take(20)));
             _restFile = converted.File;
             _restNodes = new Dictionary<string, JObject>();
             IndexRest(_restFile["document"] as JObject);
