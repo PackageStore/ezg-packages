@@ -21,7 +21,9 @@ namespace FigCraftBridge.Editor.Nodes
     ///     its already corrected parent. Only pixels over an opaque backdrop (or a popup's dim) count: a layer over a
     ///     see-through part of the frame (a HUD drawn over the game view) keeps its design alpha, as do
     ///     component prefabs, which have no backdrop; a screen writes its corrected alpha as an override on
-    ///     the component instance it holds.
+    ///     the component instance it holds. A layer hidden in the design (a state the game turns on at run time)
+    ///     is fitted too: it is shown for its draws, and its shown siblings over the same box (the state it
+    ///     replaces) are hidden, so it gets the colour it would have if it were the shown state.
     /// </summary>
     public static class LinearAlphaCompensation
     {
@@ -96,60 +98,15 @@ namespace FigCraftBridge.Editor.Nodes
 
                 foreach (var target in Targets(instance.transform))
                 {
-                    // Only the pixels under the layer can change: read back its box, not the whole frame
-                    var region = Region(target.Transform, camera, renderTexture);
-                    if (region.width < 1 || region.height < 1) continue;
-                    var designAlpha = target.Alpha;
-                    // What is drawn over the layer is hidden, so a translucent plate or rim on top does not
-                    // count as the layer's backdrop or colour; each of those layers is fitted on its own
-                    var over = DrawnOver(instance.transform, target.Transform);
-                    var overAlpha = new float[over.Count];
-                    for (var i = 0; i < over.Count; i++)
+                    var swapped = ShowHidden(instance.transform, target.Transform);
+                    try
                     {
-                        overAlpha[i] = over[i].canvasRenderer.GetAlpha();
-                        over[i].canvasRenderer.SetAlpha(0f);
+                        FitTarget(target, instance, camera, renderTexture, result);
                     }
-                    target.Alpha = 0f;
-                    var under = Render(camera, renderTexture, region);
-                    target.Alpha = 1f;
-                    var full = Render(camera, renderTexture, region);
-                    for (var i = 0; i < over.Count; i++) over[i].canvasRenderer.SetAlpha(overAlpha[i]);
-
-                    var alpha = FitAlpha(under, full, designAlpha);
-                    if (float.IsNaN(alpha))
+                    finally
                     {
-                        target.Alpha = designAlpha;
-                        continue;
+                        foreach (var (go, active) in swapped) go.SetActive(active);
                     }
-                    var drawn = target.IsGroup ? target.Transform.GetComponentsInChildren<Graphic>(false) : null;
-                    var flat = (!target.IsGroup || drawn.Length == 1) && Solid(under, full);
-                    // A flat layer takes its colour down per channel, which only darkens: its alpha must reach the
-                    // channel that needs the most, or that channel stays short (white over brown came out grey)
-                    if (flat) alpha = Mathf.Max(alpha, FitChannelAlpha(under, full, designAlpha));
-                    target.Alpha = alpha;
-                    if (target.IsGroup)
-                    {
-                        if (Mathf.Abs(alpha - designAlpha) >= 0.5f / 255f)
-                            result.Add((PathOf(instance.transform, target.Transform), true, new Color(1f, 1f, 1f, alpha)));
-                        // A frame at opacity 0.18 holding one flat fill is a flat layer too: its fill takes the colour
-                        if (!flat) continue;
-                        var fill = drawn[0];
-                        var fillDesign = fill.color;
-                        var fillColor = FitColour(under, full, designAlpha, alpha, fillDesign);
-                        fillColor.a = fillDesign.a;
-                        if (Mathf.Abs(fillColor.r - fillDesign.r) < 0.5f / 255f && Mathf.Abs(fillColor.g - fillDesign.g) < 0.5f / 255f &&
-                            Mathf.Abs(fillColor.b - fillDesign.b) < 0.5f / 255f) continue;
-                        fill.color = fillColor;
-                        result.Add((PathOf(instance.transform, fill.transform), false, fillColor));
-                        continue;
-                    }
-                    var design = target.Graphic.color;
-                    var color = flat ? FitColour(under, full, designAlpha, alpha, design) : design;
-                    color.a = alpha;
-                    target.Graphic.color = color;
-                    if (Mathf.Abs(alpha - designAlpha) < 0.5f / 255f && Mathf.Abs(color.r - design.r) < 0.5f / 255f &&
-                        Mathf.Abs(color.g - design.g) < 0.5f / 255f && Mathf.Abs(color.b - design.b) < 0.5f / 255f) continue;
-                    result.Add((PathOf(instance.transform, target.Transform), false, color));
                 }
             }
             finally
@@ -160,6 +117,106 @@ namespace FigCraftBridge.Editor.Nodes
                 Object.DestroyImmediate(renderTexture);
             }
             return result;
+        }
+
+        /// <summary>
+        ///     A target under a design-hidden node: every hidden node on its path is shown, and each shown sibling of
+        ///     those nodes whose box covers half of theirs is hidden (the state it stands in for). Returns what changed.
+        /// </summary>
+        internal static List<(GameObject go, bool active)> ShowHidden(Transform root, Transform node)
+        {
+            var changed = new List<(GameObject, bool)>();
+            for (var current = node; current != null && current != root; current = current.parent)
+            {
+                if (current.gameObject.activeSelf) continue;
+                current.gameObject.SetActive(true);
+                changed.Add((current.gameObject, false));
+                var parent = current.parent;
+                if (parent == null) continue;
+                for (var i = 0; i < parent.childCount; i++)
+                {
+                    var sibling = parent.GetChild(i);
+                    if (sibling == current || !sibling.gameObject.activeSelf || !Covers(sibling, current)) continue;
+                    sibling.gameObject.SetActive(false);
+                    changed.Add((sibling.gameObject, true));
+                }
+            }
+            if (changed.Count > 0)
+                foreach (var text in node.GetComponentsInChildren<TMP_Text>(false)) text.ForceMeshUpdate(true, true);
+            return changed;
+        }
+
+        private static bool Covers(Transform a, Transform b)
+        {
+            if (a is not RectTransform ra || b is not RectTransform rb) return false;
+            var ca = new Vector3[4];
+            var cb = new Vector3[4];
+            ra.GetWorldCorners(ca);
+            rb.GetWorldCorners(cb);
+            var w = Mathf.Min(ca[2].x, cb[2].x) - Mathf.Max(ca[0].x, cb[0].x);
+            var h = Mathf.Min(ca[2].y, cb[2].y) - Mathf.Max(ca[0].y, cb[0].y);
+            if (w <= 0f || h <= 0f) return false;
+            var areaB = (cb[2].x - cb[0].x) * (cb[2].y - cb[0].y);
+            return areaB > 0f && w * h >= 0.5f * areaB;
+        }
+
+        private static void FitTarget(Target target, GameObject instance, Camera camera, RenderTexture renderTexture,
+            List<(int[], bool, Color)> result)
+        {
+            // Only the pixels under the layer can change: read back its box, not the whole frame
+            var region = Region(target.Transform, camera, renderTexture);
+            if (region.width < 1 || region.height < 1) return;
+            var designAlpha = target.Alpha;
+            // What is drawn over the layer is hidden, so a translucent plate or rim on top does not
+            // count as the layer's backdrop or colour; each of those layers is fitted on its own
+            var over = DrawnOver(instance.transform, target.Transform);
+            var overAlpha = new float[over.Count];
+            for (var i = 0; i < over.Count; i++)
+            {
+                overAlpha[i] = over[i].canvasRenderer.GetAlpha();
+                over[i].canvasRenderer.SetAlpha(0f);
+            }
+            target.Alpha = 0f;
+            var under = Render(camera, renderTexture, region);
+            target.Alpha = 1f;
+            var full = Render(camera, renderTexture, region);
+            for (var i = 0; i < over.Count; i++) over[i].canvasRenderer.SetAlpha(overAlpha[i]);
+
+            var alpha = FitAlpha(under, full, designAlpha);
+            if (float.IsNaN(alpha))
+            {
+                target.Alpha = designAlpha;
+                return;
+            }
+            var drawn = target.IsGroup ? target.Transform.GetComponentsInChildren<Graphic>(false) : null;
+            var flat = (!target.IsGroup || drawn.Length == 1) && Solid(under, full);
+            // A flat layer takes its colour down per channel, which only darkens: its alpha must reach the
+            // channel that needs the most, or that channel stays short (white over brown came out grey)
+            if (flat) alpha = Mathf.Max(alpha, FitChannelAlpha(under, full, designAlpha));
+            target.Alpha = alpha;
+            if (target.IsGroup)
+            {
+                if (Mathf.Abs(alpha - designAlpha) >= 0.5f / 255f)
+                    result.Add((PathOf(instance.transform, target.Transform), true, new Color(1f, 1f, 1f, alpha)));
+                // A frame at opacity 0.18 holding one flat fill is a flat layer too: its fill takes the colour
+                if (!flat) return;
+                var fill = drawn[0];
+                var fillDesign = fill.color;
+                var fillColor = FitColour(under, full, designAlpha, alpha, fillDesign);
+                fillColor.a = fillDesign.a;
+                if (Mathf.Abs(fillColor.r - fillDesign.r) < 0.5f / 255f && Mathf.Abs(fillColor.g - fillDesign.g) < 0.5f / 255f &&
+                    Mathf.Abs(fillColor.b - fillDesign.b) < 0.5f / 255f) return;
+                fill.color = fillColor;
+                result.Add((PathOf(instance.transform, fill.transform), false, fillColor));
+                return;
+            }
+            var design = target.Graphic.color;
+            var color = flat ? FitColour(under, full, designAlpha, alpha, design) : design;
+            color.a = alpha;
+            target.Graphic.color = color;
+            if (Mathf.Abs(alpha - designAlpha) < 0.5f / 255f && Mathf.Abs(color.r - design.r) < 0.5f / 255f &&
+                Mathf.Abs(color.g - design.g) < 0.5f / 255f && Mathf.Abs(color.b - design.b) < 0.5f / 255f) return;
+            result.Add((PathOf(instance.transform, target.Transform), false, color));
         }
 
         /// <summary>Graphics drawn after <paramref name="node"/>'s subtree: pre-order is draw order on one canvas.</summary>
@@ -346,10 +403,9 @@ namespace FigCraftBridge.Editor.Nodes
             }
         }
 
-        /// <summary>Translucent groups and graphics that draw, parents before children.</summary>
+        /// <summary>Translucent groups and graphics, parents before children; design-hidden ones too (ShowHidden).</summary>
         private static IEnumerable<Target> Targets(Transform node)
         {
-            if (!node.gameObject.activeInHierarchy) yield break;
             var group = node.GetComponent<CanvasGroup>();
             if (group != null && group.enabled && group.alpha > MinAlpha && group.alpha < MaxAlpha)
                 yield return new Target { Transform = node, IsGroup = true, Group = group };

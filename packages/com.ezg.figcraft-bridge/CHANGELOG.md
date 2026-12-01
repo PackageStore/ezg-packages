@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.28] - 2026-12-01
+### Fixed
+- **A layer hidden in the design gets the same linear-alpha fix as a shown one.** A state layer kept hidden in the frame
+  (a tag, a badge or a plate the game turns on at run time) skipped both linear-alpha passes: its texture kept the raw
+  sRGB alpha (no `_linalpha` copy) and its colour / CanvasGroup alpha stayed at the design value, so when the game showed
+  it, it drew brighter and more opaque than its shown sibling (a translucent rounded plate at 0.6: alpha 153 against 97;
+  a tag group at 0.85: 0.85 against 0.723). Both passes now measure a hidden layer shown, with the shown siblings it
+  stands in for (half or more of its box) hidden for the draw, then restore the frame.
+
 ## [0.1.27] - 2026-12-01
 ### Fixed
 - **Skin keeps Preserve Aspect of game images a sample layer stands for.** A layer with no image (a placeholder for art the

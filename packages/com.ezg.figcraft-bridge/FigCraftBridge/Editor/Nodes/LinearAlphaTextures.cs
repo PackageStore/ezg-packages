@@ -330,15 +330,30 @@ namespace FigCraftBridge.Editor.Nodes
                 var samples = new Dictionary<string, int>();
                 // Pre-order is draw order on one canvas: everything after an Image is drawn over it
                 var graphics = instance.GetComponentsInChildren<Graphic>(false);
-                for (var i = 0; i < graphics.Length; i++)
+                // A design-hidden Image (a state the game shows at run time) is measured shown, in place of the state it replaces
+                foreach (var candidate in instance.GetComponentsInChildren<Graphic>(true))
                 {
-                    if (graphics[i] is not Image image || !Drawn(image)) continue;
-                    var source = SourceOf(image.sprite, sources);
-                    if (source == null || !source.Soft) continue;
-                    samples.TryGetValue(source.Path, out var count);
-                    if (!perUse && count >= MaxSamplesPerTexturePerScreen) continue;
-                    var use = perUse ? UseOf(source, screenPath, PathKey(instance.transform, image.transform)) : null;
-                    if (MeasureImage(image, graphics, i + 1, source, use, camera, renderTexture)) samples[source.Path] = count + 1;
+                    if (candidate is not Image image) continue;
+                    var hidden = !image.gameObject.activeInHierarchy;
+                    var swapped = hidden ? LinearAlphaCompensation.ShowHidden(instance.transform, image.transform) : null;
+                    try
+                    {
+                        if (!Drawn(image)) continue;
+                        var source = SourceOf(image.sprite, sources);
+                        if (source == null || !source.Soft) continue;
+                        samples.TryGetValue(source.Path, out var count);
+                        if (!perUse && count >= MaxSamplesPerTexturePerScreen) continue;
+                        var drawOrder = hidden ? instance.GetComponentsInChildren<Graphic>(false) : graphics;
+                        var index = Array.IndexOf(drawOrder, image);
+                        if (index < 0) continue;
+                        var use = perUse ? UseOf(source, screenPath, PathKey(instance.transform, image.transform)) : null;
+                        if (MeasureImage(image, drawOrder, index + 1, source, use, camera, renderTexture)) samples[source.Path] = count + 1;
+                    }
+                    finally
+                    {
+                        if (swapped != null)
+                            foreach (var (go, active) in swapped) go.SetActive(active);
+                    }
                 }
             }
             finally
