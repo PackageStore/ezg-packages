@@ -73,7 +73,7 @@ def build_screen(doc, frame, prefab_folder, keep_names):
         out.append({
             "id": nid, "parent": parent_id, "name": n["name"], "type": n["type"], "nth": nth, "depth": depth,
             "unity": unity, "anchor": anchor_id if unity else 0, "skin": npd.get("skin") or "",
-            "component": npd.get("component") or "", "bind": npd.get("bind") or "",
+            "component": npd.get("component") or "", "bind": npd.get("bind") or "", "active": npd.get("active") or "",
             "fontFamily": style.get("font_family") or "", "fontStyle": style.get("font_style") or "",
             "x": x, "y": y, "w": w, "h": h, "rotated": rotated, "visible": n.get("visible", True),
         })

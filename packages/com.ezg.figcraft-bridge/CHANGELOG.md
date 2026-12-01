@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.25] - 2026-12-01
+### Added
+- **Instance slot content is imported.** Layers an instance holds of its own (content put in a slot of the master, an id
+  with no instance path) had no object in the component prefab and were dropped with a log line. They are now built as on
+  a page under the instance's slot frame, in FigCraft's layer order, and the instances inside them are placed at once.
+- **Skin `active: design`.** A tagged layer whose plugin data has `active: design` sets its game node on or off from the
+  layer's visibility (a template part a screen turns off: a popup's close button, second button, well). Other hidden
+  tagged layers still leave the on / off state to the game.
+
+### Fixed
+- **Skin keeps a Prefab Variant linked and clean.** Decor a base prefab already holds under a node (a variant skinned from
+  an instance of its base's design) is updated in place as overrides (rect, active, component values, children by name)
+  instead of a second copy stacked on the inherited one, which an earlier run could not remove. Only an added copy moves
+  in the child order.
+- **Skin orders the tagged children of a `skin: rect` node** in FigCraft's layer order (a slot well behind a list); such
+  a node still takes no decor.
+
 ## [0.1.24] - 2026-12-01
 ### Fixed
 - **Hidden layers keep their art.** A layer hidden in FigCraft (a Glow inside a component master that instances or game

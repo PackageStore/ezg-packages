@@ -86,6 +86,7 @@ Tag the design with FigCraft plugin data:
 | layer | `skin` | `rect`: take only the rect; the game sprite and rotation stay |
 | layer | `component` | components the game node must have, comma separated (`Button`, `TextMeshProUGUI`, `ScrollRect`, `Toggle`, or a full type name); added when missing |
 | layer | `bind` | serialized fields the node fills, comma separated: `field` (a component on the prefab root, else on the node's nearest ancestor that has it), `Type.field` (the nearest component of that type; Unity's `m_Field` form is found too, e.g. `ScrollRect.content`), `field[i]` (one element), `field[]` (the whole array, in layer order) |
+| layer | `active` | `design`: the layer's visibility turns the game node on / off (template parts a screen hides); without it a hidden layer leaves the on / off state to the game |
 
 FigCraft is the only source of layout: a tagged layer whose game node is missing makes it (a RectTransform child
 named by the tag's last segment, under the node the rest of the tag names; `--no-create` turns this off). A made
@@ -108,7 +109,7 @@ What a skin does, per tagged layer: the game node gets the layer's rect (in a pa
 `LayoutElement` of that size; an `AspectRatioFitter` is turned off), its Image (sprite, colour, type, material;
 a game `Filled` image keeps how it fills), `Mask`, `CanvasGroup` alpha and text style (font, size, colour,
 gradient, case, alignment, spacing, wrap; a legacy `Text` gets the project TTF whose family is the design's).
-Untagged layers under it are copied in as `fc_` decor, in FigCraft's order; game graphics the design has no layer
+Untagged layers under it are copied in as `fc_` decor, in FigCraft's order (a game prefab that is a Prefab Variant: decor its base already holds is updated in place as overrides, never stacked); game graphics the design has no layer
 for are turned off, or kept as a clear touch area when they take touches. A second run first removes the earlier
 `fc_` decor. Assets the game prefab now uses from the import folder are copied into `--art-folder`, named by a hash
 of content and import settings, so the prefab never points into the import output. Two visible layers naming one

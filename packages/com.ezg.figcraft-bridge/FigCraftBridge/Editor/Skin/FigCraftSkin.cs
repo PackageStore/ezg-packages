@@ -96,6 +96,9 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary>Serialized fields this node fills: <c>field</c>, <c>field[i]</c>, <c>field[]</c>, <c>Type.field</c>; comma separated.</summary>
             public string bind;
 
+            /// <summary><c>design</c>: the layer's visibility turns the game node on / off (else the game keeps its state).</summary>
+            public string active;
+
             public string fontFamily;
             public string fontStyle;
             public float x, y, w, h;
@@ -106,7 +109,7 @@ namespace FigCraftBridge.Editor.Skin
         [Serializable]
         public class Counts
         {
-            public int nodes, mapped, gameTargets, rects, layoutDriven, graphics, texts, decor, disabled, clearRaycast;
+            public int nodes, mapped, gameTargets, rects, layoutDriven, graphics, texts, decor, decorInherited, disabled, clearRaycast;
             public int assetsCopied, assetsReused;
             public int matchedById, created, componentsAdded, bound, orphans, pruned;
             public float maxRectError;
@@ -412,7 +415,13 @@ namespace FigCraftBridge.Editor.Skin
                     was.enabled = true;
                     ctx.Report.warnings.Add($"{Path(t, ctx.GameRoot)}: {was.GetType().Name} turned off by an earlier skin is back on");
                 }
-                if (!node.visible) ctx.Report.warnings.Add($"hidden layer {node.name} names {Path(t, ctx.GameRoot)} (the game keeps its on / off state)");
+                // `active: design` (a part a template turns on or off per screen: a popup's close button, well, second button):
+                // the layer's visibility sets the node's on / off state; without it the game keeps its own
+                if (node.active == "design" && ctx.Primary.TryGetValue(t, out var winner) && winner == node.id)
+                {
+                    if (t.gameObject.activeSelf != node.visible) t.gameObject.SetActive(node.visible);
+                }
+                else if (!node.visible) ctx.Report.warnings.Add($"hidden layer {node.name} names {Path(t, ctx.GameRoot)} (the game keeps its on / off state)");
             }
             ctx.Report.counts.gameTargets = ctx.Primary.Count;
 
@@ -1089,7 +1098,7 @@ namespace FigCraftBridge.Editor.Skin
                 {
                     // One GameObject holds one Graphic: the FigCraft image becomes decor under the game's text / image
                     var copy = CopyDecor(ctx, src, g, true);
-                    copy.SetAsFirstSibling();
+                    if (Movable(copy)) copy.SetAsFirstSibling();
                     ctx.Report.warnings.Add($"{path}: has a {dstGraphic.GetType().Name}, the FigCraft image becomes decor {copy.name}");
                 }
             }
@@ -1285,7 +1294,8 @@ namespace FigCraftBridge.Editor.Skin
         private static void ApplyDecor(Ctx ctx, int id)
         {
             var g = ctx.Game[id];
-            if (ctx.Nodes[id].skin == "rect") return;
+            // `skin: rect` takes no decor, but its tagged children still stack in FigCraft's order (a slot well behind a list)
+            var rectOnly = ctx.Nodes[id].skin == "rect";
 
             var entries = new List<Entry>();
             Collect(ctx, ctx.Imp[id], g, entries);
@@ -1293,6 +1303,7 @@ namespace FigCraftBridge.Editor.Skin
             var order = new List<Transform>();
             foreach (var e in entries)
             {
+                if (rectOnly && e.GameChild == null) continue;
                 var t = e.GameChild != null ? e.GameChild : CopyDecor(ctx, e.Source, g, e.Shallow);
                 if (!order.Contains(t)) order.Add(t);
             }
@@ -1386,9 +1397,82 @@ namespace FigCraftBridge.Editor.Skin
                 el.ignoreLayout = true;
             }
 
-            ctx.Decor.Add(copy.transform);
             ctx.Report.counts.decor++;
+            var inherited = InheritedDecor(ctx, g, copy.name);
+            if (inherited != null)
+            {
+                SyncInto(copy.transform, inherited);
+                Object.DestroyImmediate(copy);
+                ctx.Decor.Add(inherited);
+                ctx.Report.counts.decorInherited++;
+                return inherited;
+            }
+
+            ctx.Decor.Add(copy.transform);
             return copy.transform;
+        }
+
+        /// <summary>
+        ///     Decor of the same name a base prefab already holds under <paramref name="g"/> (a Prefab Variant skinned
+        ///     from an instance of the base's design): its objects cannot be removed, so a new copy would stack on top.
+        /// </summary>
+        private static Transform InheritedDecor(Ctx ctx, Transform g, string name)
+        {
+            foreach (Transform child in g)
+                if (child.name == name && !Movable(child) && !ctx.Decor.Contains(child)) return child;
+            return null;
+        }
+
+        /// <summary>
+        ///     Writes the fresh decor copy onto the inherited decor as overrides: rect, active state, component values
+        ///     (missing components added, extra Behaviours turned off), children paired by name and order (new ones moved
+        ///     in, inherited ones the copy lacks turned off). Only values that differ from the base stay as overrides.
+        /// </summary>
+        private static void SyncInto(Transform fresh, Transform old)
+        {
+            if (fresh is RectTransform f && old is RectTransform o)
+            {
+                o.anchorMin = f.anchorMin;
+                o.anchorMax = f.anchorMax;
+                o.pivot = f.pivot;
+                o.sizeDelta = f.sizeDelta;
+                o.anchoredPosition = f.anchoredPosition;
+            }
+            old.localScale = fresh.localScale;
+            old.localRotation = fresh.localRotation;
+            if (old.gameObject.activeSelf != fresh.gameObject.activeSelf) old.gameObject.SetActive(fresh.gameObject.activeSelf);
+
+            var used = new HashSet<Component>();
+            foreach (var c in fresh.GetComponents<Component>())
+            {
+                if (c == null || c is Transform) continue;
+                var target = old.GetComponents(c.GetType()).FirstOrDefault(x => !used.Contains(x));
+                UnityEditorInternal.ComponentUtility.CopyComponent(c);
+                if (target != null) UnityEditorInternal.ComponentUtility.PasteComponentValues(target);
+                else
+                {
+                    UnityEditorInternal.ComponentUtility.PasteComponentAsNew(old.gameObject);
+                    target = old.GetComponents(c.GetType()).Last();
+                }
+                used.Add(target);
+            }
+            foreach (var c in old.GetComponents<Behaviour>())
+                if (c != null && !used.Contains(c) && c.enabled) c.enabled = false;
+
+            var oldChildren = old.Cast<Transform>().ToList();
+            var taken = new HashSet<Transform>();
+            foreach (var child in fresh.Cast<Transform>().ToList())
+            {
+                var match = oldChildren.FirstOrDefault(x => x.name == child.name && !taken.Contains(x));
+                if (match != null)
+                {
+                    taken.Add(match);
+                    SyncInto(child, match);
+                }
+                else child.SetParent(old, false);
+            }
+            foreach (var child in oldChildren)
+                if (!taken.Contains(child) && child.gameObject.activeSelf) child.gameObject.SetActive(false);
         }
 
         /// <summary>The smallest game child of <paramref name="g" /> (point anchor other than top-left) holding the decor's centre; null = none.</summary>

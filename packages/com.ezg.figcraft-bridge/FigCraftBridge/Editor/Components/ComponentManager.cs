@@ -181,67 +181,8 @@ namespace FigCraftBridge.Editor.Components
             var modifiedPrefabInstances = new List<GameObject>();
             foreach (var placeholder in targetPlaceHolderComponents)
             {
-                var sourceComponentPrefab = figmaImportProcessData.ComponentData.GetComponentPrefab(placeholder.ComponentId);
-
-                if (sourceComponentPrefab == null) continue;
-
-                // Remember where this instance came from: once the placeholder is gone and the
-                // markers are stripped, nothing in the prefab says which component it was.
-                var sourceComponentPrefabPath = AssetDatabase.GetAssetPath(sourceComponentPrefab);
-                instanceSources.Add(new FigmaInstanceSource
-                {
-                    NodeId = placeholder.NodeId,
-                    NodeName = placeholder.name,
-                    ComponentId = placeholder.ComponentId,
-                    ComponentPrefabPath = sourceComponentPrefabPath,
-                    HierarchyPath = PostProcessorRunner.HierarchyPathWithinPrefab(placeholder.transform),
-                    SourcePathChain = new[] { sourceComponentPrefabPath }
-                });
-
-                // Instantiate
-                var addedReplacementComponent = (GameObject)PrefabUtility.InstantiatePrefab(sourceComponentPrefab,placeholder.transform.parent);
-                // Copy transform data
-                UnityUiUtils.CloneTransformData(placeholder.transform as RectTransform, addedReplacementComponent.transform as RectTransform);
-                // Copy name
-                addedReplacementComponent.name = placeholder.name; // Copy original name
-                addedReplacementComponent.SetActive(placeholder.gameObject.activeSelf);
-                
-                // Change node Id to match instantiated version
-                var figmaNodeComponent = addedReplacementComponent.GetComponent<FigmaNodeObject>();
-                if (figmaNodeComponent == null)
-                {
-                    Debug.LogWarning("No FigmaNodeObject on component prefab");
-                }
-                else
-                {
-                    figmaNodeComponent.NodeId = placeholder.NodeId;
-                }
-                
-                // Copy transform order
-                addedReplacementComponent.transform.SetSiblingIndex(placeholder.transform.GetSiblingIndex()); // Put at same order
-                // Get the Node data for this component
-                var nodeData = figmaImportProcessData.NodeLookupDictionary[placeholder.NodeId]; 
-                // Get parent node data for the original node
-                var parentNodeData =  figmaImportProcessData.NodeLookupDictionary[placeholder.ParentNodeId];
-                if (nodeData != null)
-                {
-                    // Recursively apply all properties for this node object (such as text, image fills etc)
-                    ApplyFigmaProperties(nodeData, addedReplacementComponent, parentNodeData, figmaImportProcessData);
-                }
-
-                // We want to attempt to link this newly placed item to any parent MonoBehaviours that might need it as a field
-                // TODO - Optimise (Right now this is called way more often than needed)
-                var parentMonoBehaviours = placeholder.transform.parent.gameObject.GetComponents<MonoBehaviour>();
-                foreach (var monoBehaviour in parentMonoBehaviours)
-                {
-                    BehaviourBindingManager.BindFieldsForComponent(placeholder.transform.parent.gameObject,
-                        monoBehaviour);
-                }
-
-                // Mark as modified for later saving
-                modifiedPrefabInstances.Add(addedReplacementComponent);
-                Object.DestroyImmediate(placeholder.gameObject); // Remove the placeholder
-
+                var added = ReplacePlaceholder(placeholder, instanceSources, figmaImportProcessData);
+                if (added != null) modifiedPrefabInstances.Add(added);
             }
             // Save prefab and all changes
             try
@@ -260,6 +201,75 @@ namespace FigCraftBridge.Editor.Components
 
             PrefabUtility.UnloadPrefabContents(prefabContents);
             figmaImportProcessData.CurrentPrefabPath = null;
+        }
+
+
+        /// <summary>
+        ///     Replaces one component placeholder with an instance of its component prefab and applies the
+        ///     instance's properties. Returns the placed instance, or null when the component has no prefab.
+        /// </summary>
+        private static GameObject ReplacePlaceholder(FigmaComponentNodeMarker placeholder, List<FigmaInstanceSource> instanceSources,
+            FigmaImportProcessData figmaImportProcessData)
+        {
+            var sourceComponentPrefab = figmaImportProcessData.ComponentData.GetComponentPrefab(placeholder.ComponentId);
+
+            if (sourceComponentPrefab == null) return null;
+
+            // Remember where this instance came from: once the placeholder is gone and the
+            // markers are stripped, nothing in the prefab says which component it was.
+            var sourceComponentPrefabPath = AssetDatabase.GetAssetPath(sourceComponentPrefab);
+            instanceSources.Add(new FigmaInstanceSource
+            {
+                NodeId = placeholder.NodeId,
+                NodeName = placeholder.name,
+                ComponentId = placeholder.ComponentId,
+                ComponentPrefabPath = sourceComponentPrefabPath,
+                HierarchyPath = PostProcessorRunner.HierarchyPathWithinPrefab(placeholder.transform),
+                SourcePathChain = new[] { sourceComponentPrefabPath }
+            });
+
+            // Instantiate
+            var addedReplacementComponent = (GameObject)PrefabUtility.InstantiatePrefab(sourceComponentPrefab,placeholder.transform.parent);
+            // Copy transform data
+            UnityUiUtils.CloneTransformData(placeholder.transform as RectTransform, addedReplacementComponent.transform as RectTransform);
+            // Copy name
+            addedReplacementComponent.name = placeholder.name; // Copy original name
+            addedReplacementComponent.SetActive(placeholder.gameObject.activeSelf);
+            
+            // Change node Id to match instantiated version
+            var figmaNodeComponent = addedReplacementComponent.GetComponent<FigmaNodeObject>();
+            if (figmaNodeComponent == null)
+            {
+                Debug.LogWarning("No FigmaNodeObject on component prefab");
+            }
+            else
+            {
+                figmaNodeComponent.NodeId = placeholder.NodeId;
+            }
+            
+            // Copy transform order
+            addedReplacementComponent.transform.SetSiblingIndex(placeholder.transform.GetSiblingIndex()); // Put at same order
+            // Get the Node data for this component
+            var nodeData = figmaImportProcessData.NodeLookupDictionary[placeholder.NodeId]; 
+            // Get parent node data for the original node
+            var parentNodeData =  figmaImportProcessData.NodeLookupDictionary[placeholder.ParentNodeId];
+            if (nodeData != null)
+            {
+                // Recursively apply all properties for this node object (such as text, image fills etc)
+                ApplyFigmaProperties(nodeData, addedReplacementComponent, parentNodeData, figmaImportProcessData);
+            }
+
+            // We want to attempt to link this newly placed item to any parent MonoBehaviours that might need it as a field
+            // TODO - Optimise (Right now this is called way more often than needed)
+            var parentMonoBehaviours = placeholder.transform.parent.gameObject.GetComponents<MonoBehaviour>();
+            foreach (var monoBehaviour in parentMonoBehaviours)
+            {
+                BehaviourBindingManager.BindFieldsForComponent(placeholder.transform.parent.gameObject,
+                    monoBehaviour);
+            }
+
+            Object.DestroyImmediate(placeholder.gameObject); // Remove the placeholder
+            return addedReplacementComponent;
         }
 
         /// <summary>
@@ -326,8 +336,50 @@ namespace FigCraftBridge.Editor.Components
                     AutoLayout.ApplyChild(matchingChildGameObject, childNode, node, figmaImportProcessData);
 
                 }
+                else if (!childNode.id.Contains(';'))
+                    BuildSlotChild(childNode, nodeObject, node, figmaImportProcessData);
                 else
                     Debug.Log($"Applying properties - Could not find child object {childNode.id} name {childNode.name} from parent node id {node.id} in parent transform {nodeObject.name}");
+            }
+            if (node.children.Any(child => !child.id.Contains(';'))) OrderLikeNode(node, nodeObject.transform);
+        }
+
+        /// <summary>
+        ///     A layer the instance holds of its own (slot content: an id with no instance path) has no
+        ///     object in the component prefab. It is built as on a page, and the instances inside it are
+        ///     placed at once (the placeholder pass over this prefab already ran).
+        /// </summary>
+        private static void BuildSlotChild(Node childNode, GameObject parentObject, Node parentNode, FigmaImportProcessData figmaImportProcessData)
+        {
+            var built = FigmaAssetGenerator.BuildFigmaNode(childNode, (RectTransform)parentObject.transform, parentNode, 1,
+                figmaImportProcessData, true, false);
+            if (built == null) return;
+            AutoLayout.ApplyChild(built, childNode, parentNode, figmaImportProcessData);
+            figmaImportProcessData.InstanceSources.TryGetValue(figmaImportProcessData.CurrentPrefabPath ?? "", out var sources);
+            sources ??= new List<FigmaInstanceSource>();
+            foreach (var placeholder in built.GetComponentsInChildren<FigmaComponentNodeMarker>(true))
+                if (placeholder != null) ReplacePlaceholder(placeholder, sources, figmaImportProcessData);
+        }
+
+        /// <summary>
+        ///     Puts the children the instance added (slot content, built after the master's layers) in the node's
+        ///     layer order, each right after the layer before it. Children from the component cannot move.
+        /// </summary>
+        private static void OrderLikeNode(Node node, Transform parent)
+        {
+            Transform previous = null;
+            foreach (var childNode in node.children)
+            {
+                var child = FindMatchingChildForFigmaNode(childNode, parent);
+                if (child == null) continue;
+                var added = !PrefabUtility.IsPartOfPrefabInstance(child) || PrefabUtility.IsAddedGameObjectOverride(child);
+                if (added)
+                {
+                    var target = previous == null ? 0 : previous.GetSiblingIndex() + 1;
+                    if (child.transform.GetSiblingIndex() < target) target--;
+                    child.transform.SetSiblingIndex(Mathf.Clamp(target, 0, parent.childCount - 1));
+                }
+                previous = child.transform;
             }
         }
 
