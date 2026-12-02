@@ -77,6 +77,8 @@ def build_screen(doc, frame, prefab_folder, keep_names):
             "component": npd.get("component") or "", "bind": npd.get("bind") or "", "active": npd.get("active") or "",
             "fontFamily": style.get("font_family") or "", "fontStyle": style.get("font_style") or "",
             "x": x, "y": y, "w": w, "h": h, "rotated": rotated, "visible": n.get("visible", True),
+            "hugW": n["type"] == "text" and (n.get("auto_resize") == "width_and_height"
+                                             or (n.get("child_layout") or {}).get("sizing_h") == "hug"),
         })
         child_anchor = nid if (unity or nid == frame["id"]) else anchor_id
         seen = {}

@@ -99,6 +99,9 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary><c>design</c>: the layer's visibility turns the game node on / off (else the game keeps its state).</summary>
             public string active;
 
+            /// <summary>A text whose width hugs its characters in FigCraft (auto width, or hug in an auto layout).</summary>
+            public bool hugW;
+
             public string fontFamily;
             public string fontStyle;
             public float x, y, w, h;
@@ -965,7 +968,9 @@ namespace FigCraftBridge.Editor.Skin
                 if (group != null && group.enabled && !ignore)
                 {
                     if (el == null) el = dst.gameObject.AddComponent<LayoutElement>();
-                    el.minWidth = el.preferredWidth = target.width;
+                    // A hugging text keeps the width of the game's text: its pill or row hugs what the game writes
+                    var hugText = ctx.Nodes[id].hugW && dst.GetComponent<TMP_Text>() != null;
+                    el.minWidth = el.preferredWidth = hugText ? -1f : target.width;
                     el.minHeight = el.preferredHeight = target.height;
                     // A line group that does not control a child's size on an axis reads the rect, not the LayoutElement
                     if (group is HorizontalOrVerticalLayoutGroup hv)
@@ -978,7 +983,8 @@ namespace FigCraftBridge.Editor.Skin
                     }
                     ctx.LayoutDriven.Add(dst);
                     ctx.Report.counts.layoutDriven++;
-                    ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: {group.GetType().Name} on the parent places it → LayoutElement {target.width:0}×{target.height:0}");
+                    ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: {group.GetType().Name} on the parent places it → LayoutElement " +
+                                          $"{(hugText ? "text width" : target.width.ToString("0"))}×{target.height:0}");
                     if (!cells.TryGetValue(group, out var list)) cells[group] = list = new List<int>();
                     list.Add(id);
                 }
@@ -1037,7 +1043,12 @@ namespace FigCraftBridge.Editor.Skin
                 var rects = items.Select(i => LocalRect(g, i.src)).ToList();
                 if (group is GridLayoutGroup grid) FitGrid(ctx, grid, rects, path);
                 else if (group is HorizontalOrVerticalLayoutGroup line) FitLine(ctx, line, items.Select(i => i.dst).ToList(), rects, path);
-                FitPadding(ctx, group, items[0].dst, items[0].src);
+                // A game child no layer names takes its run-time size in the line, so the cells' skin-time place says nothing
+                // about the padding (an icon + game text row: −158 / +158 put the pair 158 px left once the text was written)
+                var unnamed = group is HorizontalOrVerticalLayoutGroup ? UnnamedLaidChild(ctx, g) : null;
+                if (unnamed != null)
+                    ctx.Report.warnings.Add($"{path}: lays out {unnamed.name}, which no FigCraft layer names; padding kept");
+                else FitPadding(ctx, group, items.Select(i => i.dst).ToList(), items.Select(i => i.src).ToList());
 
                 var after = GroupValues(group);
                 if (after != before) ctx.Report.layout.Add($"{path}: {group.GetType().Name} {before} → {after} (from the FigCraft cells)");
@@ -1128,8 +1139,24 @@ namespace FigCraftBridge.Editor.Skin
             line.spacing = Snap(gaps[gaps.Count / 2]);
         }
 
-        /// <summary>Moves the first cell onto its FigCraft place through the padding on the side the group aligns to.</summary>
-        private static void FitPadding(Ctx ctx, LayoutGroup group, RectTransform dst, RectTransform src)
+        /// <summary>An active child the line lays out that is no layer's game node and no decor.</summary>
+        private static Transform UnnamedLaidChild(Ctx ctx, RectTransform group)
+        {
+            foreach (Transform child in group)
+            {
+                if (!child.gameObject.activeSelf || (child.TryGetComponent(out LayoutElement e) && e.ignoreLayout)) continue;
+                if (ctx.Primary.ContainsKey(child) || ctx.OldDecor.Contains(child) || ctx.Decor.Contains(child)) continue;
+                return child;
+            }
+            return null;
+        }
+
+        /// <summary>
+        ///     Moves the cells onto their FigCraft place through the padding on the side the group aligns to: the cells'
+        ///     edge on the aligned side, their centre on a centred axis (a text cell that hugs the game's text is not
+        ///     FigCraft's width, so the far edge does not say where the run sits).
+        /// </summary>
+        private static void FitPadding(Ctx ctx, LayoutGroup group, List<RectTransform> dsts, List<RectTransform> srcs)
         {
             var g = (RectTransform)group.transform;
             var col = (int)group.childAlignment % 3;
@@ -1138,9 +1165,9 @@ namespace FigCraftBridge.Editor.Skin
             for (var round = 0; round < 2; round++)
             {
                 Settle((RectTransform)ctx.GameRoot);
-                Rect now = LocalRect(g, dst), fig = LocalRect(g, src);
-                var dx = Mathf.RoundToInt(fig.xMin - now.xMin);
-                var dy = Mathf.RoundToInt(fig.yMax - now.yMax);
+                Rect now = Union(g, dsts), fig = Union(g, srcs);
+                var dx = Mathf.RoundToInt(col == 0 ? fig.xMin - now.xMin : col == 1 ? fig.center.x - now.center.x : fig.xMax - now.xMax);
+                var dy = Mathf.RoundToInt(row == 0 ? fig.yMax - now.yMax : row == 1 ? fig.center.y - now.center.y : fig.yMin - now.yMin);
                 if (dx == 0 && dy == 0) return;
 
                 var p = group.padding;
@@ -1162,6 +1189,17 @@ namespace FigCraftBridge.Editor.Skin
                 group.padding = p;
             }
             Settle((RectTransform)ctx.GameRoot);
+        }
+
+        private static Rect Union(RectTransform space, List<RectTransform> cells)
+        {
+            var r = LocalRect(space, cells[0]);
+            for (var i = 1; i < cells.Count; i++)
+            {
+                var c = LocalRect(space, cells[i]);
+                r = Rect.MinMaxRect(Mathf.Min(r.xMin, c.xMin), Mathf.Min(r.yMin, c.yMin), Mathf.Max(r.xMax, c.xMax), Mathf.Max(r.yMax, c.yMax));
+            }
+            return r;
         }
 
         private static string GroupValues(LayoutGroup group)

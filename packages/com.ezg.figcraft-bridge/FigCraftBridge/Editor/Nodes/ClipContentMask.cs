@@ -115,10 +115,10 @@ namespace FigCraftBridge.Editor.Nodes
             var top = Mathf.CeilToInt(Mathf.Max(radii.x, radii.y) * TexelsPerUnit);
             var bottom = Mathf.CeilToInt(Mathf.Max(radii.w, radii.z) * TexelsPerUnit);
             File.WriteAllBytes(path, RoundedRectPng(left + right + CenterTexels, top + bottom + CenterTexels, radii * TexelsPerUnit));
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-
-            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+            AssetEditingBatch.Now(() =>
             {
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                if (AssetImporter.GetAtPath(path) is not TextureImporter importer) return;
                 importer.textureType = TextureImporterType.Sprite;
                 importer.spriteImportMode = SpriteImportMode.Single;
                 importer.alphaIsTransparency = true;
@@ -132,7 +132,7 @@ namespace FigCraftBridge.Editor.Nodes
                 importer.SetTextureSettings(settings);
                 SpritePlatformOverride.Apply(importer, bridgeSettings);
                 importer.SaveAndReimport();
-            }
+            });
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 

@@ -107,9 +107,12 @@ namespace FigCraftBridge.Editor.Nodes
 
             Directory.CreateDirectory(folder);
             File.WriteAllBytes(path, png);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+            // An instance layer resized off its master gets a new shape while the screen pass batches imports:
+            // a queued import loads as null and the layer fell back to a flat, square Image
+            AssetEditingBatch.Now(() =>
             {
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                if (AssetImporter.GetAtPath(path) is not TextureImporter importer) return;
                 importer.textureType = TextureImporterType.Sprite;
                 importer.spriteImportMode = SpriteImportMode.Single;
                 importer.alphaIsTransparency = true;
@@ -123,7 +126,7 @@ namespace FigCraftBridge.Editor.Nodes
                 importer.SetTextureSettings(textureSettings);
                 SpritePlatformOverride.Apply(importer, settings);
                 importer.SaveAndReimport();
-            }
+            });
             if (!dashed) ShapeSpriteCache.Set(key, path);
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }

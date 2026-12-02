@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.45] - 2026-12-03
+### Fixed
+- **A shape drawn while the screen pass batches imports keeps its sprite.** The screen pass places instances inside
+  `AssetDatabase.StartAssetEditing`, where an import is only queued: a shape sprite drawn there for the first time (an
+  instance layer resized off its master, such as a 40 px rounded pill made 44 px tall) loaded as null, and the layer
+  imported as a flat, square Image with no sprite. `FrameShapeSprite` and the clip mask sprite now import a new file with
+  the batch closed (`AssetEditingBatch.Now`). Regression frame `Reg-ResizedPill`: 0.1.44 sprite override → none; now the
+  pill's own shape.
+- **Skin: a line layout group that also lays out a game child no FigCraft layer names keeps its padding** and warns.
+  That child (a game text written at run time) takes its run-time size in the line, so the cells' skin-time place said
+  nothing about the padding: an icon + text row got padding −158 / +158 and sat 158 px left once the text was written.
+- **Skin: a text that hugs its characters in FigCraft keeps the game text's width** in a layout group (LayoutElement
+  min / preferred width −1, not FigCraft's width), so a pill or row hugs what the game writes. `figcraft_skin.py` sends
+  `hugW` per text layer (auto width, or hug in an auto layout).
+- **Skin: padding fit on a centred axis matches the cells' centre**, on a start / end axis the aligned edge of all the
+  cells (not the first cell's left edge), so a hugging text cell narrower or wider than FigCraft's sample stays centred.
+  Regression frame `Reg-SkinLine` (row icon + untagged game text, pill with a hugging text): 0.1.44 padding 12 / −12 and
+  text width 45 → padding 0 / 0 + warning, width −1.
+
 ## [0.1.44] - 2026-12-02
 ### Fixed
 - **A shape added into an instance's slot is rendered.** Inside an instance the import renders only the sublayers its

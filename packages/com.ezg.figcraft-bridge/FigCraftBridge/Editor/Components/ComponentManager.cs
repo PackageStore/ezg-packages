@@ -110,15 +110,8 @@ namespace FigCraftBridge.Editor.Components
             FigmaImportTimer.Begin("Place instances in screen prefabs");
             FigmaImportTimer.SetDetail("Place instances in screen prefabs", $"{figmaImportProcessData.ScreenPrefabs.Count} prefab(s)");
             // No screen nests another, so their imports run once, together, at the end
-            AssetDatabase.StartAssetEditing();
-            try
-            {
-                InstantiateComponentsInPrefabSet(figmaImportProcessData.ScreenPrefabs, figmaImportProcessData, "Connecting screen components");
-            }
-            finally
-            {
-                AssetDatabase.StopAssetEditing();
-            }
+            AssetEditingBatch.Run(() =>
+                InstantiateComponentsInPrefabSet(figmaImportProcessData.ScreenPrefabs, figmaImportProcessData, "Connecting screen components"));
             // Instantiate components within pages
             if (figmaImportProcessData.PagePrefabs.Count > 0) FigmaImportTimer.Begin("Place instances in page prefabs");
             InstantiateComponentsInPrefabSet(figmaImportProcessData.PagePrefabs,figmaImportProcessData,"Connecting page components");
