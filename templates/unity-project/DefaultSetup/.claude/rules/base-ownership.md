@@ -1,7 +1,7 @@
 # BASE OWNERSHIP — file của base EZG không sửa tại chỗ; phần riêng của project để đúng chỗ
 
 Mọi file AI mà base EZG ship (skill, command, agent, rule, docs, script, backlog template, ui-kit,
-`CLAUDE.md`) là **của base**: `/update-ai` / Feature Hub thay bằng bản mới, nên sửa tại chỗ sẽ mất
+`CLAUDE.md`, `AGENTS.md`) là **của base**: `/update-ai` / Feature Hub thay bằng bản mới, nên sửa tại chỗ sẽ mất
 (hoặc kẹt cập nhật). Danh sách chính xác: `.claude/ezg-base.lock.json` (key `files`).
 
 **Phần riêng của project — base không bao giờ ship, update không bao giờ đụng:**
@@ -22,7 +22,7 @@ override đang có). Điều override nói thắng bản base; phần override k
 Override chỉ ghi **phần khác biệt** + lý do, không chép lại cả file base; không frontmatter, mở đầu
 `# Override: <kind>/<tên>`, mỗi ý một gạch đầu dòng (`thay vì <base>, project này <...> — lý do`).
 
-**Khi cần đổi một file base** (vd được bảo "sửa skill X", "sửa CLAUDE.md"): viết vào chỗ tương ứng ở
+**Khi cần đổi một file base** (vd được bảo "sửa skill X", "sửa CLAUDE.md" / "sửa AGENTS.md"): viết vào chỗ tương ứng ở
 bảng trên thay vì sửa file đó, rồi làm tiếp task. Hook `PreToolUse` chặn Edit/Write vào file base và
 chỉ đúng đường override — làm theo, đừng tìm đường vòng (Bash `sed`, `cat >`, copy đè).
 Script / file code của base không override được bằng markdown: báo lỗi cho người bảo trì base

@@ -45,7 +45,7 @@ MONOREPO_PATH    = env MONOREPO_PATH, mặc định theo OS:
                    # Đã có clone ở đây thì dùng tại chỗ; chỉ clone khi thiếu.
 ITEM             = thứ cần đẩy (thư mục skill / file command / agent / rule...)
 CATEGORY         = Skills | Commands | Agents | Rules | Docs | Scripts | Harness | Templates | UiKit | Config
-                   # Config = .claude/settings.json, .mcp.json (gộp JSON khi cập nhật), CLAUDE.md.
+                   # Config = .claude/settings.json, .mcp.json (gộp JSON khi cập nhật), CLAUDE.md, AGENTS.md.
                    # project-profile.json KHÔNG còn trong catalog: builder seed một lần, project sở hữu.
 ```
 

@@ -55,9 +55,12 @@ export const KIND_MAP = [
     description: "Contract UI kit mà mockup và /new-ui đọc." },
   // project-profile.json is NOT here: it is seeded once by the builder and then owned by the project
   // (new keys reach it through project_profile.DEFAULTS), so the catalog must never overwrite it.
+  // AGENTS.md = the same contract for Codex and other agents that read AGENTS.md (they do not read
+  // CLAUDE.md or expand its @import). Base-owned like CLAUDE.md; a project's own notes go to
+  // CLAUDE_PROJECT.md. Mirrored by CONFIG_FILES in ezg_base.py.
   { id: "Config", name: "Config", mode: "list",
-    files: [".claude/settings.json", ".mcp.json", "CLAUDE.md"],
-    description: "Cấu hình gốc. CLAUDE.md: thuộc base, cài là ghi đè. settings.json / .mcp.json: project được thêm hook/MCP riêng — cập nhật bằng /update-ai (gộp JSON, giữ phần của project)." },
+    files: [".claude/settings.json", ".mcp.json", "CLAUDE.md", "AGENTS.md"],
+    description: "Cấu hình gốc. CLAUDE.md (Claude Code) / AGENTS.md (Codex và agent đọc AGENTS.md): thuộc base, cài là ghi đè. settings.json / .mcp.json: project được thêm hook/MCP riêng — cập nhật bằng /update-ai (gộp JSON, giữ phần của project)." },
 ];
 export const CATEGORY_BY_ID = new Map(KIND_MAP.map((k) => [k.id, k]));
 

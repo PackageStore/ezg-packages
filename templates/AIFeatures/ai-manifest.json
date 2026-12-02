@@ -13,6 +13,9 @@
     "Config/CLAUDE.md": {
       "description": "Chỉ dẫn DÙNG CHUNG cho Claude ở project root — base quản lý, project không sửa, cập nhật là thay bằng bản mới. Phần riêng của project nằm ở CLAUDE_PROJECT.md (CLAUDE.md import nó; không bao giờ bị ghi đè hay publish). Project cũ còn ghi chú riêng trong CLAUDE.md: /update-ai tự chuyển sang CLAUDE_PROJECT.md trước khi cập nhật. Cài kèm Rules/base-ownership + Skills/update-ai."
     },
+    "Config/AGENTS.md": {
+      "description": "Chỉ dẫn cho Codex (và agent CLI đọc AGENTS.md) — nối Codex vào cùng hợp đồng với Claude: đầu phiên đọc CLAUDE.md + CLAUDE_PROJECT.md + .claude/rules, tự kiểm file base trước khi sửa (Codex không có hook guard), cách dùng skill / command / subagent viết cho Claude Code. Base quản lý, project không sửa, cập nhật là thay bằng bản mới; phần riêng của project ghi vào CLAUDE_PROJECT.md. Project đã có AGENTS.md tự viết: Feature Hub không ghi đè (báo đã sửa local), /update-ai chuyển phần riêng sang CLAUDE_PROJECT.md rồi mới nhận bản base. Cài kèm Config/CLAUDE.md + Skills/update-ai."
+    },
     "Docs/CLAUDE_PROJECT.template": {
       "description": "Khung CLAUDE_PROJECT.md — chỉ dẫn riêng của project (game, gameplay bucket, hệ thống/quy ước riêng) mà CLAUDE.md import. bootstrap copy thành CLAUDE_PROJECT.md ở root repo khi chưa có — file đó project tự điền và commit, Feature Hub không bao giờ ghi đè, không bao giờ đẩy lên server. Cài kèm Config/CLAUDE.md + Scripts/bootstrap.sh."
     },

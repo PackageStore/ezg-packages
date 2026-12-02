@@ -1,6 +1,6 @@
 ---
 name: update-ai
-description: Cập nhật toàn bộ hệ thống AI dùng chung (skill, command, agent, rule, docs, script, CLAUDE.md, settings/.mcp.json) của project từ EZG Feature Hub về bản mới nhất bằng MỘT lệnh, không mất phần project đã tuỳ biến — so 3 chiều (bản gốc lúc cài / bản đang có / bản mới), cập nhật an toàn mọi file project chưa sửa, gộp JSON cho settings.json/.mcp.json, chuyển phần project lỡ sửa thẳng vào file base sang override (.claude/project/overrides/, CLAUDE_PROJECT.md) rồi mới nhận bản mới, cài item mới của bộ mặc định, commit local. Dùng khi user gõ "/update-ai", nói "update AI", "cập nhật AI feature", "cập nhật skill từ Feature Hub", "update skills/agents/rules", "kéo bản mới của base", "base có gì mới", hoặc khi SessionStart báo file base đang bị sửa tại chỗ. KHÔNG dùng để publish skill lên server (→ /publish-ai-features), không cập nhật package UPM com.ezg.* (chỉ báo package cần), không đụng Unity.
+description: Cập nhật toàn bộ hệ thống AI dùng chung (skill, command, agent, rule, docs, script, CLAUDE.md, AGENTS.md, settings/.mcp.json) của project từ EZG Feature Hub về bản mới nhất bằng MỘT lệnh, không mất phần project đã tuỳ biến — so 3 chiều (bản gốc lúc cài / bản đang có / bản mới), cập nhật an toàn mọi file project chưa sửa, gộp JSON cho settings.json/.mcp.json, chuyển phần project lỡ sửa thẳng vào file base sang override (.claude/project/overrides/, CLAUDE_PROJECT.md) rồi mới nhận bản mới, cài item mới của bộ mặc định, commit local. Dùng khi user gõ "/update-ai", nói "update AI", "cập nhật AI feature", "cập nhật skill từ Feature Hub", "update skills/agents/rules", "kéo bản mới của base", "base có gì mới", hoặc khi SessionStart báo file base đang bị sửa tại chỗ. KHÔNG dùng để publish skill lên server (→ /publish-ai-features), không cập nhật package UPM com.ezg.* (chỉ báo package cần), không đụng Unity.
 ---
 
 # /update-ai — cập nhật base AI của EZG, giữ phần riêng của project
@@ -78,7 +78,10 @@ Với từng file `local-only` / `conflict` / `removed-modified` trong status:
      ```
      File override đã có → gộp thêm, không ghi đè ý cũ. Nếu bản base mới đã tự làm đúng điều project
      muốn → không cần override.
-   - `CLAUDE_PROJECT.md` (cho `CLAUDE.md`) → chuyển ghi chú riêng của game vào đúng mục.
+   - `CLAUDE_PROJECT.md` (cho `CLAUDE.md` / `AGENTS.md`) → chuyển ghi chú riêng của game vào đúng mục.
+     `AGENTS.md` cũ do project tự viết (thường là bản chép / chuyển ngữ một `CLAUDE.md` cũ cho Codex):
+     chỉ chuyển phần thật sự riêng của game mà `CLAUDE_PROJECT.md` chưa có; phần chép lại hợp đồng dùng chung
+     thì bỏ — `AGENTS.md` của base đã trỏ Codex về `CLAUDE.md` + `CLAUDE_PROJECT.md`.
    - `.claude/project/ui-kit-usage.json` (cho `ui-kit-usage.json`) → chuyển các entry project thêm
      (cùng shape `{ "<TemplateName>": "<note>" }` dưới `templates`), rồi chạy lại `ui-kit-sync`.
    - **Không có override** (script, config, file code) → giữ bản local và pin item:

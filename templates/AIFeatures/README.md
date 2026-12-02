@@ -32,7 +32,7 @@ Trùng `<Category>/<name>` thì bản sau thắng theo thứ tự **DefaultSetup
 | `Harness` | `.claude/harness/` | `.claude/harness/<name>` | file hoặc thư mục con |
 | `Templates` | `.claude/backlog-templates/` | `.claude/backlog-templates/<name>` | file hoặc thư mục con |
 | `UiKit` | `.claude/ui-kit/` | `.claude/ui-kit/<name>` | file hoặc thư mục con |
-| `Config` | `.claude/settings.json`, `.mcp.json`, `CLAUDE.md` | đúng path gốc | 1 file |
+| `Config` | `.claude/settings.json`, `.mcp.json`, `CLAUDE.md`, `AGENTS.md` | đúng path gốc | 1 file |
 
 Category lạ đặt trong `AIFeatures/` (không có trong bảng) → đích mặc định `.claude/<category viết thường>/<item>`.
 
@@ -40,6 +40,12 @@ Category lạ đặt trong `AIFeatures/` (không có trong bảng) → đích m�
 > riêng của từng game nằm ở `CLAUDE_PROJECT.md` (CLAUDE.md import nó), file này **không bao giờ** có trong
 > catalog: script publish báo lỗi nếu gặp. Catalog chỉ có khung `Docs/CLAUDE_PROJECT.template`, bootstrap
 > copy thành `CLAUDE_PROJECT.md` khi project chưa có.
+
+> `AGENTS.md` (Config) là bản của `CLAUDE.md` cho Codex / agent đọc `AGENTS.md` (chúng không đọc `CLAUDE.md`,
+> không mở rộng `@import`): chỉ trỏ về `CLAUDE.md` + `CLAUDE_PROJECT.md` + `.claude/rules/` và thay hook của
+> Claude Code (guard, SessionStart) bằng lệnh `ezg_base.py` tự chạy. Cũng thuộc base, phần riêng vẫn ở
+> `CLAUDE_PROJECT.md`. Project đã có `AGENTS.md` tự viết thì Feature Hub không ghi đè; `/update-ai` báo xung
+> đột và chuyển phần riêng sang `CLAUDE_PROJECT.md` trước khi nhận bản base.
 
 > `.agents/` **không** nằm trong catalog: nó chỉ là link view trỏ về `.claude/` do
 > `bootstrap.sh` / `bootstrap.ps1` tạo trong project. Cài vào `.claude/` là `.agents/` thấy ngay.

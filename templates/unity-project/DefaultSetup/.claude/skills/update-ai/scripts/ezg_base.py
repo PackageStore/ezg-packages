@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """ezg_base.py — ownership + safe update of the EZG base agent system inside a game project.
 
-Every file the EZG base ships (skills, commands, agents, rules, docs, scripts, CLAUDE.md, ...) is
+Every file the EZG base ships (skills, commands, agents, rules, docs, scripts, CLAUDE.md, AGENTS.md, ...) is
 OWNED BY THE BASE: a project must not edit it in place, because the next update would overwrite the
 edit. A project's own instructions live in files the base never ships:
 
-  CLAUDE_PROJECT.md                              the project's half of CLAUDE.md
+  CLAUDE_PROJECT.md                              the project's half of CLAUDE.md / AGENTS.md
   .claude/project/overrides/<kind>/<name>.md     per-skill/agent/rule/doc adjustments (override wins)
   .claude/project/ezg-pins.json                  items the project holds back from updates
   .claude/skills|commands|agents|rules/local-*   the project's own skills/commands/agents/rules
@@ -99,7 +99,9 @@ KIND_DIRS = [
     (".claude/ui-kit/", "UiKit", "any"),
 ]
 CONFIG_FILES = {".claude/settings.json": "Config/settings.json", ".mcp.json": "Config/.mcp.json",
-                "CLAUDE.md": "Config/CLAUDE.md"}
+                "CLAUDE.md": "Config/CLAUDE.md", "AGENTS.md": "Config/AGENTS.md"}
+# Root instruction files of the base (Claude Code / Codex): the project's own notes go to CLAUDE_PROJECT.md.
+SHARED_INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
 JUNK_NAMES = {".DS_Store", "settings.local.json", "__pycache__", ".pytest_cache"}
 
 EXEC_EXT = (".sh", ".command", ".py")
@@ -184,7 +186,7 @@ def install_path_for(rel):
 
 def override_path_for(rel, item_id):
     """Where a project writes its adjustment for base file `rel` (None = no markdown override possible)."""
-    if rel == "CLAUDE.md":
+    if rel in SHARED_INSTRUCTION_FILES:
         return "CLAUDE_PROJECT.md"
     if rel == ".claude/ui-kit/ui-kit-usage.json":
         return ".claude/project/ui-kit-usage.json"

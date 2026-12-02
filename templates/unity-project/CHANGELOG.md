@@ -4,6 +4,28 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-02
+
+**Added** — `AGENTS.md` cho Codex (item Feature Hub `Config/AGENTS.md`, có sẵn ở project sinh mới qua `defaultsetup.tgz`)
+- Codex không đọc `CLAUDE.md` (cũng không mở rộng `@CLAUDE_PROJECT.md`), nên ở project EZG nó chỉ có skill (qua link
+  `.agents/skills`) mà không có chỉ dẫn project, rule hay luật base. `AGENTS.md` không chép lại hợp đồng: đầu phiên bắt
+  Codex đọc `CLAUDE.md` → `CLAUDE_PROJECT.md` (thắng khi mâu thuẫn) → `.claude/rules/*.md` → `ezg_base.py session-context`
+  (override), và thay hook guard của Claude Code bằng lệnh `ezg_base.py guard` tự chạy trước khi sửa file base. Kèm cách
+  dùng skill / `/command` / subagent / tên tool viết cho Claude Code, MCP khai ở `~/.codex/config.toml`.
+- Thuộc base như `CLAUDE.md` (`ownership: base`): phần riêng của project vẫn ở `CLAUDE_PROJECT.md`. Project **đã có
+  `AGENTS.md` tự viết** (vd s001, s004: bản chép `CLAUDE.md` cũ đổi "Claude" → "Codex"): Feature Hub không ghi đè (báo
+  đã sửa local); `/update-ai` báo `conflict` → giữ nguyên file, STEP 3 chuyển phần riêng sang `CLAUDE_PROJECT.md` rồi mới
+  `--take-upstream`. Project chưa có thì `/update-ai` tự cài (item mới của bộ mặc định).
+- `ai-catalog-lib.mjs` (`KIND_MAP` Config) + `ezg_base.py` (`CONFIG_FILES`; override của `AGENTS.md` → `CLAUDE_PROJECT.md`),
+  rule `base-ownership` + skill `update-ai` nhắc `AGENTS.md`. Feature Hub (C#) và MCP `ezg` không đổi: cài theo
+  `installPath` của catalog.
+- Kiểm: `test_ezg_base` 29/29 (thêm 4 ca `AGENTS.md`), `.claude/scripts/tests` 451 OK; catalog dựng local so với live chỉ
+  khác `+Config/AGENTS.md` và 3 item đổi nội dung (`Rules/base-ownership`, `Skills/update-ai`, `Skills/publish-ai-features`);
+  `/update-ai` mô phỏng trên bản sao EZG-Template / T001 (cài mới) và s001 (giữ nguyên byte `AGENTS.md` của project);
+  project dựng từ tarball mới: lock 561 file / 183 item, `modified` rỗng; Codex CLI 0.172 trên bản sao EZG-Template nạp
+  `AGENTS.md` + 57 skill, đọc đủ CLAUDE.md / CLAUDE_PROJECT.md / 13 rule, `guard` ra deny/allow đúng, được bảo "thêm ghi
+  chú vào AGENTS.md" thì ghi vào `CLAUDE_PROJECT.md`. Chưa thử Codex trên Windows.
+
 ## 2026-11-30
 
 **Fixed** — Mốc tuần của `TimeManager` lệch vào Chủ nhật (báo từ Loot Hero)

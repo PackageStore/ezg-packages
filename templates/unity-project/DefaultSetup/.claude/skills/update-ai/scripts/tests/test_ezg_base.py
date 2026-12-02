@@ -444,5 +444,84 @@ class GuardTests(Base):
         self.assertIn("1 file base đang bị sửa tại chỗ", text)
 
 
+class AgentsMdTests(Base):
+    """AGENTS.md (Codex) is a base Config item like CLAUDE.md — and some projects already wrote their own."""
+
+    AGENTS = {"Config/AGENTS.md": {"AGENTS.md": b"# AGENTS.md\nread CLAUDE.md first\n"}}
+
+    def with_agents(self, items):
+        out = {k: dict(v) for k, v in items.items()}
+        out.update(self.AGENTS)
+        return out
+
+    def test_paths_map_like_claude_md(self):
+        self.assertEqual(eb.item_id_for("AGENTS.md"), "Config/AGENTS.md")
+        self.assertEqual(eb.install_path_for("AGENTS.md"), "AGENTS.md")
+        self.assertEqual(eb.override_path_for("AGENTS.md", "Config/AGENTS.md"), "CLAUDE_PROJECT.md")
+        self.assertIsNone(eb.item_id_for("docs/AGENTS.md"))  # only the root file is the base item
+        self.assertFalse(eb.is_project_owned("AGENTS.md"))
+
+    def test_project_without_agents_md_gets_it_on_update(self):
+        self.mirror.publish(V1)
+        self.install(V1)
+        self.run_cli("apply")
+        self.mirror.publish(self.with_agents(V1))
+        self.assertEqual(self.item_state("Config/AGENTS.md"), "new")
+        code, out, err = self.run_cli("apply", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("AGENTS.md", json.loads(out)["written"])
+        self.assertEqual(self.read("AGENTS.md"), self.AGENTS["Config/AGENTS.md"]["AGENTS.md"])
+        lock = json.loads(self.read(eb.LOCK_REL))
+        self.assertEqual(lock["items"]["Config/AGENTS.md"]["ownership"], "base")
+        self.assertEqual(lock["files"]["AGENTS.md"]["item"], "Config/AGENTS.md")
+        self.assertEqual(self.states()["AGENTS.md"], "ok")
+        # installed → guarded like CLAUDE.md, pointing at CLAUDE_PROJECT.md
+        self.assertIn("CLAUDE_PROJECT.md", eb.guard_decision(self.proj, os.path.join(self.proj, "AGENTS.md")))
+
+    def test_project_own_agents_md_is_never_overwritten(self):
+        own = b"# My game agent notes\nproject-specific line\n"
+        self.mirror.publish(V1)
+        self.install(V1)
+        self.run_cli("apply")
+        self.write("AGENTS.md", own)
+        # not in the lock yet: the project owns it, so editing it stays allowed
+        self.assertIsNone(eb.guard_decision(self.proj, os.path.join(self.proj, "AGENTS.md")))
+
+        self.mirror.publish(self.with_agents(V1))
+        plan = self.plan()
+        files = {f["path"]: f for e in plan["items"] for f in e["files"]}
+        self.assertEqual(files["AGENTS.md"]["state"], "conflict")
+        self.assertEqual(files["AGENTS.md"]["override"], "CLAUDE_PROJECT.md")
+
+        code, out, err = self.run_cli("apply", "--json")
+        self.assertEqual(code, 0, err)
+        result = json.loads(out)
+        self.assertNotIn("AGENTS.md", result["written"])
+        self.assertIn("AGENTS.md", result["kept"])
+        self.assertEqual(self.read("AGENTS.md"), own)
+
+        # once the project's notes moved to CLAUDE_PROJECT.md, /update-ai takes the base file explicitly
+        code, _, err = self.run_cli("apply", "--take-upstream", "AGENTS.md")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read("AGENTS.md"), self.AGENTS["Config/AGENTS.md"]["AGENTS.md"])
+        self.assertEqual(self.states()["AGENTS.md"], "ok")
+
+    def test_lock_from_dir_records_agents_md(self):
+        template = os.path.join(self.tmp, "DefaultSetup")
+        for files in self.with_agents(V1).values():
+            for rel, data in files.items():
+                path = os.path.join(template, *rel.split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as handle:
+                    handle.write(data)
+        self.install(self.with_agents(V1))
+        code, _, _ = self.run_cli("lock-init", "--from-dir", template)
+        self.assertEqual(code, 0)
+        lock = json.loads(self.read(eb.LOCK_REL))
+        self.assertEqual(lock["files"]["AGENTS.md"]["item"], "Config/AGENTS.md")
+        self.assertEqual(lock["items"]["Config/AGENTS.md"],
+                         {"sha256": "", "installPath": "AGENTS.md", "isDirectory": False, "ownership": "base"})
+
+
 if __name__ == "__main__":
     unittest.main()
