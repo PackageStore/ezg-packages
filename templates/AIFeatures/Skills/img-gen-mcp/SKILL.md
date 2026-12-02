@@ -1,6 +1,6 @@
 ---
 name: img-gen-mcp
-description: "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL"
+description: "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, VFX, visual effects, sprite-vfx, explosion, slash effect, edit VFX, VFX mask, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL, animation library, Mixamo, mocap clip, FBX animation, retarget motion, Shape VFX, vector VFX, RTFX, After Effects FX, Lottie, export sprite sheet, PNG sequence, 3D library, 3D model library, download 3D model, Unity model, FBX model, low poly, Polyfork, upload 3D model, review 3D model, icon, pictogram, picto, UI icon, SVG icon, vector icon, icon library, settings icon, convert PNG icon to SVG"
 ---
 
 # img-gen MCP
@@ -8,13 +8,16 @@ description: "Use when: generate images, storyboard, ability concept art, NPC po
 Remote MCP server for automated image/asset generation, using the same apps as the img-gen web UI:
 Image Generator, Story Board Gen, Ability Concept Art, M1 NPC Generator, Screenshot App,
 Iso Room Gen, UI Generator, Creative Studio, Pose Editor, Style Extractor (describe_image),
-Sprite Upscale (upscale_image), Sync Style, Video Gen (generate_video: Gemini Omni Flash, Veo and Seedance;
+Sprite Upscale (upscale_image), Sync Style, Video Gen (generate_video: Gemini Omni Flash, Veo, Seedance and MiniMax;
 add_portrait_asset / get_portrait_asset: real faces in Seedance), Sprite Gen (Ludo.ai: generate_sprite, transfer_sprite_motion,
-edit_sprite, adjust_sprite, sprite_new_direction, add_sprite_sound, generate_sprite_pose, rotate_sprite, create_normal_map, list_sprite_presets), Directional Sprites (Ludo.ai: create_character_image, create_3d_model,
+edit_sprite, adjust_sprite, sprite_new_direction, add_sprite_sound, generate_sprite_pose, rotate_sprite, create_normal_map, generate_vfx, generate_vfx_from_style, edit_vfx, list_sprite_presets), Directional Sprites (Ludo.ai: create_character_image, create_3d_model,
 rig_3d_model, create_animation, animate_3d_model, create_directional_sprites, create_directional_stills, list_directional_styles,
 list_my_animations, preview_directional_sprites, fit_accessory, attach_accessories: 3D characters with weapons and accessories, up to 8 directions),
-Tripo 3D (tripo_generate_model, tripo_image_to_splat, tripo_generate_image, tripo_process_model, list_tripo_options: 3D models, rigging, animation, format conversion)
-and the VFX Library (search_vfx, get_vfx: texture search).
+Tripo 3D (tripo_generate_model, tripo_image_to_splat, tripo_generate_image, tripo_process_model, list_tripo_options: 3D models, rigging, animation, format conversion),
+the VFX Library (search_vfx, get_vfx: texture search) the Animation Library (search_animations, get_animation: Mixamo, Quaternius, CMU and Rokoko mocap 3D motions as FBX)
+the 3D Library (search_models, get_model, view_model_thumbs, get_model_download, upload_model, review_model: 3D models for Unity, with a download script)
+Shape VFX (list_shape_vfx, get_shape_vfx, export_shape_vfx, export_shape_vfx_local, add_shape_vfx: vector After Effects FX as Lottie, exported at any size and fps, on the server or on your machine)
+and the SVG Icon Library (search_icons, get_icons, add_icons, tag_icon: vector pictograms and UI icons with English and Vietnamese tags; new ones come from the local picto kit).
 
 ## Connection
 
@@ -47,7 +50,7 @@ Settings → Connectors → Add custom connector → URL \`https://img-gen.easyg
 
 ### whoami
 
-No input. Returns `{ email, isAdmin, auth, scopes, apps, server }` for the signed-in account.
+No input. Returns `{ email, isAdmin, roles, permissions, auth, scopes, apps, server, credit }` for the signed-in account: `roles` = `[{ id, name }]` highest first (`everyone` last), `permissions` = the union of their permissions (`isAdmin` = holds `administrator`), `credit` = the spending limit status (see Rights & param rules).
 Instant and side-effect free — call it first to check the connection.
 
 ### list_capabilities
@@ -386,34 +389,35 @@ Returns `{ batchId, items }`.
 
 ### generate_video
 
-Text-to-video, or image-to-video when `startFrameUrl` is set. Google (Gemini Omni Flash, Veo) and Seedance (BytePlus) models.
+Text-to-video, or image-to-video when `startFrameUrl` is set. Google (Gemini Omni Flash, Veo), Seedance (BytePlus) and MiniMax (H3, Hailuo) models.
 Google now answers 404 "no longer available" for the Veo 3.1 preview ids; they stay listed, but use `gemini-omni-1.1-flash` for Google video.
 
 | Field | Type | Default | Notes |
 |-------|------|---------|-------|
 | prompt | string | — | Required, except with draftTaskId (the draft's prompt is reused). Seedance tags: 2.0 series @image1 / @video1 / @audio1, 2.5 @Image1 / @Video1 / @Audio1 |
-| model | string | byteplus-seedance-2.0 | gemini-omni-1.1-flash, veo-3.1-generate-preview, veo-3.1-fast-generate-preview, veo-3.1-lite-generate-preview, byteplus-seedance-2.0, byteplus-seedance-2.0-fast, byteplus-seedance-2.0-mini, byteplus-seedance-2.5 |
+| model | string | byteplus-seedance-2.0 | gemini-omni-1.1-flash, veo-3.1-generate-preview, veo-3.1-fast-generate-preview, veo-3.1-lite-generate-preview, byteplus-seedance-2.0, byteplus-seedance-2.0-fast, byteplus-seedance-2.0-mini, byteplus-seedance-2.5, MiniMax-H3, MiniMax-H3-Highspeed, MiniMax-H3-Lite, MiniMax-H3-Max, MiniMax-H3-Max-Turbo, MiniMax-H3-MG, MiniMax-H3-NC, MiniMax-Hailuo-2.3, MiniMax-Hailuo-2.3-Fast, MiniMax-Hailuo-02 |
 | startFrameUrl | string | — | First frame, image file URL (upload first). Seedance also takes `asset://<id>` (see add_portrait_asset) |
-| endFrameUrl | string | — | Omni and Seedance: last frame; needs startFrameUrl. Seedance also takes `asset://<id>` |
-| referenceImageUrls | string[] | [] | Seedance: 2.0 series ≤ 9, 2.5 ≤ 30 image file URLs or `asset://<id>`. Omni: subject references, not with start/end frames, ≤ 3 images in all |
-| referenceVideoUrls | string[] | [] | Seedance only: 2.0 series ≤ 3 (2–15 s each, ≤ 15 s total), 2.5 ≤ 10 (2–30 s each, ≤ 30 s total); mp4/mov/webm via `create_upload_url` |
-| referenceAudioUrls | string[] | [] | Seedance only: mp3/wav via `create_upload_url`. 2.0 series ≤ 3 and only with an image or video reference; 2.5 ≤ 10, audio alone allowed |
-| aspectRatio | string | 16:9 | Omni, Veo: 16:9, 9:16. Seedance: adaptive, 16:9, 9:16, 1:1, 4:3, 3:4, 21:9. Seedance 2.5 start/end frame clips and taskType edit / extend always run as adaptive (any other value is replaced; the result lists it in `notes`) |
-| durationSeconds | number | Veo 8, Seedance 5 | Veo: 4, 6, 8. Seedance 2.0 / 2.0-fast / 2.0-mini: 4–15 or -1. Seedance 2.5: 4–30 or -1. -1 = the model picks the length. Rejected for Omni (the model picks 3–10 s) |
-| resolution | string | Omni, Seedance 720p; Veo provider default | Omni: 360p, 720p, 1080p, 4k (1080p / 4k are upscaled). Veo: 720p, 1080p (1080p needs 8 s). Seedance 2.0: 480p, 720p, 1080p, 4k. 2.0-fast / 2.0-mini: 480p, 720p. 2.5: 480p, 720p, 1080p |
+| endFrameUrl | string | — | Omni, Seedance, MiniMax H3 and Hailuo 02 (768P / 1080P): last frame; needs startFrameUrl. Seedance also takes `asset://<id>` |
+| referenceImageUrls | string[] | [] | Seedance: 2.0 series ≤ 9, 2.5 ≤ 30 image file URLs or `asset://<id>`. MiniMax H3: ≤ 9. Omni: subject references, not with start/end frames, ≤ 3 images in all |
+| referenceVideoUrls | string[] | [] | Seedance and MiniMax H3 (≤ 3 mp4/mov, 2–15 s each, ≤ 15 s total): 2.0 series ≤ 3 (2–15 s each, ≤ 15 s total), 2.5 ≤ 10 (2–30 s each, ≤ 30 s total); mp4/mov/webm via `create_upload_url` |
+| referenceAudioUrls | string[] | [] | Seedance and MiniMax H3 (≤ 3, 2–15 s each): mp3/wav via `create_upload_url`. 2.0 series ≤ 3 and only with an image or video reference; 2.5 ≤ 10, audio alone allowed |
+| aspectRatio | string | 16:9 | Omni, Veo: 16:9, 9:16. Seedance: adaptive, 16:9, 9:16, 1:1, 4:3, 3:4, 21:9. Seedance 2.5 start/end frame clips and taskType edit / extend always run as adaptive (any other value is replaced; the result lists it in `notes`). MiniMax H3: the Seedance list; text-to-video needs a fixed ratio, start/end frame clips are always adaptive, reference clips default to adaptive (H3-Lite / H3-NC need a fixed one). Hailuo: rejected (follows the start frame) |
+| durationSeconds | number | Veo 8, Seedance 5 | Veo: 4, 6, 8. Seedance 2.0 / 2.0-fast / 2.0-mini: 4–15 or -1. Seedance 2.5: 4–30 or -1. -1 = the model picks the length. MiniMax H3: 4–15 (Max / Max-Turbo 5–15), default 6 (Max 5). Hailuo: 6 or 10 (1080P: 6). Rejected for Omni (the model picks 3–10 s) |
+| resolution | string | Omni, Seedance 720p; Veo provider default | Omni: 360p, 720p, 1080p, 4k (1080p / 4k are upscaled). Veo: 720p, 1080p (1080p needs 8 s). Seedance 2.0: 480p, 720p, 1080p, 4k. 2.0-fast / 2.0-mini: 480p, 720p. 2.5: 480p, 720p, 1080p. MiniMax (default 768P): H3 480P/768P/2K; Highspeed, Lite, Max, Max-Turbo, NC 480P/768P; MG 768P/2K; Hailuo 768P/1080P, 02 also 512P (start frame only) |
 | negativePrompt | string | — | Veo only; rejected for Omni |
-| generateAudio | boolean | false | Seedance only; rejected for Omni. Omni and Veo always generate audio |
+| generateAudio | boolean | Seedance false, MiniMax H3 true | Seedance and MiniMax H3; rejected for Omni and Hailuo. Omni and Veo always generate audio |
 | seed | number | — | Seedance only; rejected for Omni |
 | returnLastFrame | boolean | false | Seedance: done items also carry `videos[].lastFrameUrl` (image of the last frame; use it as the next clip's startFrameUrl). BytePlus trusts this frame for real faces, like the clip |
 | draft | boolean | false | Seedance 2.5 only: cheap 480p preview (resolution must be 480p or omitted). Keep its `videos[].arkTaskId` for the final |
 | draftTaskId | string | — | Seedance 2.5 only: the `arkTaskId` of a done draft (valid 14 days). Makes the 1080p final; the draft's prompt, references, aspectRatio, durationSeconds, seed, generateAudio and taskType are reused and must be omitted. Allowed: model, resolution (1080p), outputFormat, returnLastFrame, quantity; a prompt only labels the history item |
 | outputFormat | string | mp4 | Seedance 2.5 only: mp4 or mov (H.264 yuv444p + PCM audio, mimeType video/quicktime) |
 | taskType | string | — | Seedance 2.5 only, with reference images/videos/audio (not frames): auto, reference, edit, extend. edit: ≥ 1 reference video 4–30 s, forces aspectRatio adaptive and durationSeconds -1; the prompt must ask to edit/add/remove/replace. extend: ≥ 1 reference video, forces aspectRatio adaptive; the prompt must ask to extend/continue |
+| promptExpansion | string | balanced | MiniMax-H3-Max / -Max-Turbo only: disabled, balanced, quality |
 | quantity | number | 1 | 1–4; each clip is a separate paid job |
 
 Returns `{ batchId, items: [{ key, label, jobId }], notes? }` with keys `video-1`, `video-2`, …. `notes` lists each value that was replaced
 and, for Seedance, each frame or reference image that will be blocked if it shows a real face (see Real faces in Seedance).
-Done items carry `videos: [{ url, mimeType, posterUrl?, lastFrameUrl?, arkTaskId? }]` (`arkTaskId` on Seedance results). Clips take minutes: poll with `wait_for_job` repeatedly.
+Done items carry `videos: [{ url, mimeType, posterUrl?, lastFrameUrl?, arkTaskId?, minimaxTaskId? }]` (`arkTaskId` on Seedance results, `minimaxTaskId` on MiniMax results). Clips take minutes: poll with `wait_for_job` repeatedly.
 Counts against the shared daily video limit (see `list_capabilities` → `video`); a draft and its final are two clips.
 Seedance 2.5 draft flow: `generate_video` with `draft: true` → check the 480p clip → `generate_video` with `model: "byteplus-seedance-2.5"` and `draftTaskId`.
 
@@ -456,16 +460,16 @@ hydra stays the default. Do not pick a legacy model for new work.
 and `operation`; each file is `{ url, mimeType }` (frames are arrays). `images` holds the spritesheet (and the background sheet) and `videos` the video.
 `normalMap` is a lossless WebP normal map (OpenGL convention: Unity and Godot read it as is, Unreal needs green flipped).
 
-**Image results** (generate_sprite_pose, rotate_sprite, create_normal_map): done items carry `images: [{ url, mimeType, normalMap?, pose?, motionPrompt?, cameraRotation?, cameraElevation? }]`
+**Image results** (generate_sprite_pose, rotate_sprite, create_normal_map, generate_vfx, generate_vfx_from_style, edit_vfx): done items carry `images: [{ url, mimeType, normalMap?, pose?, motionPrompt?, cameraRotation?, cameraElevation? }]`
 and `operation`. `motionPrompt` is Ludo's suggested prompt for animating that pose with generate_sprite. For create_normal_map `url` is the source image and `normalMap` the map.
 
 **Source jobs**: edit_sprite, adjust_sprite, sprite_new_direction and add_sprite_sound take `sourceJobId`: the `jobId` of a done item from `get_job` /
-`wait_for_job` of an earlier sprite batch (yours; admins may use any). Ludo only works on sheets from the last 7 days, so older sources are rejected.
+`wait_for_job` of an earlier sprite batch (yours; with `view_all_activity`, anyone's). Ludo only works on sheets from the last 7 days, so older sources are rejected.
 Edit the original sheet, not an earlier edit: every edit re-renders the whole animation and detail drifts.
 
 **Quantity** (generate_sprite, transfer_sprite_motion, edit_sprite, sprite_new_direction): 1–4, default 2, each a separate paid Ludo job. When quantity is
 omitted and 2 is blocked for your account, the highest allowed value is used; an explicit blocked quantity is an error. The other tools run one job.
-Param Access can block operations, models and image types. There is no daily limit.
+Generation access can block operations, models and image types. There is no daily limit.
 
 **Shared sheet fields**: `frames` 4, 9, 16, 25, 36, 49, 64 (64 needs duration ≥ 4); `loop`; `crop`; `gif`, `individualFrames`, `spritesheetWithBackground`
 (extra outputs, default false); `usePixelGrid` (pack on the detected pixel grid, Ludo's default; false packs as ordinary art; ignored for forge-pixel);
@@ -630,6 +634,32 @@ Unreal needs green flipped. Pixel art gets one normal per art pixel; seamless ti
 120 per hour and 1000 per day; beyond that the job fails with HTTP 429. The done item's `images[0].url` is the source image, `images[0].normalMap` the map.
 Sprite generations, generate_sprite_pose and rotate_sprite can return their maps directly with `saveNormals`.
 
+### VFX (generate_vfx, generate_vfx_from_style, edit_vfx)
+
+Ludo's VFX are stills with image type `sprite-vfx` (transparent background): fire, explosions, slashes, magic, auras, impacts, projectiles.
+Describe only the effect: never ask for a transparent background ("on transparency"), Ludo keeps it and asking can paint a checkerboard into the pixels.
+To animate one, pass its URL as `startFrameUrl` of generate_sprite with `imageType: "sprite-vfx"`. Options: `list_capabilities.sprite.vfx`.
+`saveNormals` adds a free normal map per image. Done items carry `images: [{ url, mimeType, normalMap? }]`.
+
+| Tool | Field | Type | Default | Notes |
+|------|-------|------|---------|-------|
+| generate_vfx | prompt | string | — | Required. The effect |
+| | artStyle | string | Ludo picks | e.g. 16-Bit Pixel, Hand-Painted, Stylized 3D, Anime (33 styles) |
+| | perspective | string | Ludo picks | Side-Scroll, Isometric, Top-Down, … |
+| | aspectRatio | string | default | ar_1_1, ar_4_3, ar_16_9, ar_19_9, ar_3_4, ar_9_16, ar_9_19 |
+| | variations | number | 1 | 1–8 images in one job |
+| generate_vfx_from_style | styleImageUrl | string | — | Required. Image whose art style to match (its shape is not kept) |
+| | prompt | string | — | Required |
+| | aspectRatio, variations | | | variations 1–4 |
+| edit_vfx | imageUrl | string | — | Required. The VFX to change |
+| | prompt | string | — | Required unless maskMode is erase |
+| | referenceUrl | string | — | Style or content guidance |
+| | maskUrl | string | — | PNG the exact size of the image: white = change, black = keep |
+| | maskMode | string | replace | replace (redraw from the prompt) or erase (remove; no prompt) |
+| | variations | number | 1 | 1–4 |
+
+Credits: 0.5 per image; edit_vfx with a mask 1 per image. Without a mask edit_vfx re-renders the whole image.
+
 ### Directional Sprites (Ludo.ai): shared rules
 
 Ludo Directional Sprites: a character as a rigged 3D model, rendered in a style from up to 8 directions, with optional weapons and accessories. Every step of the web app is one tool.
@@ -647,7 +677,7 @@ All file inputs are img-gen file URLs: images must be image files, `modelUrl` / 
 **GLB results are permanent img-gen file URLs** (never Ludo URLs): pass `model3d.model.url`, `clips[].glb.url` and the accessory `model.url` back as `modelUrl` / `itemUrl` / `animationUrl`.
 Queued tools return `{ batchId, app: "directional-sprites", operation, model, items: [{ key, label, jobId }], quantity, hint }`; poll with `wait_for_job` (`timeoutSec` 120, repeat while `pending`). Jobs can take hours: like Sprite Gen, they stay `pending` while the server still polls Ludo (48 h) and copies the files (72 h).
 Sync tools (list_directional_styles, list_my_animations, preview_directional_sprites, fit_accessory, attach_accessories) are free and answer at once. Preview frame URLs are Ludo's own and temporary.
-Quantity (create_character_image, create_3d_model only): 1–4, default 1, each a separate paid Ludo job; the other tools run one job. Param Access can block each operation and sync action (api `ludo`).
+Quantity (create_character_image, create_3d_model only): 1–4, default 1, each a separate paid Ludo job; the other tools run one job. Generation access can block each operation and sync action (api `ludo`).
 `list_capabilities.directional` lists the operations, tools, credits, generators, rig types, joint namings, accessory kinds and points, perspectives, directions, limits and the step order.
 
 **Done items by operation**
@@ -829,7 +859,7 @@ tripo_process_model { operation: "convert", sourceJobId: JOB1, options: { format
 
 **Polling**: Tripo jobs take 1–5 minutes. Call `wait_for_job` (`timeoutSec` ≤ 60) repeatedly while items are `pending`. Items stay `pending` while the server can still finish them: it polls a Tripo task for 45 min and retries the file copies for 6 h, so a slow item can take hours. Keep polling; never resubmit a pending item. Concurrency per Tripo category (H models 10, P models 5, images 1, animation 10, processing 5, mesh 10): a full category answers 429; wait and resubmit.
 
-**Quantity**: 1–4, default 1, one paid task each, only for the generation tools; processing tools run one task. Param Access (api `tripo`) can block `operation`, `model`, `quantity`, `texture_quality` (fast, standard, detailed, extreme), `geometry_quality` (standard, detailed).
+**Quantity**: 1–4, default 1, one paid task each, only for the generation tools; processing tools run one task. Generation access (api `tripo`) can block `operation`, `model`, `quantity`, `texture_quality` (fast, standard, detailed, extreme), `geometry_quality` (standard, detailed).
 
 ### search_vfx
 
@@ -859,7 +889,7 @@ Returns `{ items, missing? }` in the same shape as search_vfx.
 | items | object[] | 1–50 of `{ id, grid?: { cols, rows }, addTags?, removeTags?, audience? }` |
 
 Bulk-edits VFX Library items (same rights as editing in the app). `grid` sets the flipbook frame grid; every cell plays.
-`audience`: `"debugger"` hides an item, `null` makes it visible to everyone; only admins with the debugger role and VFX managers
+`audience`: `"debugger"` hides an item, `null` makes it visible to everyone; only members with `view_hidden_vfx` and VFX managers
 may set it (others get `forbidden`).
 Returns `{ updated, errors? }`.
 
@@ -868,7 +898,179 @@ Returns `{ updated, errors? }`.
 Returns `{ token, expiresInSeconds, origin, usage }`: a 1-hour token for
 `VFX_UPLOAD_TOKEN=<token> python scripts/vfx-library/upload_folder.py <folder>` (img-gen repo). Tags and the flipbook grid are
 read from each PNG's `ezg.tags` metadata, so tag the files before uploading. `ezg.tags.audience` = `"debugger"` hides an item:
-only admins with the debugger role and VFX managers can find or open it (search_vfx, get_vfx and the app skip it for everyone else).
+only members with `view_hidden_vfx` and VFX managers can find or open it (search_vfx, get_vfx and the app skip it for everyone else).
+
+### search_animations
+
+| Field | Type | Notes |
+|-------|------|-------|
+| query | string? | Words, all must match name, description, category, tags or slider names. Empty = everything A to Z |
+| kind | string? | `motion` or `character` |
+| limit | number? | 1–100, default 20 |
+| offset | number? | Paging offset |
+
+Searches the team 3D animation library. Sets (`set` field, also a search word): `mixamo` (Mixamo motions on the "Y Bot" character), `quaternius` (Quaternius Universal Animation Library 1 and 2, CC0, on the Quaternius mannequin), `cmu` (CMU Graphics Lab motion capture, converted from BVH, bare skeleton), `rokoko` (Rokoko free mocap pack, original FBX, on Rokoko's mannequin or stickton).
+Returns `{ total, offset, hasMore, items }`; each item has `id, kind, set, sourceId, name, description, frames, duration, fps, loopable, supportsInplace, params, category, tags, files, rig, thumbUrl`.
+How to use the files:
+- Binary FBX. `mixamo`: byte-intact from Mixamo, on the Y Bot skeleton (bone names `mixamorig:Hips`, `mixamorig:Spine`, …), 30 fps. `quaternius`: UE-style bones (`root`, `pelvis`, `spine_01`, `upperarm_l`, …), 30 fps. `cmu`: the CMU BVH skeleton (`Hips`-rooted), no rig. `rokoko`: tag `mixamo-skeleton` (`mixamorig:` bones, 24 fps), `ue-skeleton` (`pelvis`, `_l` / `_r`, 24 fps) or `humanik-skeleton` (`Character1_Hips`, …, 100 fps). Download freely: URLs are permanent.
+- A motion file holds the skeleton and its animation, no mesh (`rokoko` files also hold Rokoko's preview mesh). `rig.url` is the character FBX with skin to play it on (null for `cmu`); any humanoid retargets it (Unity Humanoid, Unreal IK Retargeter, Blender).
+- `files[].variant`: `default` = the clip as published (every slider at mid); `inplace` = root motion removed (when `supportsInplace`); `<param>=-1` / `<param>=1` = one slider of `params` at min / max, the others at mid. Speed, trim and mirror are not baked.
+Synchronous, no cost.
+
+### get_animation
+
+| Field | Type | Notes |
+|-------|------|-------|
+| ids | string[] | 1–50 ids from search_animations |
+
+Returns `{ items, missing? }` in the same shape as search_animations.
+
+### update_animation
+
+| Field | Type | Notes |
+|-------|------|-------|
+| items | object[] | 1–50 of `{ id, category?, addTags?, removeTags? }` |
+
+Bulk-edits Animation Library items (same rights as the app). `category` `""` or `null` clears it. Edits are user values; a later import never overwrites them.
+Returns `{ updated, errors? }`.
+
+### create_animation_upload_session
+
+Returns `{ token, expiresInSeconds, origin, header, usage }`: a 6-hour token for the import script in `scripts/animation-library/` (img-gen repo, env `ANIMATION_UPLOAD_TOKEN`).
+Accepted by `PUT /api/upload` and `POST /api/animations/items` (header `x-animation-upload-token`).
+
+### list_shape_vfx
+
+| Field | Type | Notes |
+|-------|------|-------|
+| query | string | optional; all words must match name, category, source or tags (e.g. `fire hit up`, `lửa`, `power heavy`) |
+
+Returns `{ total, items }`. Each item: `id, name, category, source, lottieUrl` (the source Lottie JSON), `thumbUrl, width, height, fps, frames, contentStart, contentEnd` (the frames that show something), `tags, analysis, durationSeconds, link`.
+`tags` (read from the RTFX name, pack folder and the measured `analysis`): material (+ VFX Library and Vietnamese words, e.g. `fire, flame, lửa`), `element` / `transition`, chain step (`charge, launch, travel, impact`; `aftermath` for smoke), name words (`hit, shot, ray, slash, splash, explosion`, …), direction (`up, down, left, right, radial, diagonal, horizontal, vertical`, `directional`), `spin, cw, ccw, loop, wide, mix`, `duration short|medium|long`, colour (`red, orange, yellow, green, cyan, blue, purple, pink, white, black, grey`), `moves up|down|left|right`, dissolve (`fade, break-up, shrink, cut`), `scale small|medium|large` (peak size in the frame), `power light|medium|heavy` (alpha mass at the peak), `fill sparse|medium|solid`.
+Shape VFX are vector FX (After Effects shape / mask animation, e.g. the RTFX pack): sharp at any size. Synchronous, no cost.
+
+### get_shape_vfx
+
+| Field | Type | Notes |
+|-------|------|-------|
+| id | string | from list_shape_vfx |
+
+### export_shape_vfx
+
+| Field | Type | Default | Notes |
+|-------|------|---------|-------|
+| id | string | — | Required |
+| format | string | — | `png_sequence` (ZIP of PNG frames), `sprite_sheet` (one PNG grid), `lottie` (the trimmed / retimed clip) |
+| trimStart / trimEnd | number | contentStart / contentEnd | Source frames kept, [start, end) |
+| duration | number | unchanged speed | Output seconds, 0.05–30; longer slows the FX down, shorter speeds it up |
+| fps | number | source fps | 1–120 |
+| width / height | number | source size | 16–4096 px; give one to keep the aspect |
+| columns | number | about square | sprite_sheet only |
+
+Returns `{ format, url, fileName, mimeType, bytes, settings, frames, sheet? }` (`sheet` = `{ columns, rows, frameWidth, frameHeight, frames }`). The URL is a permanent img-gen file. No cost.
+Heavy exports render in the background in parts and the call waits for them (up to about 90 s). If it returns `{ status: "rendering", jobId }`, call export_shape_vfx again with the same arguments: it waits on the same render and returns the file. An FX too heavy per frame for the server at the asked size, or a sprite sheet over 32 M pixels, is refused with an error that says so: export it with export_shape_vfx_local (or ask for a smaller width / height, fps or duration).
+The same export (item, format, settings) renders once; later calls return the cached file at once.
+More than a few exports, or files only needed on this machine: use export_shape_vfx_local.
+
+### export_shape_vfx_local
+
+| Field | Type | Notes |
+|-------|------|-------|
+| exports | array (1–1000) | One entry per file: `{ id, format, trimStart?, trimEnd?, duration?, fps?, width?, height?, columns? }`, the export_shape_vfx fields |
+
+Renders on your machine with the same renderer (same pixels), on all CPU cores, with no server wait; the files land in a local folder. Returns `{ version, scriptPath, scriptUrl, check, install, run, note, jobs }`:
+1. Write `jobs` as JSON to a file (e.g. `jobs.json`).
+2. Run `check` (`node ~/.claude/img-gen/shape-vfx-export.mjs --version`). If it fails or prints anything other than `version`, run `install` (img-gen MCP setup installs the exporter; `install` downloads the current one).
+3. Run `run` with your file and output folder: `node ~/.claude/img-gen/shape-vfx-export.mjs --batch jobs.json --out <folder>` (`--threads N` to limit cores).
+It prints a JSON summary `{ version, out, done, failed, results: [{ id, ok, file, bytes, frames, settings, sheet? } | { id, ok: false, error }] }` and exits 1 when a job failed. Files are named `<id>_<fx>_<width>x<height>_<fps>fps…`. Needs Node 18+. No cost.
+Raster exports are capped at 500 M rendered pixels (frames × width × height) and 600 frames. WebM with alpha is exported in the web app only.
+Frame-by-frame FX (hand-drawn, hold keys) keep their drawings: a higher fps repeats them, a lower fps skips some.
+
+### add_shape_vfx
+
+Members with Manage VFX. Upload the Lottie JSON with `create_upload_url` (mimeType `application/json`), then pass its `url`, `name` and optional `category`, `source`. The file must use only what Shape VFX draws (solid and precomp layers, masks, Tint / Fill); `scripts/shape-vfx/aep_to_lottie.py` (img-gen repo) converts an After Effects composition and lists anything unsupported. Returns `{ status: created | exists, item }`.
+
+### SVG Icon Library: search_icons, get_icons, add_icons, tag_icon
+
+The team's vector icons: the EZG Figma plugin libraries (Picto GUI Pro Casual, Picto GUI Pro Super Casual, Claude Made) and every icon added with `add_icons`. Tags (English + Vietnamese) are the same ones the Figma plugin panel shows.
+
+**Pictograms and UI icons come from here, not from an image generator.** For a settings gear, lock, gift, coin, sound, arrow and the like:
+
+1. `search_icons` with English or Vietnamese words (`"gear"`, `"cài đặt"`, `"sound off"`); `get_icons` returns the SVG markup to write to a `.svg` file, plus a PNG preview of the icons on a dark background (one cell per item, 8 per row): look at it before you pick. Most library icons are filled white, so they are invisible on a white background.
+2. Nothing fits: make the SVG on the local machine with the picto kit (`picto_kit` tells how to install and run it): convert a picto PNG (a sheet or one icon) to clean single-path SVGs, QA them, then `add_icons` with tags so the team gets them.
+3. Generate a raster icon with `generate_*` only when the user asks for a painted, non-vector icon.
+
+| Tool | Input | Returns |
+|------|-------|---------|
+| search_icons | `query?` (words match name and tags), `libraryId?`, `limit?` (≤ 200, default 40), `offset?` | `{ total, hasMore, libraries, items: [{ libraryId, name, label, tags, link }] }` |
+| get_icons | `icons: [{ libraryId, name }]` (≤ 50), `preview` (default true) | items with `svg`, tags, link; preview PNG image block |
+| add_icons | `libraryId?` (default `converted`), `libraryName?`, `icons: [{ name, svg, tags? }]` (≤ 100) | `{ added, skipped }`: a name already in the library is skipped, never overwritten; svg must be one `<svg>` without script, event handlers or remote references |
+| tag_icon | `libraryId, name, add?, remove?` | the icon's tags (≤ 24) |
+
+Icons cannot be deleted. Web: `/icon-library` (search, tag, Copy / Download SVG); `/icon-library?view=convert` converts PNG pictograms with the same local picto kit (it must run on the member's machine) and adds them with names and tags.
+
+### 3D Library: shared rules
+
+The team 3D Library: 3D models for Unity games (the EZG game repos, Tripo 3D outputs, member uploads, and every free polyfork.dev low poly model with its full Polyfork record), the same library as the web app `/3d-library`. Needs `view_3d_lib` (every member); reviewing, editing and the download log need `manage_3d_lib`.
+Members see published models with a reusable license plus their own uploads; managers see every status (published, pending, hidden). Files are permanent img-gen file URLs, byte-intact. Uploads and Tripo models start pending until a manager approves them; Polyfork models arrive published (source `polyfork`, a daily sync adds new ones). Synchronous, no cost.
+Each model has two file sets, each file with its path from the Unity project root: `files` = the original Unity set (model + .meta + .mat + textures), `portable` = model + textures (Unity makes the materials). `pinkRisk` = the original materials use a shader the project may lack (they would render pink): take `portable`.
+
+### model_library_stats
+
+No input. Returns counts by `status, category, repo, origin, source, ext, license, role` over what you may see, `total`, and `you: { email, canManage }`.
+
+### search_models
+
+| Field | Type | Notes |
+|-------|------|-------|
+| query | string | keyword (FTS, prefix words) fused with semantic search by reciprocal rank; English works best; empty = newest first |
+| category, repo, origin, source, ext | string | filters (repo = source game repo, e.g. `T002`) |
+| rigged | boolean | |
+| maxTris | number | |
+| roles | string[] | default `primary, variant`; also `source, backup, test` |
+| status | string | managers: `published` (default), `pending`, `hidden`, `all` |
+| limit / offset | number | 1–100 (default 20) |
+
+Returns `{ mode: hybrid | keyword | latest, total, offset, hasMore, items }`; each item `id, title, ext, tris, rigged, category, license, status, role, source, repo, pinkRisk, blurb, thumbUrl, link`.
+
+### get_model
+
+`ids` (1–20). Returns `{ items, missing? }`: everything about each model (description, tags, stats, deps, license + note, reuseOk, source repo + path, origin, method, pipeline, provenance, family_members, `files`, `portable`, links to the web page, thumbnail, viewer GLB and the Tripo job).
+
+### view_model_thumbs
+
+`ids` (1–16). Returns each thumbnail as an image block, preceded by "id — title", so you can look and pick.
+
+### find_similar_models
+
+Exactly one of `id` (a model) or `text` (a description); `limit` 1–30 (default 12). Nearest models by meaning (bge-m3). Same rows as search_models.
+
+### get_model_download
+
+| Field | Type | Default | Notes |
+|-------|------|---------|-------|
+| ids | string[] | — | 1–20 |
+| mode | string | auto | `original` (Unity set), `portable` (model + textures), `auto` = original unless pinkRisk |
+| shell | string | bash | `bash` or `powershell` |
+
+Returns `{ mode, models, files, totalBytes, script, shell, missing }`. Run `script` in the Unity project root (or pass the root as its first argument): it makes the folders, downloads each file to its path, checks the SHA-256, skips files already right, and writes `<model file>.ezg-3d.json` (id, license, deps) beside each model. Logged per user.
+
+### upload_model
+
+Step 1 of adding a model. `files`: 1–400 `{ path (from the Unity project root), sha256, size, set?, localPath? }`; `mainPath` = the model file; optional `thumbnail: { sha256, mimeType, localPath }`; `shell`.
+Returns each file with its final `url` (`uploaded: true` = already stored), a `script` that PUTs the missing files (links last 15 minutes; call again for fresh ones), and `finish` = the `mainPath, files, thumbUrl` arguments for finish_model_upload.
+
+### finish_model_upload
+
+`title`, `license`, `mainPath`, `files: [{ path, url, set? }]` (img-gen file URLs: `finish.files`, or earlier img-gen files such as Tripo outputs), optional `description, category, tags, licenseNote, origin, method, thumbUrl, previewUrl, stats, provenance`. Adds the model as pending. Returns `{ item }`.
+
+### review_model
+
+`items` (1–50): `{ id, action: approve | hide | pending | edit, hiddenReason?, title?, description?, category?, license?, licenseNote?, reuseOk?, role?, addTags?, removeTags? }`. approve = published (+ reusable unless `reuseOk: false`); hide needs a reason. Managers only, except that an uploader may `edit` title, description, category and tags of their own pending model. A removed tag is never added back by an import. Returns `{ updated, errors? }`.
+
+### model_download_log
+
+Managers. `id?` (model), `email?`, `before?` (log id), `limit` 1–200. Returns `{ entries: [{ id, at, email, model_id, title, mode, via, files, bytes }], nextBefore? }`.
 
 ### get_job
 
@@ -901,7 +1103,7 @@ Posts results to the team Discord, into the thread of the app that made them, in
 | prompt | string | no | Embed prompt; defaults to the stored prompt for a batch |
 
 Returns `{ sent, sentAsLink, skipped, failed, results }`. Finished jobs are already posted automatically when the user's
-auto-send is on (always for non-admins; admins follow their web toggle), so calling this posts again.
+auto-send is on (always, unless the member holds `skip_discord_autopost` and turned their web toggle off), so calling this posts again.
 Images and videos over 10 MB are posted as a file link. Pending or failed items, and apps without a Discord thread, are returned as `skipped`. Audio is never posted.
 
 ### retry_job_items
@@ -939,12 +1141,22 @@ Reads what an img-gen web deep link points at, without opening the website. When
 | `/archive?event=<id>&pos=<n>` | `result.event` (+ `output` at `pos`): the archive event, prompt, every ref and output |
 | `/archive?q=…&feature=…&model=…&excludeModels=…&source=…&status=…` | the first 20 matching events |
 | `/vfx-library?id=<id>` / `?q=…` | one VFX item / the first 20 search hits |
+| `/animation-library?id=<id>` / `?q=…` | one animation item (every variant file, rig) / the first 20 search hits |
+| `/3d-library?id=<id>` / `?q=…` | one 3D Library model (both file sets, license, deps) / the first 20 search hits (`view_3d_lib`; members see published reusable models and their own uploads) |
+| `/icon-library?icon=<libraryId>/<name>` or `?q=…&library=…` | one SVG icon with its markup, or the first 20 hits |
+| `/icon-library?view=convert` | the Convert PNG view: no server data (the picto kit runs on the member's machine) |
+| `/shape-vfx?id=<id>` | one Shape VFX item |
+| `/shape-vfx?view=brainstorm&mix=<id>` | one Brainstorm mix or chain (shared with every member): its recipe of library FX ids, placement, timing and colour; without `mix`, the 20 newest |
+| `/particle-vfx?preset=<id>` | one Particle System preset: its layers, style and clip settings |
 | `/sprite-gen?job=<id>`, `/video-gen?job=<id>`, `/tripo-3d?job=<id>` | the job and its result, or `pending` |
-| `/api-logs?log=<id>` | one API call log (admins) |
-| `/param-access?api=…&user=…` | that user's rules plus the all-users rules (admins) |
+| `/api-logs?log=<id>` | one API call log (`view_api_logs`) |
+| `/members?tab=members&member=<email>&api=…` | that member's roles and the Generation access rules of the member, their roles and @everyone (`view_members` or `manage_roles`) |
+| `/members?tab=roles&role=<id>&api=…` | the role (permissions, position) and its Generation access rules (`everyone` = the `*` rules) |
+| `/members?tab=permissions` | every role with its permissions |
+| `/param-access?api=…&user=…` | legacy link: mapped onto `/members` (`user` email → member, `role:<id>` → role, `*` → everyone) |
 | `/technical-art-tools?tool=…` | the tab name only |
 
-Visibility is the web's: members see only their own items, admins see everyone's; anything else is refused with a reason. File URLs are permanent; pass an image URL to `get_image` to see it.
+Visibility is the web's: members see only their own items, members with `view_all_activity` see everyone's; anything else is refused with a reason. File URLs are permanent; pass an image URL to `get_image` to see it.
 
 ### get_image
 
@@ -991,6 +1203,7 @@ with the file path (or PUT the raw bytes with `headers`), then use `expectedUrl`
    (pose / rotate: `images[].url`). For edit_sprite, adjust_sprite, sprite_new_direction and add_sprite_sound pass the item's `jobId` as
    `sourceJobId` within 7 days. New view of an animation: rotate_sprite on its first frame → sprite_new_direction.
 8. Tripo 3D: each task takes 1–5 min. Keep calling `wait_for_job` (`timeoutSec` ≤ 60, repeat while `pending`); read `files[]` (`role: model` = the GLB / FBX, `preview` = the render). Follow-ups pass the item's `jobId` as `sourceJobId`.
+9. Icons and pictograms: `search_icons` first, then the local picto kit + `add_icons` (see SVG Icon Library). Never generate a raster image for a UI icon the library or the kit can give as SVG.
 
 ## Real faces in Seedance
 
@@ -1058,6 +1271,7 @@ return a "not configured" error. Use the Seedream 5.0 text-only flow above inste
 
 Access follows web UI rules. Blocked model/param combinations return an error.
 Call \`list_capabilities\` to inspect \`blockedParams\` before generating.
+Spending limit: each member's roles may set a daily and a monthly limit in USD (estimated cost, Vietnam day / month). At the limit every paid generation fails with "Spending limit reached: …" until the period resets; free calls still work. `whoami` → `credit` shows `{ daily: { limit, spent }, monthly: { limit, spent }, blocked }` (`limit` null = no limit).
 
 ## Limits
 
@@ -1077,7 +1291,7 @@ Call \`list_capabilities\` to inspect \`blockedParams\` before generating.
 
 **Image models**: gemini-3.1-flash-lite-image (default), gemini-3.1-flash-image,
 gemini-nano-banana-2.1, gemini-3-pro-image, gpt-image-2.5-sunburst,
-seedream-5.0-pro, seedream-5.0-flash, seedream-4.5.
+seedream-5.0-pro, seedream-5.0-flash, seedream-4.5, MiniMax-H3-Image, MiniMax-H3-Image-Highspeed.
 
 **Text models**: gemini-3.5-flash (default), gemini-3.1-flash-lite, gemini-3-flash-preview.
 
@@ -1092,15 +1306,22 @@ seedream-5.0-pro, seedream-5.0-flash, seedream-4.5.
   model supports. No `thinkingLevel`, no `gpt` params. Outputs carry no watermark.
 - Only seedream-5.0-pro and seedream-5.0-flash images made from text only can be Seedance frames with a real face
   (`images[].seedanceTrusted` in get_job / wait_for_job). See Real faces in Seedance.
+- MiniMax (MCP only): MiniMax-H3-Image and MiniMax-H3-Image-Highspeed output 1K, 2K or 4K PNG; ratios between 1:3 and 3:1
+  (`auto` lets the model pick); ≤ 16 reference images (edit mode). No `thinkingLevel`, no `gpt` params.
 
 **Video models**: byteplus-seedance-2.0 (default), byteplus-seedance-2.0-fast, byteplus-seedance-2.0-mini, byteplus-seedance-2.5,
-gemini-omni-1.1-flash, veo-3.1-generate-preview, veo-3.1-fast-generate-preview, veo-3.1-lite-generate-preview.
+gemini-omni-1.1-flash, veo-3.1-generate-preview, veo-3.1-fast-generate-preview, veo-3.1-lite-generate-preview,
+MiniMax-H3, MiniMax-H3-Highspeed, MiniMax-H3-Lite, MiniMax-H3-Max, MiniMax-H3-Max-Turbo, MiniMax-H3-MG, MiniMax-H3-NC,
+MiniMax-Hailuo-2.3, MiniMax-Hailuo-2.3-Fast, MiniMax-Hailuo-02.
 
 - Gemini Omni Flash (`gemini-omni-1.1-flash`): 16:9 or 9:16, 360p/720p (default)/1080p/4k (1080p and 4k
   are upscaled), 3–10 s at 24 fps chosen by the model (no durationSeconds), always with audio. Up to 3 images:
   startFrameUrl, startFrameUrl + endFrameUrl, or referenceImageUrls as subject references.
   No negativePrompt, seed, generateAudio or referenceVideoUrls. About $0.10 per second at 720p.
 - Veo: 16:9 or 9:16, 4/6/8 s, 720p/1080p (1080p needs 8 s), start frame only, always with audio.
+- MiniMax H3 (MCP only; Max / Max-Turbo run on fal, MG on MachGen, NC on Nunchux): text, start/end frames, or up to 9 images,
+  3 videos and 3 audio clips as references; generateAudio default on. Hailuo 2.3 / 2.3-Fast / 02: text or start frame
+  (2.3-Fast: start frame only; 02 also start + end frame). Clips take minutes; MiniMax keeps a task for 7 days.
   Google currently returns 404 "no longer available" for all three Veo 3.1 preview ids.
 - Seedance: aspect ratios adaptive, 16:9, 9:16, 1:1, 4:3, 3:4, 21:9; start+end frame; image, video and audio references;
   durationSeconds -1 lets the model pick the length; returnLastFrame on all four.
