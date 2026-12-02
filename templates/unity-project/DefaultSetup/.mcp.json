@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "anklebreaker-unity-mcp"
+        "anklebreaker-unity-mcp@2.36.0"
       ]
     },
     "codegraph": {

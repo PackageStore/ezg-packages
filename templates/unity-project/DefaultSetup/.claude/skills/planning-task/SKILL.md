@@ -1,6 +1,6 @@
 ---
 name: planning-task
-description: Capture a new task into backlog/planning/ with full triage + spec (DO NOT touch BACKLOG.md). Used when the user says "planning task" / "plan task" / "create planning task" / "draft task" / "create task X". Multiple agents can run in parallel — the filename uses a timestamp, so it is unique. To PICK a planning task into BACKLOG.md, use /add-to-backlog. When intent is unclear between the two skills, confirm with the user first.
+description: Capture a new task into backlog/planning/ with full triage + spec (DO NOT touch BACKLOG.md). Used when the user says "planning task" / "plan task" / "create planning task" / "draft task" / "create task X". Multiple agents can run in parallel — the filename uses a timestamp, so it is unique. Every task records its provenance (Drafted by) and passes .claude/scripts/planning-audit.py (provenance + depth gate) before it is reported. To PICK a planning task into BACKLOG.md, use /add-to-backlog. When intent is unclear between the two skills, confirm with the user first.
 ---
 
 # Planning Task — Capture Agent
@@ -151,6 +151,8 @@ For **XS/S**, you can stop clarifying once the small change is clear and the res
 
 Do not ask questions that can be answered by grepping/reading the codebase.
 
+**Owner-delegated** (the owner explicitly said to decide everything / not to ask): do not ask — decide each open point, the groups above included, and write it into the task as `Assumption (owner-delegated): <value> - <rationale>` (pass `decisions: owner-delegated` to the task-planner); list them in STEP 6. Delegation removes questions only — it never relaxes the drafting path of STEP 2 or the gates of STEP 5.
+
 ---
 
 ## STEP 2 — Draft (tier-specific)
@@ -170,7 +172,7 @@ This is the token-saving path. Do **NOT** spawn `task-planner`. Do **NOT** grep/
 3. Lift the workflow's `CHECKLIST` / `FINAL CHECKLIST` into acceptance criteria.
 3b. **Cheat decision (`/new-feature`, `/new-package`, `/new-ui` only).** These scaffolds produce a prefab that already inherits `CheatMenu` from `screen_template`, so a dev cheat costs only the `Cheat_*` methods + 2–5 buttons. If the feature has state a tester cannot reach in a few taps (time gate / daily reset / cooldown, progression or unlock threshold, resource requirement, rare or one-shot flow, anything needing a reset) → add `[CHEAT]` to `**Guardrails:**`, name the concrete cheats in `**Custom delta:**` (this is a real delta — the workflow does not invent them), and add an acceptance criterion. Otherwise write the reason into `**Guardrails skipped:**` (e.g. `cheat (static info popup, drivable from its own UI)`). Design + code pattern: [.claude/skills/feature-cheat/SKILL.md](../feature-cheat/SKILL.md) — mirror `Features/System/GameCheat`.
 3c. **Polish decision (`/new-feature`, `/new-package`, `/new-ui` only).** Every player-facing screen gets `[POLISH]` on `**Guardrails:**` plus one acceptance criterion `[POLISH] PolishRules <ids> pass` — the checklist IDs at the end of `.claude/docs/PolishRules.md` that the screen touches (baseline for any screen: P11 P15 P16 P17 P21 P23 P26; add P08 P13 P27 P29 for reward / claim, P18 P19 P22 P34 P35 for shop / IAP / ads). Dev-only screens (cheat / admin / debug) → `**Guardrails skipped:** polish (<reason>)`. It is a criterion, not a delta: the workflow already runs the polish gates (validator, Phase C/D, reviewers), the tag tells qa-verifier which rows to hold it to.
-4. Draft with `_TEMPLATE_WF.md` (STEP 4). `**Custom delta:**` = `none — pure scaffold` (or the cheat list from 3b).
+4. Draft with `_TEMPLATE_WF.md` (STEP 4). `**Custom delta:**` = `none — pure scaffold` (or the cheat list from 3b). Add `**Drafted by:** template (_TEMPLATE_WF.md)` under `**Tier:**` — the only path where a template is the source of a task body.
 5. Still resolve any contract-affecting `open_questions` with the user first (e.g. the exact skill ID, the IAP product-id suffix, the gameplay rule the scaffold must satisfy) — a deterministic workflow still needs correct inputs.
 
 Then go straight to STEP 3. Skip the M/L subagent flow below.
@@ -187,7 +189,7 @@ Use Grep + Read on 1–3 files to confirm file paths and patterns. **DO NOT** sp
 
 Spawn the opus `task-planner` subagent **only when the M task is genuinely complex**. Many M tasks are bumped to M purely for scope (3–8 files) but are mechanically simple — an opus subagent is wasted tokens for those.
 
-Draft in the **main context** (1–2 Grep/Read passes to confirm paths and patterns, then write the spec yourself) when the M task is **simple**, i.e. ALL of:
+Draft in the **main context** — running [task-planner](../../agents/task-planner.md) steps 1–7 yourself (rules, existing-code research via `codegraph_explore`/Grep, de-dup + real-path + no-phantom checks, scope-control gate, guardrails, explicit cheat + polish decision; for a simple M usually 1–2 lookup passes), then write the spec and record `**Drafted by:** main-context (task-planner steps 1-7)` — when the M task is **simple**, i.e. ALL of:
 - A single new save field/module, OR a single new controller/screen, OR a localized set of edits in 3–8 files following one obvious existing pattern.
 - No cross-module runtime flow being newly wired.
 - No migration/reshaping of existing saved data.
@@ -196,6 +198,8 @@ Draft in the **main context** (1–2 Grep/Read passes to confirm paths and patte
 Escalate to the **task-planner subagent** (next section) when the M task is **complex**: multiple subsystems interact, a non-obvious pattern decision is needed, the dependency graph is unclear, or you cannot confidently list the files to touch after 1–2 Grep/Read passes.
 
 When drafting in the main context, produce the same JSON fields the `task-planner` subagent would (see the schema in [.claude/agents/task-planner.md](../../agents/task-planner.md)) so STEP 4 can fill the template identically.
+
+**Never** in batch mode (`origin: planning-system`): there every M/L and HYBRID body comes from its own `task-planner` subagent ([planning-system](../planning-system/SKILL.md) STAGE 3.0). On every path an M/L body is research output — never generated in bulk from a template or a script.
 
 ### Tier M (complex) / L — task-planner subagent
 
@@ -235,7 +239,9 @@ Prompt body (dynamic context only — the agent already knows the steps and the 
 >
 > Read the codebase sufficiently and return the single JSON spec object defined in your instructions. DO NOT implement, DO NOT modify files.
 
-The agent returns ONE JSON object (schema defined in [.claude/agents/task-planner.md](../../agents/task-planner.md)). If it returns `open_questions` affecting behavior, acceptance criteria, verification steps, or save/backend/IAP/security/economy/UX flow, the task is **not yet permitted** to be written into `backlog/planning/` — resolve them with the user first (see 2b).
+Add `decisions: owner-delegated` as the first prompt line when the owner delegated decisions (STEP 1).
+
+The agent returns ONE JSON object (schema defined in [.claude/agents/task-planner.md](../../agents/task-planner.md)); the task records `**Drafted by:** task-planner` — only when the subagent actually ran and returned that JSON (a body you wrote yourself is `main-context`, which an M-complex/L task may not use). If it returns `open_questions` affecting behavior, acceptance criteria, verification steps, or save/backend/IAP/security/economy/UX flow, the task is **not yet permitted** to be written into `backlog/planning/` — resolve them with the user first (see 2b).
 
 **Re-spawn cap: max 1**. If the user rejects the first and second drafts, commit the second draft with the user's last refinements applied + assumption notes.
 
@@ -251,7 +257,7 @@ Show a **condensed** view, not raw JSON:
 
 If there are `open_questions` affecting the contract, ask those questions first (max 3 questions per turn) and **do not** proceed to STEP 3/4 until resolved. Once resolved, update the draft in place.
 
-If there are no major open questions, ask once: *"Looks good, or do we need to tweak files / criteria / verify?"*
+If there are no major open questions, ask once: *"Looks good, or do we need to tweak files / criteria / verify?"* (Owner-delegated: skip this check-in; STEP 5 gates still apply.)
 
 ### 2c — Refinements
 
@@ -299,6 +305,8 @@ Pick template based on tier — **unless the task is a PURE workflow-backed scaf
 **Body tier (source of truth):** every template has a `**Tier:** X` line right under the title. Fill it with the exec tier you chose (must match the `<TIER>` in the filename). This is what `run-backlog` reads first to gate its quality gates — the BACKLOG.md bullet `[Tier]` added later by `/add-to-backlog` is only a mirror. Do not omit this line.
 
 For workflow-backed tasks (pure or hybrid), fill `**Backed by workflow:**` and `**Workflow args:**` with the values resolved in STEP 0a/2.
+
+**Provenance + body:** `**Drafted by:**` names the path STEP 2 actually took (`task-planner` · `main-context (task-planner steps 1-7)` · `main-context` for XS/S · `template (_TEMPLATE_WF.md)`). M/L: `**Scope control:**` ← `scope_control`, `**Mobile impact:**` ← `mobile_impact` (all 7 axes), every criterion keeps its own `| Verify:` recipe, and a path that does not exist yet carries `[NEW]` (this task creates it), `[ASSUMED]` or `produced by <task file>`. Delete every template comment (`<!-- -->`) and placeholder before saving.
 
 **Conditional guardrail rule** (tag-based — definitions live in `.claude/backlog-templates/_GUARDRAILS.md`, NOT pasted into the task):
 - Write a single `**Guardrails:**` line listing ONLY the applicable tags (uppercase, bracketed, space-separated), derived from the task-planner's `applicable_guardrails`. Example: `**Guardrails:** [SAVE] [ASYNC] [LOCALIZE]`. Map each `applicable_guardrails` value to its tag (`backend_security` → `[BACKEND-SECURITY]`, `android_build` → `[ANDROID-BUILD]`, `double_submit` → `[DOUBLE-SUBMIT]`, `loading_cooldown` → `[LOADING/COOLDOWN]`, `persist_restart` → `[PERSIST-RESTART]`, `mobile_perf` → `[MOBILE-PERF]`, `csv_config` → `[CSV-CONFIG]`, `cheat` → `[CHEAT]`, `polish` → `[POLISH]`, etc.). `[POLISH]` comes with the planner's `polish_rows` written into its completion criterion (`[POLISH] PolishRules P08 P11 … pass | Verify: …`).
@@ -348,7 +356,9 @@ Run only the checks for the current tier:
 - [ ] If `scope_control.is_broad_change = true`, there must be a compelling reason, a migration plan if touching data/schema/config/save, and a specific rollback/fallback.
 - [ ] A single `**Guardrails:**` tag line exists in the draft (tags only, no pasted block text) and matches the task-planner's `applicable_guardrails`.
 - [ ] `**Guardrails skipped:**` lists only deliberately-excluded tags a reader might expect, each with a reason ≥10 chars (or `none`).
-- [ ] Mobile impact — GC alloc / APK size / draw call / save data / localize / backend write / CSV: each axis is evaluated, included, or justified.
+- [ ] The file carries `**Scope control:**` (all 7 entries) and `**Mobile impact:**` — GC alloc / APK size / draw calls / save data / localize / backend write / CSV, each `none — <why>` or `<risk> — mitigation: <how>`.
+- [ ] **Depth:** every completion criterion has an inline `| Verify:` recipe; every existing path is real and every new one is marked `[NEW]` / `[ASSUMED]` / `produced by <task file>`; no placeholder, TBD, `[DECISION NEEDED]` or template comment is left; owner-delegated decisions read `Assumption (owner-delegated): <value> - <rationale>`.
+- [ ] `**Drafted by:**` is `task-planner` (or `research-drafter (task-planner steps 1-7)`), or `main-context (task-planner steps 1-7)` for a simple standalone M (STEP 2) — never a template or a script.
 - [ ] Verify steps cover (1) happy path, (2) edge case, (3) regression check on the related feature.
 - [ ] At least 3 manual verification steps in the `**Required verification steps**` section.
 - [ ] **Cheat decision made explicitly** — either `[CHEAT]` is on the `**Guardrails:**` line WITH an acceptance criterion naming the concrete cheat buttons, or `**Guardrails skipped:**` carries `cheat (<reason ≥10 chars>)`. Silence is a fail. A verify step containing "wait until tomorrow" / "reach level N" / "after the reset" with no cheat is also a fail — that is exactly the state a cheat exists to reach ([.claude/skills/feature-cheat/SKILL.md](../feature-cheat/SKILL.md)).
@@ -362,6 +372,8 @@ Run only the checks for the current tier:
 - [ ] Controlled broad changes: each affected area has a checkpoint/regression check; rollback/fallback is clear enough for the user to decide whether to queue the task.
 
 If any check fails, fix the draft before STEP 6.
+
+**Gate (every tier):** run `python3 .claude/scripts/planning-audit.py backlog/planning/<file>.md [<sibling screen task>.md] [--owner-delegated]` — read-only; it checks provenance and the mechanical part of the lists above (inline Verify, Mobile impact / Scope control, Phases / Risks, ≥3 manual steps, real or marked paths, cheat + polish decision, leftovers, `**Depends on:**`). Fix and re-run until it exits 0; the judgement items stay your read.
 
 ---
 

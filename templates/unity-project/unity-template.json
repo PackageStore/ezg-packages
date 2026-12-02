@@ -3,7 +3,7 @@
   "templateVersion": "local-dev",
   "dependencies": {
     "appsflyer-unity-plugin": "https://github.com/AppsFlyerSDK/appsflyer-unity-plugin.git#v6.18.1",
-    "com.anklebreaker.unity-mcp": "https://github.com/AnkleBreaker-Studio/unity-mcp-plugin.git",
+    "com.anklebreaker.unity-mcp": "https://github.com/AnkleBreaker-Studio/unity-mcp-plugin.git#44f072f8f27042ce4f1d6642d8db7e5b11762247",
     "com.apple.unityplugin.core": "file:com.apple.unityplugin.core-3.2.0.tgz",
     "com.apple.unityplugin.gamekit": "file:com.apple.unityplugin.gamekit-4.0.1.tgz",
     "com.coffee.softmask-for-ugui": "https://github.com/mob-sakai/SoftMaskForUGUI.git?path=Packages/src",

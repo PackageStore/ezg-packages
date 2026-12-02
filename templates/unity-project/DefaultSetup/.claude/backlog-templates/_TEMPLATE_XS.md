@@ -10,6 +10,7 @@ Filename: `backlog/todo/NNN-XS-short-slug.md`
 
 **Tier:** XS
 <!-- Source of truth for tier. run-backlog reads this line first; the BACKLOG.md bullet `[Tier]` is a mirror. Never change after capture. -->
+**Drafted by:** main-context
 
 **Description:** 1 sentence stating the exact change, which file, which line/row (if known).
 

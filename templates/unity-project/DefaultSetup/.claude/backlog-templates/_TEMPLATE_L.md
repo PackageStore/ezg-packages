@@ -10,6 +10,10 @@ Filename: `backlog/todo/NNN-L-short-slug.md`
 
 **Tier:** L
 <!-- Source of truth for tier. run-backlog reads this line first; the BACKLOG.md bullet `[Tier]` is a mirror. Never change after capture. -->
+**Drafted by:** <task-planner | research-drafter (task-planner steps 1-7)>
+<!-- Provenance, checked by planning-audit.py. An L body always comes from the task-planner JSON or a drafter that ran
+task-planner steps 1-7 (code research, de-dup, real paths / no phantom, scope gate, guardrails, cheat + polish decision) — never
+from the main context in a hurry and never from script/template bulk generation. -->
 
 <!-- HYBRID workflow-backed only (scaffold + cross-cutting custom logic). Omit both lines for a normal L task.
 **Backed by workflow:** `/new-package`
@@ -19,6 +23,7 @@ run-backlog loads the workflow first, then implements the cross-cutting delta pl
 <!-- Batch / design-pipeline optional fields (fill when applicable, else omit — see _TEMPLATE_WF.md for semantics).
 Field names inside this comment are deliberately UN-bolded so comment-blind parsers (backlog-ops DEPENDS_RE,
 run-backlog Requires-gate) never match a leftover template comment. When filling, write them bolded on real lines:
+Work item: `10.1 <SubFeature>` — the mapping row this task owns (/planning-system: exactly one task per work item)
 Context docs: `TechSpec/<Name>-Implementation.md` — design doc with the concrete values the implementer must read
 Depends on: `<planning filename(s) / task NNN(s) this task builds on>`
 Requires: `unity-editor` — only when the task cannot run headless (prefab authoring)
@@ -39,9 +44,28 @@ Mockup: groundTruth=PENDING-MOCKUP (screen=<Feature>/<Screen>) — HYBRID/M/L ta
 - Behavior that must be preserved: <which features must not break>
 - External dependencies: <Cloudflare Worker endpoint, Supabase table, Google Sheet localize key, etc.>
 
-**Related files:**
+**Related files** (existing paths verbatim; a path that does not exist yet is marked `[NEW]` = this task creates it, `[ASSUMED]` = expected, unverified, or `produced by <task file>`):
 - `<sourceRoot>/path/to/File1.cs` — reason
+- `<sourceRoot>/path/to/NewFile.cs` [NEW] — reason
 - ... (9+ files — group by module if many)
+
+**Scope control:**
+- Broad change: <no | yes — why it is required>
+- Affected areas: <modules / features / systems touched>
+- Out of scope: <what the implementer must not touch>
+- Migration plan: <none | data / schema / config / save steps — L with [SAVE]: the existing-user migration>
+- Test/regression plan: <specific regression checks per affected area>
+- Checkpoints: <observable implementation checkpoints>
+- Rollback/fallback: <none | the path back>
+
+**Mobile impact** (each axis: `none — <why>` or `<risk> — mitigation: <how>`):
+- GC alloc: <none — why | risk — mitigation: how>
+- APK size: <none — why | risk — mitigation: how>
+- Draw calls: <none — why | risk — mitigation: how>
+- Save data: <none — why | risk — mitigation: SetupDefaultData() fallback + migration>
+- Localize: <none — why | new strings — mitigation: localize keys (/add-localize)>
+- Backend write: <none — why | risk — mitigation: route through the Worker>
+- CSV: <none — why | new values — mitigation: which CSV>
 
 **Phases** (split task into ≤4 sequential sub-steps, each with a clear checkpoint):
 1. **Phase 1: [name]** — <description>. Checkpoint: <observable result in Editor before moving to phase 2>

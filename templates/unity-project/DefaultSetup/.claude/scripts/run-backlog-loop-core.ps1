@@ -87,9 +87,11 @@ param(
     # 0 disables thinking for those providers. Ignored by codex (which uses an
     # effort tier, see -ReasoningEffort).
     [int]$ThinkingTokens = 0,
-    # Codex reasoning effort tier. Empty = leave the CLI/model default untouched.
-    # Ignored by claude/gemini (they use -ThinkingTokens).
-    [ValidateSet("", "minimal", "low", "medium", "high")]
+    # Flat reasoning effort tier. Empty = leave the CLI/model default untouched.
+    # codex -> model_reasoning_effort; claude -> --effort when -AutoModelByTier is off
+    # (run-backlog-loop-claude.ps1 -Effort, which /campaign passes as xhigh by default,
+    # so xhigh / max must validate here).
+    [ValidateSet("", "minimal", "low", "medium", "high", "xhigh", "max")]
     [string]$ReasoningEffort = "",
 
     # Pick the thinking budget per iteration from the BACKLOG.md task tier.

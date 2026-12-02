@@ -12,7 +12,10 @@
 #   DISCORD_CHANNELS=channelid1,channelid2  # post in each channel (optional)
 #
 # Usage:
-#   powershell -File notify.ps1 -Event TASK_COMPLETED -Task "..." [-Url "..."] [-Details "..."] [-Tokens "..."] [-Progress "5/12"] [-Duration "00:04:12"] [-Breakdown "..."] [-PerModel "..."] [-Cumulative "..."] [-Project "My Game"]
+#   powershell -File notify.ps1 -Event TASK_COMPLETED -Task "..." [-Url "..."] [-Details "..."] [-Tokens "..."] [-Progress "5/12"] [-Duration "00:04:12"] [-Breakdown "..."] [-PerModel "..."] [-Cumulative "..."] [-Project "My Game"] [-TitleOverride "..."] [-DescriptionOverride "..."]
+#   -TitleOverride / -DescriptionOverride (notify.sh: --title / --description) replace the event's
+#   fixed title / sentence (the event still picks the colour): a caller whose wording differs from the
+#   backlog loop's (e.g. /campaign-simple) keeps the event name and says what really happened.
 #   NOTIFY_DRY_RUN=1 prints the payload instead of sending it.
 #
 # Embed layout (kept short on purpose - it is read on a phone): the title carries
@@ -45,7 +48,12 @@ param(
     [string]$Cumulative = "",
     # Human-readable project name prefixed to the title ("My Game"). Empty =
     # resolved from .claude/project-profile.json (see Get-ProjectDisplayName).
-    [string]$Project = ""
+    [string]$Project = "",
+    # Replace the event's fixed title (emoji included) / fixed sentence. Empty = the table's.
+    # Not -Title / -Description: PowerShell names are case-insensitive, so those would BE the
+    # $title / $description the event table below assigns.
+    [string]$TitleOverride = "",
+    [string]$DescriptionOverride = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -165,12 +173,49 @@ switch ($Event) {
         $description = "The iteration asked for a human without a named block token."
         $color = $COLOR_ERROR
     }
+    "CAMPAIGN_STARTED" {
+        $title = "🚀 Campaign Started"
+        $description = "The /campaign controller started: it plans one phase of the GDD, runs it through the backlog loop, then plans the next, until the game is built."
+        $color = $COLOR_SUCCESS
+    }
+    "CAMPAIGN_PHASE_PLANNED" {
+        $title = "🗺️ Campaign - Phase Planned"
+        $description = "A new phase of the GDD was grounded, audited and promoted into the backlog; the loop runs it next."
+        $color = $COLOR_SUCCESS
+    }
+    "CAMPAIGN_PHASE_DONE" {
+        $title = "🏁 Campaign - Phase Done"
+        $description = "Every task of the phase is finished; the campaign plans the next phase."
+        $color = $COLOR_SUCCESS
+    }
+    "CAMPAIGN_WAITING" {
+        $title = "⏳ Campaign Waiting"
+        $description = "The campaign waits (usage-limit reset, or the owner's answers in ask mode). It has NOT stopped unless the details say so."
+        $color = $COLOR_WARNING
+    }
+    "CAMPAIGN_STUCK" {
+        $title = "🟠 Campaign Stuck"
+        $description = "The campaign cannot finish the current phase or planning on its own and stopped. Fix the reason below, then run /campaign again."
+        $color = $COLOR_WARNING
+    }
+    "CAMPAIGN_DONE" {
+        $title = "✅ Campaign Complete"
+        $description = "Every phase of the GDD is planned and built: the coverage map has no pending row and the queue is empty."
+        $color = $COLOR_SUCCESS
+    }
+    "CAMPAIGN_STOPPED" {
+        $title = "⏹️ Campaign Stopped"
+        $description = "The campaign controller stopped (on request or on an error). Run /campaign to resume where it is."
+        $color = $COLOR_WARNING
+    }
     default {
         $title = "⚠️ Automation Event: $Event"
         $description = "An automation stop condition or event occurred."
         $color = $COLOR_WARNING
     }
 }
+if ($TitleOverride) { $title = $TitleOverride }
+if ($DescriptionOverride) { $description = $DescriptionOverride }
 
 # "My Game" for the title prefix. Twin of Profile.display_name in
 # project_profile.py, but read straight from the JSON: on Windows `python3` is often

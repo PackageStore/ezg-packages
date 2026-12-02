@@ -24,7 +24,9 @@ python3 .claude/scripts/project_profile.py sourceRoot # một key
 
 **Task lifecycle:** `planning → todo → in-progress → done`
 
-**Field batch tùy chọn trong task:** `**Context docs:**` (TechSpec cho implementer), `**Depends on:**` (promote cảnh báo dependency), `**Requires:** unity-editor` (không có Editor thì defer; nếu toàn queue cần Editor thì pause `EDITOR_REQUIRED`), `**Needs mockup:** yes` (task UI cần visual contract). Xóa field không dùng; không để placeholder sống.
+**Field provenance:** `**Drafted by:**` (`task-planner` · `research-drafter (task-planner steps 1-7)` · `main-context (task-planner steps 1-7)` · `main-context` cho XS/S · `template (_TEMPLATE_WF.md)`) — `planning-audit.py` từ chối body M/L/HYBRID không đến từ nghiên cứu. Task M/L còn mang nhóm `**Scope control:**` + `**Mobile impact:**`, mọi criterion có `| Verify:`, path mới đánh dấu `[NEW]` / `[ASSUMED]` / `produced by <task>`.
+
+**Field batch tùy chọn trong task:** `**Work item:**` (dòng mapping mà task sở hữu — `/planning-system`: mỗi work item đúng một task, đối chiếu với coverage map `TechSpec/<Name>-Coverage.md`), `**Context docs:**` (TechSpec cho implementer), `**Depends on:**` (promote cảnh báo dependency), `**Requires:** unity-editor` (không có Editor thì defer; nếu toàn queue cần Editor thì pause `EDITOR_REQUIRED`), `**Needs mockup:** yes` (task UI cần visual contract). Xóa field không dùng; không để placeholder sống.
 
 **Workflow-backed routing (hybrid):** khi intent là scaffold thuần khớp một `/new-*` command (`/new-feature`, `/new-ui`), `/planning-task` (STEP 0a) BỎ QUA Plan subagent (tiết kiệm ~15–25K token) và ghi thin-spec `_TEMPLATE_WF.md` với field `**Backed by workflow:**` + `**Workflow args:**`. Khi thực thi, `/run-backlog` (STEP 5.0) nạp đúng command đó (và skill mà nó delegate, ví dụ `/new-ui` → `create-ui`) thay vì implement free-form. Task lai (scaffold + logic custom) dùng template M/L bình thường nhưng kèm `**Backed by workflow:**`, Plan subagent chỉ plan phần delta. WF KHÔNG phải tier — tier thật vẫn nằm trong filename/bullet để review-gating của run-backlog không đổi. **Loại trừ:** `/package-module` (đóng UPM package, push thẳng monorepo `ezg-packages` — out-of-band, không qua agent/dev; chạy tay qua skill cùng tên; ĐỪNG nhầm với `/new-package`, vốn là scaffold pack IAP trong game và CÓ đi qua routing này); `/publish-feature` + `/publish-unity-package` (publish lên Feature Hub — cũng out-of-band, ghi thẳng R2 + monorepo, chạy tay); `/setup-project` (setup project mới qua cửa sổ EzgKit — ghi PlayerSettings/asset cấu hình, out-of-band, chạy tay); AutoBuild (cài/upgrade CI build qua EZG MCP `autobuild_setup` / `autobuild_upgrade` — đụng nhánh build + biến CI/CD trên GitLab, out-of-band, chạy tay); `/new-class` (task S, Plan subagent vốn đã skip cho S + không có checklist → cứ làm task S thường); không có `/new-skill`/`/new-enemy-skill` trong project này.
 
@@ -36,6 +38,8 @@ python3 .claude/scripts/project_profile.py sourceRoot # một key
 | `/ui-mockup [task \| Feature: desc]` | [.claude/commands/ui-mockup.md](../commands/ui-mockup.md) | Spec-first visual contract: ui-kit của project → `.ui-spec.json` + HTML → **auto-approve** → frozen PNG. Dev chỉ vào cuộc khi drafter để lại câu hỏi cấm-bịa hoặc muốn sửa design. Không copy generated kit từ game khác. |
 | `ui-kit` (skill, không phải command) | [.claude/skills/ui-kit/SKILL.md](../skills/ui-kit/SKILL.md) | Vòng đời contract mà mockup + `/new-ui` đọc: `ui-kit-sync.py` regenerate, `--check` báo stale (exit 1), `ui-kit-usage.json` giữ luật ghép template. Chạy lại mỗi khi prefab template đổi — preflight có rule `ui-kit-stale`. |
 | `/add-to-backlog` | [.claude/skills/add-to-backlog/SKILL.md](../skills/add-to-backlog/SKILL.md) | List planning tasks → user pick → `promote --check` (tier/dependency/mockup blockers) → deterministic promote (gán NNN-TIER + git mv planning→todo + update BACKLOG.md). Serial operation. |
+| `/campaign [status \| stop [--now] \| config k=v \| ask \| auto \| doctor]` | [.claude/skills/campaign/SKILL.md](../skills/campaign/SKILL.md) | Cả GDD chạy tự động (core `.claude/scripts/campaign.py`, Windows/macOS/Linux): một controller lặp PLAN (`/planning-system` headless, opus · effort xhigh · owner-delegated: thiết kế mọi stage còn thiếu, ground ĐÚNG MỘT phase) → PROMOTE (`planning-audit.py` + `promote --check` + `promote`, commit TechSpec/ + GDD/Final/) → EXECUTE (loop, opus · effort xhigh, tới khi hết queue) → phase kế … → DONE. Gọi trần = start/resume, không hỏi gì; bước kế được suy ra từ đĩa mỗi lượt nên dừng ở đâu cũng resume được. Xem § Campaign. |
+| `/campaign-simple [status \| stop [--now] \| retry \| config k=v \| doctor]` | [.claude/skills/campaign-simple/SKILL.md](../skills/campaign-simple/SKILL.md) | Bản gọn của `/campaign` (core `.claude/scripts/campaign-simple.py`): planner biến GDD thành chuỗi task prompt tự đủ kèm test spec (không TechSpec, không backlog), mỗi task một phiên mới; gate khách quan: compile Unity + cả bộ EditMode/PlayMode test + preflight, controller tự đọc bằng chứng trong log rồi commit. Không chạy cùng lúc với `/campaign` hay loop trên cùng clone. Xem § Campaign. |
 | `/run-backlog` | [.claude/skills/run-backlog/SKILL.md](../skills/run-backlog/SKILL.md) | Pick TODO đầu → requires/defer gate → `agent/dev` → implement → compile + deterministic preflight + tiered reviewers + QA + runtime/visual gates khi áp dụng → DONE → commit theo style `/push-in-session` (chỉ file của task, `<prefix> Tag: <subject>`, không trailer), push nếu có remote. Block tokens: `COMPILE_BLOCKED`, `PREFLIGHT_BLOCKED`, `REVIEW_BLOCKED`, `VERIFY_BLOCKED`, `RUNTIME_BLOCKED`, `EDITOR_REQUIRED`, `NO_CHANGES`, `BASE_MERGE_CONFLICT`, `LOOP_BUSY`, `TASK_BUSY`, `RESUME_CONFLICT` (gate visual/mockup block qua `REVIEW_BLOCKED`, không có sentinel riêng; `BASE_UNKNOWN` đã bỏ) — dưới loop runner chúng KHÔNG dừng loop mà kích **self-heal** (xem đoạn loop bên dưới); `DEFERRED` và `TASK_CHECKPOINTED` (task cần nhiều iteration) không phải block. KHÔNG tạo PR. |
 
 **Subagents dùng cho `/run-backlog`:**
@@ -135,3 +139,66 @@ powershell -ExecutionPolicy Bypass -File .claude/scripts/sync-to-agents.ps1
 > COPY thật (không phải symlink/junction) thì nó sẽ drift khỏi `.claude/` và agent đọc phải tài liệu cũ.
 > Kiểm tra nhanh: `ls -la .agents` — mỗi entry phải là symlink (`->`) trên macOS/Linux, hoặc junction trên
 > Windows. Nếu không phải, xoá `.agents/` rồi chạy lại script sync.
+
+---
+
+## Campaign — cả GDD chạy tự động (`/campaign`, `/campaign-simple`)
+
+`/campaign` (skill) mở `.claude/scripts/campaign.py run` trong cửa sổ riêng — không bao giờ là process con
+của phiên đang gọi — và controller đó dựng game mà GDD mô tả, từng phase một, không hỏi xác nhận. Mặc định:
+planning `opus` / effort `xhigh` / `owner-delegated`, thực thi `opus` / effort `xhigh` / mode `current`; mọi
+knob nằm trong file tùy chọn `.claude/project/campaign.json` (của project, `/update-ai` không đụng —
+`campaign.py config`). GDD phải nằm trong repo (`gdd`, mặc định `GDD/`); thiết kế chỉ có trên Google Sheets
+(skill `game-docs`) thì xuất ra `GDD/` trước.
+
+**Bảng quyết định — tính lại từ đĩa mỗi lượt** (không nhớ "đang ở đâu"):
+
+| # | Trên đĩa | Bước |
+|---|---|---|
+| 1 | `backlog-ops.py lock status` busy (loop khác / claim task còn sống) | chờ |
+| 2 | TechSpec/, backlog/planning/ hoặc GDD/Final/ vừa bị người khác sửa trong `quietMinutes` | chờ (phiên planning khác) |
+| 3 | `pick --probe` trả về task (TODO, IN PROGRESS, ship-pending) | EXECUTE: loop tới khi hết queue |
+| 4 | file planning của hệ thống này (coverage map nêu tên, hoặc trỏ `TechSpec/<Feature>-`) | PROMOTE: `planning-audit.py <batch> --coverage … [--owner-delegated] [--final]` → `promote --check` → `promote` → commit `TechSpec/` + `GDD/Final/` (`+ Feat: Campaign …`) |
+| 5 | chưa có coverage map, hoặc còn dòng coverage `pending` | PLAN: một lượt planning headless ground đúng một phase |
+| 6 | còn lại | DONE |
+
+**Phase được ground đúng lúc.** Lượt PLAN đầu thiết kế cả GDD (mọi module, coverage map, chia phase ≤20 work
+item) và chỉ ground phase 1; mỗi lượt sau ground phase pending đầu tiên dựa trên code mà các phase trước đã
+tạo. Lúc đó phase trước đã được promote: dòng coverage của chúng vẫn ghi tên file planning, `planning-audit.py`
+/ `promote` nối sang bản trong queue `NNN-<TIER>-<slug>.md` (khớp bằng slug).
+
+**Phục hồi.** Lượt planning chết, treo (watchdog `planning.inactivityMinutes` / `hardTimeoutMinutes`) hoặc
+không đổi gì được chạy lại — planning-system resume từ artifact của nó; `planning.maxAttempts` lượt liền không
+tiến triển → dừng (`stuck`). Usage limit thì ngủ tới lúc reset, 403 org-quota và lỗi API thoáng qua thì backoff,
+OAuth refresh race thì mở process mới, lỗi đăng nhập thật thì dừng. Batch fail `planning-audit` / `promote
+--check` quay lại planning kèm findings (sửa, không độn chữ); mockup còn pending được chạy một lần `ui-review.py
+auto-approve` và tối đa hai lượt `/ui-mockup` owner-delegated. Loop được mở lại sau mọi lần dừng (usage limit,
+crash, task bị park); `execute.loopRelaunches` lượt liền không xong task nào → `onStuck`: `stop` (mặc định —
+không xây phase sau trên phase hỏng) hoặc `continue` (để task park trong queue, plan tiếp). Mỗi lần chạy
+controller mới là một budget mới, nên sửa xong chỉ cần `/campaign` lại.
+
+**Một controller mỗi clone:** lease `<git-common-dir>/campaign/lease.json` (pid + giờ start process + giờ boot
+— crash hay mất điện là tự nhả). State (`state.json`: lịch sử, bộ đếm, câu hỏi/trả lời ask mode) nằm cạnh nó,
+riêng từng dev, không commit. Log: `logs/campaign/` — `campaign-*.log` (controller), `plan-*.jsonl` /
+`mockup-*.jsonl` (stream log headless), `loop-*.log` (output của loop). Notice Discord `CAMPAIGN_*` đi qua
+`notify.ps1` / `notify.sh` (`DISCORD_*` trong `.env`, [discord-notification.md](discord-notification.md)).
+`campaign.py status` cho xem hết; `stop` chờ task đang chạy, `stop --now` kill cây controller (task resume
+từ claim ở lượt sau).
+
+**Ask mode** (`campaign.py config set planning.decisions=ask`): lượt planning gặp quyết định thuộc bốn nhóm
+cấm-bịa thì ghi `questions.md` và controller dừng (`waiting-answers`); `/campaign` hỏi owner, lưu câu trả lời
+(`campaign.py answers`) rồi resume — lượt planning sau nhận chúng như quyết định bắt buộc.
+
+**`/campaign-simple`** — cùng runtime (`campaign-simple.py` import `campaign.py`: giữ hai file cạnh nhau), bỏ
+TechSpec / design stage / backlog / reviewer: planner (opus · xhigh) viết ≤20 task prompt mỗi vòng + section
+map của GDD + ghi chú dùng chung (`validate-plan` gate, không model); mỗi task một phiên `claude -p` mới (mặc
+định opus · high cho mọi tier) ở lean context — chỉ MCP `unity` + `codegraph` (`<state>/mcp-lean.json`), không
+connector claude.ai, không listing skill, không subagent. Controller tự kiểm bằng chứng trong log: compile sau
+lần sửa C# cuối, cả bộ EditMode + PlayMode (test của mọi task trước + boot smoke của scene build 0) xanh,
+`backlog-preflight.py` không có finding critical/definite → commit `+ Feat: T012 <title>` (`+ UI:` / `+ Mon:`).
+Sai thì thử lại trên large model kèm brief lỗi, hết budget thì park (`refs/campaign-simple/parked/<id>`).
+Test nằm ở `Assets/_Project/Tests/EditMode|PlayMode/` (assembly `CampaignTests.*`, tham chiếu `Ezg.Features` +
+`UnityScreenNavigator.Runtime`). Việc phiên lean không làm được (key localize, art, model 3D) ghi `need …` vào
+notes; `campaign-simple.py status` liệt kê ở `follow-ups`. State `<git-common-dir>/campaign-simple/`, log
+`logs/campaign-simple/`, config `.claude/project/campaign-simple.json`. Không chạy cùng `/campaign` hay loop
+trên cùng clone; không chạy trên nhánh AutoBuild.

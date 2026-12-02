@@ -240,7 +240,7 @@ Scenes the template ships: `Assets/_Project/Scenes/SplashScene.unity`, `HomeScen
 ## Autonomous Backlog System
 
 Tài liệu đầy đủ — các command `/planning-task` · `/planning-system` · `/add-to-backlog` ·
-`/run-backlog` · `/ui-mockup`, roster subagent + model, hai mode `current`/`worktree`, loop + self-heal,
+`/run-backlog` · `/ui-mockup` · `/campaign` · `/campaign-simple` (cả GDD chạy tự động), roster subagent + model, hai mode `current`/`worktree`, loop + self-heal,
 lease/claim/resume, preflight, lệnh `backlog-ops.py`, branch model của agent — nằm ở
 [.claude/docs/backlog-system.md](.claude/docs/backlog-system.md). File đó **không** được nạp sẵn (để
 khỏi tốn token ở mọi phiên và mọi subagent): đọc nó khi lên task, promote, chạy hay chẩn đoán loop, hoặc

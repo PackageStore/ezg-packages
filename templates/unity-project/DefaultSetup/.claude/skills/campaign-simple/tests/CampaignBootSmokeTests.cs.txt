@@ -1,0 +1,116 @@
+// Sinh bởi /campaign-simple (.claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt).
+// Boot smoke của test gate: scene đầu tiên trong Build Settings chạy vài giây mà không có exception nào
+// ném ra từ code của project. Mọi task đều chạy nó (PlayMode, cả bộ test), nên task làm hỏng lúc boot
+// (hệ thống chưa đăng ký, null reference lúc khởi động) bị bắt trước khi commit. File này thuộc campaign:
+// task không bao giờ sửa hay xoá nó. Muốn tắt smoke: xoá file này rồi chạy
+// `campaign-simple.py config set tests.smoke=false`.
+using System.Collections;
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace CampaignTests
+{
+    /// <summary>
+    /// Boot smoke: load build scene 0, fail khi có exception mà stack trace đi qua code của project
+    /// (source root, trừ code bên thứ ba nằm trong đó). Exception của thư viện ngoài trong Editor bị bỏ qua.
+    /// </summary>
+    public class CampaignBootSmokeTests
+    {
+        #region Fields
+
+        private const float BOOT_SECONDS = {{SMOKE_SECONDS}}f;
+        private const string PROJECT_FRAME = "(at {{SOURCE_ROOT}}/";
+        private const int MAX_REPORTED = 10;
+
+        // Code bên thứ ba nằm trong source root: exception của nó không tính là lỗi của project.
+        private static readonly string[] THIRD_PARTY_FRAMES =
+        {
+            "(at {{SOURCE_ROOT}}/Plugins/",
+            "(at {{SOURCE_ROOT}}/Visual/ArtAsset/Shared/Transition/",
+        };
+
+        private readonly List<string> _projectExceptions = new List<string>();
+
+        #endregion
+
+        #region Public
+
+        /// <summary>Scene build đầu tiên boot xong mà không có exception từ code của project.</summary>
+        [UnityTest]
+        public IEnumerator FirstBuildSceneBootsWithoutProjectExceptions()
+        {
+            if (SceneManager.sceneCountInBuildSettings == 0)
+            {
+                Assert.Ignore("Build Settings không có scene nào - không có gì để boot.");
+            }
+
+            LogAssert.ignoreFailingMessages = true;
+            _projectExceptions.Clear();
+            Application.logMessageReceived += OnLogMessage;
+            try
+            {
+                SceneManager.LoadScene(0);
+                float end = Time.realtimeSinceStartup + BOOT_SECONDS;
+                while (Time.realtimeSinceStartup < end)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLogMessage;
+            }
+
+            Assert.IsEmpty(_projectExceptions,
+                "Exception từ code của project trong lúc scene build đầu tiên boot:\n" + string.Join("\n\n", _projectExceptions));
+        }
+
+        #endregion
+
+        #region Private
+
+        private static bool IsProjectFrame(string line)
+        {
+            if (!line.Contains(PROJECT_FRAME))
+            {
+                return false;
+            }
+
+            foreach (string frame in THIRD_PARTY_FRAMES)
+            {
+                if (line.Contains(frame))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        #endregion
+
+        #region Events
+
+        private void OnLogMessage(string condition, string stackTrace, LogType type)
+        {
+            if (type != LogType.Exception || _projectExceptions.Count >= MAX_REPORTED || string.IsNullOrEmpty(stackTrace))
+            {
+                return;
+            }
+
+            foreach (string line in stackTrace.Split('\n'))
+            {
+                if (IsProjectFrame(line))
+                {
+                    _projectExceptions.Add(condition + "\n" + stackTrace.Trim());
+                    return;
+                }
+            }
+        }
+
+        #endregion
+    }
+}

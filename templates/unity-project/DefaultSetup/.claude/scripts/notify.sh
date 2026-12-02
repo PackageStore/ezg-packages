@@ -9,6 +9,10 @@
 #   notify.sh --event TASK_COMPLETED --task "..." [--url ...] [--details ...]
 #             [--tokens ...] [--per-model ...] [--cumulative ...] [--breakdown ...]
 #             [--progress 5/12] [--duration 00:04:12] [--project "My Game"]
+#             [--title "..."] [--description "..."]
+#   --title / --description replace the event's fixed title / sentence (the event still picks the
+#   colour): a caller whose wording differs from the backlog loop's (e.g. /campaign-simple) keeps the
+#   event name and says what really happened.
 #   NOTIFY_DRY_RUN=1 prints the embed instead of sending it.
 #
 # Embed layout (kept short on purpose — it is read on a phone): the title carries
@@ -29,6 +33,8 @@ BREAKDOWN=""  # per-tool time+token table (header + fixed-width rows) from get_t
 PER_MODEL=""  # per-model token + cost rows for this iteration (subagent usage included)
 CUMULATIVE="" # running total across every iteration of the current loop run
 PROJECT=""    # human-readable project name for the title; empty = resolved from the profile
+TITLE_OVERRIDE=""        # replaces the event's fixed title (emoji included)
+DESCRIPTION_OVERRIDE=""  # replaces the event's fixed sentence
 
 while [[ "$#" -gt 0 ]]; do
   case $1 in
@@ -43,6 +49,8 @@ while [[ "$#" -gt 0 ]]; do
     -m|--per-model)  PER_MODEL="$2"; shift ;;
     -c|--cumulative) CUMULATIVE="$2"; shift ;;
     -n|--project)    PROJECT="$2"; shift ;;
+    --title)         TITLE_OVERRIDE="$2"; shift ;;
+    --description)   DESCRIPTION_OVERRIDE="$2"; shift ;;
     *) echo "Unknown parameter: $1"; exit 1 ;;
   esac
   shift
@@ -153,11 +161,41 @@ case "$EVENT_TYPE" in
     TITLE="🔴 Manual Intervention Requested"
     DESCRIPTION="The iteration asked for a human without a named block token."
     COLOR=$COLOR_ERROR ;;
+  CAMPAIGN_STARTED)
+    TITLE="🚀 Campaign Started"
+    DESCRIPTION="The /campaign controller started: it plans one phase of the GDD, runs it through the backlog loop, then plans the next, until the game is built."
+    COLOR=$COLOR_SUCCESS ;;
+  CAMPAIGN_PHASE_PLANNED)
+    TITLE="🗺️ Campaign - Phase Planned"
+    DESCRIPTION="A new phase of the GDD was grounded, audited and promoted into the backlog; the loop runs it next."
+    COLOR=$COLOR_SUCCESS ;;
+  CAMPAIGN_PHASE_DONE)
+    TITLE="🏁 Campaign - Phase Done"
+    DESCRIPTION="Every task of the phase is finished; the campaign plans the next phase."
+    COLOR=$COLOR_SUCCESS ;;
+  CAMPAIGN_WAITING)
+    TITLE="⏳ Campaign Waiting"
+    DESCRIPTION="The campaign waits (usage-limit reset, or the owner's answers in ask mode). It has NOT stopped unless the details say so."
+    COLOR=$COLOR_WARNING ;;
+  CAMPAIGN_STUCK)
+    TITLE="🟠 Campaign Stuck"
+    DESCRIPTION="The campaign cannot finish the current phase or planning on its own and stopped. Fix the reason below, then run /campaign again."
+    COLOR=$COLOR_WARNING ;;
+  CAMPAIGN_DONE)
+    TITLE="✅ Campaign Complete"
+    DESCRIPTION="Every phase of the GDD is planned and built: the coverage map has no pending row and the queue is empty."
+    COLOR=$COLOR_SUCCESS ;;
+  CAMPAIGN_STOPPED)
+    TITLE="⏹️ Campaign Stopped"
+    DESCRIPTION="The campaign controller stopped (on request or on an error). Run /campaign to resume where it is."
+    COLOR=$COLOR_WARNING ;;
   *)
     TITLE="⚠️ Automation Event: $EVENT_TYPE"
     DESCRIPTION="An automation stop condition or event occurred."
     COLOR=$COLOR_WARNING ;;
 esac
+[ -n "$TITLE_OVERRIDE" ] && TITLE="$TITLE_OVERRIDE"
+[ -n "$DESCRIPTION_OVERRIDE" ] && DESCRIPTION="$DESCRIPTION_OVERRIDE"
 
 # "My Game" for the title prefix: project_profile.py's displayName (only when the
 # profile exists — without it the module answers its "UnityProject" default), else the

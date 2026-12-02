@@ -26,6 +26,11 @@ Constraints: <constraints>
 
 Read the codebase sufficiently to produce a draft spec. **DO NOT implement. DO NOT modify files.** Terse — JSON only, no chain-of-thought prose, ≤2000 tokens.
 
+**Batch context (`/planning-system`):** the prompt may add `origin: planning-system`, the `Work item` you plan, its
+mapping rows, the ownership map and `decisions: owner-delegated`. Your JSON becomes the task body **verbatim** — it is
+the only research behind that task, so every line must be specific to THIS work item (no text shared with sibling
+tasks; `planning-audit.py` rejects a batch whose tasks repeat each other).
+
 **Workflow-backed HYBRID tasks:** if the prompt says the scaffold is handled by a `/new-*` workflow (e.g. *"scaffold handled by /new-package — plan the delta only"*), you are being spawned ONLY to plan the custom logic/wiring/balance **beyond** the scaffold. Do NOT list the workflow's scaffold files in `files_to_touch`, do NOT re-derive its registrations/conventions — those are the workflow's job. Plan only the delta. Pure scaffolds never reach you (the skill skips the subagent for those).
 
 ## Code lookup — prefer CodeGraph
@@ -66,9 +71,11 @@ Return ONE JSON object as the final message:
     "rollback_or_fallback": "none | rollback/fallback path",
     "out_of_scope": ["things the implementer must not touch"]
   },
-  "completion_criteria": ["observable criterion 1 (observable in Editor/build)", "..."],
+  "completion_criteria": ["observable criterion 1 | Verify: open scene X, do Y, confirm Z", "..."],
   "verify_steps": ["happy path — open scene X, do Y, confirm Z", "edge case", "regression check"],
-  "risks": ["commonly forgotten guards"],
+  "phases": ["L only, ≤4 sequential: <name> — <work>. Checkpoint: <observable result>"],
+  "risks": ["commonly forgotten guards — and the mitigation"],
+  "assumptions": ["decisions: owner-delegated only — <value> - <rationale>"],
   "applicable_guardrails": ["pattern", "ui", "time", "save", "async", "localize", "event", "dotween", "double_submit", "loading_cooldown", "boundary", "persist_restart", "mobile_perf", "android_build", "backend_security", "csv_config", "cheat", "polish"],
   "polish_rows": ["P08", "P11", "P15", "P17", "P29"],
   "not_applicable": {
@@ -90,4 +97,11 @@ Return ONE JSON object as the final message:
 }
 ```
 
-Concrete details: real file paths from the repo, real class names, observable criteria. 3–7 items per list. Keep `open_questions: []` unless the intent is truly ambiguous. **Any collision (a NEW file/class/CSV that may already exist or be owned by another task) or phantom/`[ASSUMED]` reference surfaced by step 2a MUST be recorded in `open_questions`** — a duplicate deliverable will hard-block `run-backlog` on a CS0101 duplicate-type error, and a phantom accessor/path breaks the implementer. If there are `open_questions` affecting behavior, acceptance criteria, verification steps, save/backend/IAP/security/economy/UX flow, the task is **not yet permitted** to be written into `backlog/planning/`.
+Concrete details: real file paths from the repo, real class names, observable criteria. 3–7 items per list.
+Every `completion_criteria` entry ends with its own ` | Verify: <recipe>` (the `[POLISH]` one included: `"[POLISH] PolishRules
+P08 P11 … pass | Verify: …"`); `verify_steps` has ≥3 entries (happy path, edge case, regression). A path in `files_to_touch`
+that does not exist yet ends its `path` with ` [NEW]` (this task creates it), ` [ASSUMED]` (expected from elsewhere,
+unverified) or ` produced by <planning filename / task NN>` (an upstream task of the batch makes it). `phases` only for L.
+`mobile_impact` values are `none — <why>` or `<risk> — mitigation: <how>`. With `decisions: owner-delegated`, decide what you
+would have asked and return it in `assumptions` (`<value> - <rationale>`) instead of `open_questions`; `open_questions` then
+stays empty. Keep `open_questions: []` unless the intent is truly ambiguous. **Any collision (a NEW file/class/CSV that may already exist or be owned by another task) or phantom/`[ASSUMED]` reference surfaced by step 2a MUST be recorded in `open_questions`** — a duplicate deliverable will hard-block `run-backlog` on a CS0101 duplicate-type error, and a phantom accessor/path breaks the implementer. If there are `open_questions` affecting behavior, acceptance criteria, verification steps, save/backend/IAP/security/economy/UX flow, the task is **not yet permitted** to be written into `backlog/planning/`.

@@ -13,6 +13,8 @@ Tree is regular — learn the rule, not the tree. Root: `Assets/_Project/`.
 - `Scripts/Data/` → `Player{X}.cs`+`Player{X}Data.cs` (extend `DataPlayerBase`, via `PlayerDataManager`) · `{X}ConfigModel.cs`+`{X}ConfigCollection.cs` (CSV→model, via `DataManager`) · `{X}EventName.cs` (partial `EventName`)
 - `CsvConfig/`={X}Config.csv · `Resources/`=prefab+SO · `Visuals/`=art. Create only slots you need; keep the names.
 
+**Tests:** `Assets/_Project/Tests/EditMode|PlayMode/` (asmdef `CampaignTests.*`, written by `/campaign-simple`) is the only test location — never inside a `Features/` bucket.
+
 **Lookup:** UI→`/new-ui`(Controller+Resources) · save field→`Data/`(+`SetupDefaultData()`) · logic→`Controller/`(static Service) · table→`CsvConfig/`+`Data/` · event name constant→`Data/`(`{X}EventName.cs`) · seasonal/limited-time content→`Features/Events/{Event}/` · helper→check `_Shared/Systems/Utils.cs` first · editor tool→`Assets/_Project/Editor/`(`#if UNITY_EDITOR`) · whole feature→`/new-feature`.
 
 **Never:** feature code in `_Shared/` (cross-event code → `Events/_Shared/`, not `Features/_Shared/`) · invent a new `Scripts/` sub-folder — `Controller/`+`Data/` is the WHOLE vocabulary, there is no `Scripts/Service/`, `Scripts/Config/` or `Scripts/Events/` (the `Events` **domain bucket** is a different thing — a sibling of `Meta`/`Social`, not a `Scripts/` sub-folder) · hand-make a tree `/new-feature`/`/new-ui` would scaffold.

@@ -10,6 +10,7 @@ Filename: `backlog/todo/NNN-S-short-slug.md`
 
 **Tier:** S
 <!-- Source of truth for tier. run-backlog reads this line first; the BACKLOG.md bullet `[Tier]` is a mirror. Never change after capture. -->
+**Drafted by:** main-context
 
 **Description:**
 2–3 sentences explaining what needs to be done and why. No vague words ("improve", "optimize") — must have concrete criteria.

@@ -91,6 +91,15 @@
     },
     "Rules/base-ownership": {
       "description": "File AI của base EZG không sửa tại chỗ; phần riêng của project ghi vào CLAUDE_PROJECT.md, .claude/project/overrides/<kind>/<tên>.md (thắng bản base) hoặc item local-<tên>. Cài kèm Skills/update-ai (hook guard + /update-ai)."
+    },
+    "Scripts/campaign.py": {
+      "description": "Lõi của /campaign: một controller chạy cả GDD tự động — PLAN (/planning-system headless, mỗi lượt một phase) → PROMOTE (planning-audit + promote) → EXECUTE (backlog loop) → phase kế, resume được sau mọi lần dừng. Cài cùng Skills/campaign, Scripts/planning-audit.py; Scripts/campaign-simple.py import file này (giữ hai file cạnh nhau)."
+    },
+    "Scripts/campaign-simple.py": {
+      "description": "Lõi của /campaign-simple: planner viết chuỗi task prompt + test spec, mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate khách quan compile + cả bộ EditMode/PlayMode + preflight rồi commit. Cần Scripts/campaign.py cùng phiên bản và Skills/campaign-simple."
+    },
+    "Scripts/planning-audit.py": {
+      "description": "Gate chỉ-đọc cho task planning trước khi promote: provenance (Drafted by), độ sâu (Verify, Scope control, Mobile impact, Phases/Risks), quyết định cheat + polish, trùng lặp trong batch, NN/Depends on/ownership/work item, coverage map GDD. /planning-system, /planning-task và /campaign gọi nó."
     }
   }
 }

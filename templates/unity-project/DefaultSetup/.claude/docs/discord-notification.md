@@ -92,6 +92,11 @@ Committed `abc1234` to `main`, pushed - next: …          ← commit + trạng 
   `TASK_COMPLETED`, `BACKLOG_EMPTY`, các `*_BLOCKED`, `TASK_RECOVERING`, `TASK_PARKED`, `PARKED_ONLY`,
   `LIMIT_WAIT`, `BUSY_WAIT`, `EDITOR_RECOVERY`, `API_RETRY`, `SILENT_RETRY`, `TASK_CHECKPOINTED`,
   `CHECKPOINT_LIMIT`, `GATE_RECEIPT_MISSING`, `AUDIT_DONE`, `MANUAL_INTERVENTION`, `CLI_ERROR`…
+- `/campaign` và `/campaign-simple` (§ Campaign của [backlog-system.md](backlog-system.md)) gửi thêm
+  `CAMPAIGN_STARTED`, `CAMPAIGN_PHASE_PLANNED`, `CAMPAIGN_PHASE_DONE`, `CAMPAIGN_WAITING`, `CAMPAIGN_STUCK`,
+  `CAMPAIGN_DONE`, `CAMPAIGN_STOPPED`. Caller có lời khác loop (campaign-simple) giữ tên sự kiện (quyết định
+  màu) và thay tiêu đề / câu mô tả bằng `--title` / `--description` (`notify.ps1`: `-TitleOverride` /
+  `-DescriptionOverride`).
 
 ---
 
