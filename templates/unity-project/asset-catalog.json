@@ -209,6 +209,15 @@
       "description": "Bản nhẹ của 3 ảnh popup dùng chung trong ezg.base.visuals (Re_Popup, Line, frame_03_label): cùng GUID, cùng sprite, hiển thị như cũ; texture Android/iOS 4,04 MB → 0,56 MB. Cài cho project tạo trước 2026-11-16 (project mới đã có sẵn). Chỉ ghi đè đúng 3 file .psd + .meta này."
     },
     {
+      "name": "ezg.base.splash-loading-art",
+      "fileName": "ezg.base.splash-loading-art.unitypackage",
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.splash-loading-art.unitypackage",
+      "category": "EZG Base",
+      "sha256": "5b2df9e0af8106d5b757594f27aee9c02322286284a4751975e37c1f2056e586",
+      "installedByDefault": false,
+      "description": "Art splash / loading mới của template (nền 2048×2048 vừa cả màn dọc lẫn ngang, thanh loading viền kem + ruột mint, 9-slice): splash_loading.png, splash_Load_Brown.psd, splash_Load_Green.psd và LoadingScene.prefab (AspectRatioFitter của nền 0.635 → 1), cùng GUID. Cài cho project tạo trước 2026-12-02. GHI ĐÈ LoadingScene.prefab: game đã sửa prefab này thì đừng cài, chép 3 ảnh + .meta bằng tay rồi đặt Aspect Ratio của nền Splash = 1."
+    },
+    {
       "name": "ezg.base.features.time-week-fix",
       "fileName": "ezg.base.features.time-week-fix.unitypackage",
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.features.time-week-fix.unitypackage",

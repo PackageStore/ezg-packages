@@ -6,6 +6,41 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 ## 2026-12-02
 
+**Changed** — Project mới nhẹ hơn ~425 MB (837 → ~412 MB file git track được, chưa tính `Library/`), làm giống template BF
+- **Firebase desktop (`Assets/Firebase/Plugins/x86_64`, 324 MB)** chỉ phục vụ Play mode trong Editor và build desktop,
+  điện thoại không nạp. `build_unity_template.logic.sh` (`archive_firebase_desktop_plugins`, chạy ngay sau
+  `apply_remove_paths`, trước lần mở Unity đầu tiên) nén nó thành `ThirdPartyArchive/FirebaseDesktop_x86_64.zip`
+  (~81 MB, gitignored) + `README.txt`, rồi xoá khỏi `Assets/`: repo không cần Git LFS, lần import đầu nhẹ hơn. Cần Firebase
+  trong Play mode thì giải nén lại vào `Assets/Firebase/Plugins/`; không giải nén thì Splash bắt lỗi Firebase init và chạy
+  tiếp như cũ. Không có python / zip / PowerShell thì để nguyên thư mục. `DefaultSetup/.gitignore` thêm
+  `/Assets/Firebase/Plugins/x86_64/`, `x86_64.meta`, `/ThirdPartyArchive/`.
+- **`removePaths`** thêm `Assets/Plugins/tvOS` (89 MB: bản sao thư viện Firebase cho tvOS, game EZG không build tvOS) và
+  `Assets/GooglePlayPlugins/com.google.play.assetdelivery/Samples` (13 MB, 3 asmdef demo).
+- **Project đang chạy:** tự làm được: zip `Assets/Firebase/Plugins/x86_64` + `.meta` như trên, xoá `Assets/Plugins/tvOS`
+  (+ `.meta`) và `com.google.play.assetdelivery/Samples` (+ `.meta`), thêm 3 dòng `.gitignore`. Chỉ có lợi khi chưa commit
+  các thư mục này (đã commit thì lịch sử git vẫn giữ dung lượng).
+- Kiểm: hàm mới chạy riêng trên bản sao `x86_64` thật: zip 49 file / 339.898.555 byte khớp nguồn, thư mục được xoá;
+  `bash -n` sạch. Áp tay lên EZG-Template dựng hôm nay. Chưa chạy lại cả builder từ đầu.
+
+**Changed** — Art splash / loading mới, vừa cả game màn dọc lẫn màn ngang
+(`ezg.base.features` `sha256 fb71b850… → 1d7c9115…`: thay `Onboarding/SplashScene/Visuals/splash_loading.png` +
+`System/OverviewCanvas/Resources/LoadingScene.prefab`; `ezg.base.visuals` `ea78a394… → 94392710…`: thay
+`Shared/Textures/Loading/splash_Load_Brown.psd` + `splash_Load_Green.psd`; mọi entry còn lại giữ nguyên byte, GUID giữ
+nguyên; file ở key riêng `unity-template/files/ezg.base.features-1d7c9115.unitypackage` /
+`ezg.base.visuals-94392710.unitypackage`; mục `ezg.base.*` trong `asset-catalog.json` cố ý giữ bản cũ như các lần trước)
+- Nền cũ là ảnh dọc 1606×2528 chấm bi xám; `AspectRatioFitter` (EnvelopeParent) của nền Splash trong `LoadingScene` cắt nó
+  theo tỉ lệ 0.635 nên màn ngang chỉ thấy dải giữa. Nền mới 2048×2048 (trời xanh – tím, chùm sáng giữa, mây + lấp lánh
+  ở rìa), vùng giữa trống cho logo + thanh loading; tỉ lệ fitter 0.635 → 1, nên 9:16 và 16:9 đều cắt vào phần rìa.
+- Thanh loading: khung viền kem lòng navy 529×72 (viền 9-slice 36/0/36/0, trước 34/34/34/27) và ruột mint → cyan 606×50
+  (25/0/25/0, trước 50/0/50/0), PSD phẳng như các lần thay ảnh trước.
+- Ảnh gen bằng Codex CLI 0.172 (`image_generation`), tách nền magenta + cắt bằng Pillow. Không text, không nhân vật.
+- **Project đang chạy:** Feature Hub, tab Unity Packages → `ezg.base.splash-loading-art` (optional, 1,9 MB): 3 ảnh +
+  `LoadingScene.prefab`, cùng GUID. Ghi đè prefab — game đã sửa `LoadingScene.prefab` thì chép 3 ảnh + `.meta` bằng tay
+  rồi đặt Aspect Ratio của nền Splash = 1.
+- Kiểm: diff entry trong gói cũ ↔ mới chỉ khác `m_AspectRatio` của prefab và `spriteBorder` của 2 PSD; danh sách entry hai
+  gói giữ nguyên thứ tự (2638 / 2706); PSD đọc lại bằng `psd-tools` trùng alpha, RGB lệch ≤ 4/255. Dựng thử 1080×1920 và
+  1920×1080 bằng ảnh ghép. Chưa mở trong Unity Editor.
+
 **Added** — `AGENTS.md` cho Codex (item Feature Hub `Config/AGENTS.md`, có sẵn ở project sinh mới qua `defaultsetup.tgz`)
 - Codex không đọc `CLAUDE.md` (cũng không mở rộng `@CLAUDE_PROJECT.md`), nên ở project EZG nó chỉ có skill (qua link
   `.agents/skills`) mà không có chỉ dẫn project, rule hay luật base. `AGENTS.md` không chép lại hợp đồng: đầu phiên bắt

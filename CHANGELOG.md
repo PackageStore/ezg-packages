@@ -4,6 +4,14 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-02
+
+**Changed**
+- Template: project mới nhẹ hơn ~425 MB — builder nén Firebase desktop `x86_64` (324 MB) vào `ThirdPartyArchive/`
+  (gitignored), `removePaths` bỏ `Plugins/tvOS` + Samples của Play Asset Delivery. Art splash / loading mới vừa cả màn
+  dọc lẫn ngang (base `ezg.base.features` + `ezg.base.visuals` mới; gói optional `ezg.base.splash-loading-art` cho project
+  đang chạy). Chi tiết: `templates/unity-project/CHANGELOG.md`.
+
 ## 2026-11-21
 
 **Fixed**

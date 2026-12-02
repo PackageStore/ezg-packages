@@ -2477,6 +2477,57 @@ apply_remove_paths() {
   [ "$removed" -eq 0 ] || log "Removed $removed declared path(s) before compiling."
 }
 
+# Firebase's desktop libraries (Assets/Firebase/Plugins/x86_64, ~324 MB: FirebaseCppApp .bundle/.so/.dll
+# alone is ~300 MB) only serve the Editor's Play mode and desktop builds; phones never load them. Left in
+# Assets/ they make a fresh repo need Git LFS and triple the first import. Zip them into
+# ThirdPartyArchive/ (gitignored, ~81 MB) before Unity first opens; a dev who wants Firebase in Play mode
+# unzips it back (ThirdPartyArchive/README.txt). Best-effort: no zipper available -> leave them in place.
+archive_firebase_desktop_plugins() {
+  local plugins_dir="$PROJECT_PATH/Assets/Firebase/Plugins"
+  local archive_dir="$PROJECT_PATH/ThirdPartyArchive"
+  local zip_path="$archive_dir/FirebaseDesktop_x86_64.zip"
+  local python_bin zipped=0
+
+  [ -d "$plugins_dir/x86_64" ] || return 0
+  mkdir -p "$archive_dir"
+  rm -f -- "$zip_path"
+
+  if python_bin="$(find_python)"; then
+    "$python_bin" - "$plugins_dir" "$zip_path" <<'PY' && zipped=1
+import os, sys, zipfile
+root, out = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    if os.path.exists(os.path.join(root, "x86_64.meta")):
+        z.write(os.path.join(root, "x86_64.meta"), "x86_64.meta")
+    for dirpath, dirnames, filenames in os.walk(os.path.join(root, "x86_64")):
+        dirnames.sort()
+        for name in sorted(filenames):
+            full = os.path.join(dirpath, name)
+            z.write(full, os.path.relpath(full, root).replace(os.sep, "/"))
+PY
+  elif command -v zip >/dev/null 2>&1; then
+    (cd "$plugins_dir" && zip -qry9 "$zip_path" x86_64 x86_64.meta) && zipped=1
+  elif [ "$OS_NAME" = "windows" ] && command -v powershell.exe >/dev/null 2>&1; then
+    powershell.exe -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$plugins_dir/x86_64")','$(cygpath -w "$plugins_dir/x86_64.meta")' -DestinationPath '$(cygpath -w "$zip_path")' -CompressionLevel Optimal" && zipped=1
+  fi
+
+  if [ "$zipped" -ne 1 ] || [ ! -s "$zip_path" ]; then
+    rm -f -- "$zip_path"
+    log "Could not zip Assets/Firebase/Plugins/x86_64 (no python / zip / PowerShell); leaving it in Assets/."
+    return 0
+  fi
+
+  rm -rf -- "$plugins_dir/x86_64"
+  rm -f -- "$plugins_dir/x86_64.meta"
+  cat > "$archive_dir/README.txt" <<'TXT'
+FirebaseDesktop_x86_64.zip = Assets/Firebase/Plugins/x86_64 (Firebase desktop libraries for the
+Editor's Play mode and desktop builds; phones never load them). Removed from Assets/ so the repo
+needs no Git LFS; this folder is gitignored. To use Firebase in Play mode, unzip it into
+Assets/Firebase/Plugins/ (it restores x86_64/ and x86_64.meta).
+TXT
+  log "Archived Assets/Firebase/Plugins/x86_64 -> ThirdPartyArchive/FirebaseDesktop_x86_64.zip (Play mode: see ThirdPartyArchive/README.txt)"
+}
+
 # Some packages (e.g. com.google.play.games / GPGS) refuse to run from the immutable PackageCache
 # because their editor code hard-requires a real Packages/<name> folder. For each name in the
 # template "embedPackages", copy the package Unity resolved into Library/PackageCache out to
@@ -3144,6 +3195,7 @@ if [ "$SKIP_IMPORT" -eq 0 ]; then
   # everything together.
   extract_unitypackages
   apply_remove_paths
+  archive_firebase_desktop_plugins
   # Overwrite ProjectSettings BEFORE Unity opens so the very first compile already sees our baked-in
   # tags/layers/build settings (apply_default_setup is best-effort and safe to call repeatedly).
   apply_default_setup

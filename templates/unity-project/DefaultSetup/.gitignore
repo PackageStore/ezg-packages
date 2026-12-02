@@ -135,3 +135,9 @@ ui-catalog/preview-assets/
 /Assets/Screenshots/
 __pycache__/
 *.pyc
+
+# Firebase desktop libraries (Editor Play mode / desktop builds only): the template builder zips them
+# into ThirdPartyArchive/ so the repo needs no Git LFS. See ThirdPartyArchive/README.txt.
+/Assets/Firebase/Plugins/x86_64/
+/Assets/Firebase/Plugins/x86_64.meta
+/ThirdPartyArchive/
