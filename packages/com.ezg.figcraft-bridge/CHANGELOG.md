@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.44] - 2026-12-02
+### Fixed
+- **A shape added into an instance's slot is rendered.** Inside an instance the import renders only the sublayers its
+  component draws and the instance restyles; a layer the instance adds into a slot (a stroke-only rim placed in a
+  popup template's Content slot) has no component-side id, so `NeedsOwnRender` found no counterpart and returned "not
+  restyled": no render, and the layer imported as a flat Image with no sprite and alpha 0 (a red "not enough" rim on a
+  button vanished on re-skin). Such a layer (not an instance itself) now always gets its own render; an instance in a
+  slot still draws with its component's render. Regression frame `Reg-SlotShape` (shown + hidden rim in a slot): 0.1.43
+  no sprite → sprite on both.
+
 ## [0.1.43] - 2026-12-02
 ### Fixed
 - **The visual check leaves out "[ignore]" layers, as the import does.** The importer drops every layer named with

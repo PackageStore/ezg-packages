@@ -681,6 +681,9 @@ namespace FigCraftBridge.Editor.FigmaApi
         private static bool NeedsOwnRender(Node node, HashSet<string> restyledIds, Dictionary<string, Node> nodeLookup)
         {
             if (IsStretchedUnsliceable(node, nodeLookup)) return true;
+            // A layer the instance adds in a slot has no component-side id: the component's renders never drew it.
+            // An instance (the walk's root, or one placed in a slot) still draws with its own component's render.
+            if (node.type != NodeType.INSTANCE && node.id.IndexOf(';') < 0) return true;
             var overridden = SubtreeContainsAny(node, restyledIds);
             if (!TryFindComponentNode(node, nodeLookup, out var componentNode)) return overridden;
             var bothTint = BothRootsTint(node, componentNode);
