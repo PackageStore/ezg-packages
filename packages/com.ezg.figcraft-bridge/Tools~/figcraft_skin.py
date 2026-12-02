@@ -71,6 +71,9 @@ def build_screen(doc, frame, prefab_folder, keep_names):
         unity = "" if nid == frame["id"] else (npd.get("unity") or "")
         x, y, w, h, rotated = frame_rect(nodes, nid, frame["id"])
         style = n.get("style") or {}
+        layout = n.get("layout") or {}
+        sizing = n.get("child_layout") or {}
+        line = n["type"] != "text" and layout.get("mode") in ("horizontal", "vertical")
         out.append({
             "id": nid, "parent": parent_id, "name": n["name"], "type": n["type"], "nth": nth, "depth": depth,
             "unity": unity, "anchor": anchor_id if unity else 0, "skin": npd.get("skin") or "",
@@ -79,6 +82,9 @@ def build_screen(doc, frame, prefab_folder, keep_names):
             "x": x, "y": y, "w": w, "h": h, "rotated": rotated, "visible": n.get("visible", True),
             "hugW": n["type"] == "text" and (n.get("auto_resize") == "width_and_height"
                                              or (n.get("child_layout") or {}).get("sizing_h") == "hug"),
+            # An auto layout frame that hugs its children: its padding is the margin a game ContentSizeFitter line keeps
+            "hugFrameW": line and sizing.get("sizing_h") == "hug", "hugFrameH": line and sizing.get("sizing_v") == "hug",
+            "padding": [float(v) for v in layout.get("padding") or [0, 0, 0, 0]] if line else [],
         })
         child_anchor = nid if (unity or nid == frame["id"]) else anchor_id
         seen = {}

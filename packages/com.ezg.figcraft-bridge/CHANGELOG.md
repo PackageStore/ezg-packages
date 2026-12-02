@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.47] - 2026-12-03
+### Fixed
+- **Skin: a line layout group a ContentSizeFitter sizes to its preferred size takes FigCraft's padding on that axis.**
+  The padding fit only moved the cells onto their FigCraft place (on a centred line by the same amount left and right),
+  so a pill that hugs a game text kept the game's old margin whatever FigCraft drew: a reward tag `×1` drawn with
+  16 px each side kept 10 px and its text sat 11 px from the pill's edge. When the FigCraft auto layout frame hugs on
+  that axis too, its padding is now copied as is (not when the line also lays out a game child no layer names); a frame
+  of fixed size keeps the old fit, since its content sits centred in spare room. The skin job carries each auto layout
+  frame's `padding` and `hugFrameW` / `hugFrameH`.
+  Regression frame `Reg-SkinLine`: pill drawn 18 / 18 on a game pill of 12 / 12 → 0.1.46 kept 12 / 12; now 18 / 18.
+
 ## [0.1.46] - 2026-12-03
 ### Fixed
 - **Skin: the run-centre padding fit of 0.1.45 applies to the main axis of a centred line only.** 0.1.45 matched the

@@ -102,6 +102,12 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary>A text whose width hugs its characters in FigCraft (auto width, or hug in an auto layout).</summary>
             public bool hugW;
 
+            /// <summary>An auto layout frame that hugs its children on that axis (its padding is the hug margin).</summary>
+            public bool hugFrameW, hugFrameH;
+
+            /// <summary>The auto layout frame's padding (top, right, bottom, left); empty for other layers.</summary>
+            public float[] padding;
+
             public string fontFamily;
             public string fontStyle;
             public float x, y, w, h;
@@ -1048,7 +1054,11 @@ namespace FigCraftBridge.Editor.Skin
                 var unnamed = group is HorizontalOrVerticalLayoutGroup ? UnnamedLaidChild(ctx, g) : null;
                 if (unnamed != null)
                     ctx.Report.warnings.Add($"{path}: lays out {unnamed.name}, which no FigCraft layer names; padding kept");
-                else FitPadding(ctx, group, items.Select(i => i.dst).ToList(), items.Select(i => i.src).ToList());
+                else
+                {
+                    FitPadding(ctx, group, items.Select(i => i.dst).ToList(), items.Select(i => i.src).ToList());
+                    FitHugPadding(ctx, group);
+                }
 
                 var after = GroupValues(group);
                 if (after != before) ctx.Report.layout.Add($"{path}: {group.GetType().Name} {before} → {after} (from the FigCraft cells)");
@@ -1189,6 +1199,41 @@ namespace FigCraftBridge.Editor.Skin
                 }
                 group.padding = p;
             }
+            Settle((RectTransform)ctx.GameRoot);
+        }
+
+        /// <summary>
+        ///     A line group a ContentSizeFitter sizes to its preferred size on an axis, skinned from an auto layout frame that
+        ///     hugs on that axis too: the frame's padding on that axis is the margin, copied as is. <see cref="FitPadding" />
+        ///     only moves the cells, so a pill that hugs a game text kept the game's old margin whatever FigCraft drew. A
+        ///     frame of fixed size says nothing about the margin (its content sits centred in spare room).
+        /// </summary>
+        private static void FitHugPadding(Ctx ctx, LayoutGroup group)
+        {
+            if (!(group is HorizontalOrVerticalLayoutGroup) || !group.TryGetComponent(out ContentSizeFitter fitter) || !fitter.enabled) return;
+            if (!ctx.Primary.TryGetValue(group.transform, out var id) || !ctx.Nodes.TryGetValue(id, out var node)) return;
+            if (node.padding == null || node.padding.Length != 4 || !ctx.Imp.TryGetValue(id, out var imp)) return;
+
+            var hugX = node.hugFrameW && fitter.horizontalFit == ContentSizeFitter.FitMode.PreferredSize;
+            var hugY = node.hugFrameH && fitter.verticalFit == ContentSizeFitter.FitMode.PreferredSize;
+            if (!hugX && !hugY) return;
+
+            // FigCraft px → the group's local units
+            var box = LocalRect((RectTransform)group.transform, (RectTransform)imp);
+            float kx = node.w > 0f ? box.width / node.w : 1f, ky = node.h > 0f ? box.height / node.h : 1f;
+            var p = group.padding;
+            p = new RectOffset(p.left, p.right, p.top, p.bottom);
+            if (hugX)
+            {
+                p.left = Mathf.RoundToInt(node.padding[3] * kx);
+                p.right = Mathf.RoundToInt(node.padding[1] * kx);
+            }
+            if (hugY)
+            {
+                p.top = Mathf.RoundToInt(node.padding[0] * ky);
+                p.bottom = Mathf.RoundToInt(node.padding[2] * ky);
+            }
+            group.padding = p;
             Settle((RectTransform)ctx.GameRoot);
         }
 
