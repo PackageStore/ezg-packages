@@ -17,8 +17,8 @@
     {
       "id": "Config",
       "name": "Config",
-      "description": "Cấu hình gốc. CLAUDE.md: thuộc base, cài là ghi đè. settings.json / .mcp.json: project được thêm hook/MCP riêng — cập nhật bằng /update-ai (gộp JSON, giữ phần của project).",
-      "count": 3
+      "description": "Cấu hình gốc. CLAUDE.md (Claude Code) / AGENTS.md (Codex và agent đọc AGENTS.md): thuộc base, cài là ghi đè. settings.json / .mcp.json: project được thêm hook/MCP riêng — cập nhật bằng /update-ai (gộp JSON, giữ phần của project).",
+      "count": 4
     },
     {
       "id": "Docs",
@@ -851,6 +851,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/mcp.json.zip"
     },
     {
+      "id": "Config/AGENTS.md",
+      "name": "AGENTS.md",
+      "category": "Config",
+      "description": "Chỉ dẫn cho Codex (và agent CLI đọc AGENTS.md) — nối Codex vào cùng hợp đồng với Claude: đầu phiên đọc CLAUDE.md + CLAUDE_PROJECT.md + .claude/rules, tự kiểm file base trước khi sửa (Codex không có hook guard), cách dùng skill / command / subagent viết cho Claude Code. Base quản lý, project không sửa, cập nhật là thay bằng bản mới; phần riêng của project ghi vào CLAUDE_PROJECT.md. Project đã có AGENTS.md tự viết: Feature Hub không ghi đè (báo đã sửa local), /update-ai chuyển phần riêng sang CLAUDE_PROJECT.md rồi mới nhận bản base. Cài kèm Config/CLAUDE.md + Skills/update-ai.",
+      "installPath": "AGENTS.md",
+      "isDirectory": false,
+      "files": [
+        "AGENTS.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "AGENTS.md.zip",
+      "sha256": "6c3bc6ceb0dd8e72eba9f5cfa43cb716d5c7975be41db8e7f8c7a1bd0b9f7d10",
+      "size": 2880,
+      "ownership": "base",
+      "fileHashes": {
+        "AGENTS.md": "de89e0628fe172cbb1393fa44de54d469060b232e7da747919bd3d16972b3424"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/AGENTS.md.zip"
+    },
+    {
       "id": "Config/CLAUDE.md",
       "name": "CLAUDE.md",
       "category": "Config",
@@ -1340,11 +1362,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "base-ownership.zip",
-      "sha256": "c4cf4ee2780d606e0345033f5da28bf74377699c93e333d5ec4d9a10fd378428",
-      "size": 1683,
+      "sha256": "2b05ca684f717bebe90a9ebc4cdac4962a0303843cd08c20bb92f18da919e115",
+      "size": 1702,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/base-ownership.md": "80202db2c6a8027b78480364240df4ca6ef848f3f01199c5869ba4fac1474ca2"
+        ".claude/rules/base-ownership.md": "06ea39e910cd0703a90612362e60ef3fb21af930e6db7961fa2f9436ae0aca5d"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/base-ownership.zip"
     },
@@ -4104,11 +4126,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "publish-ai-features.zip",
-      "sha256": "61db6dd01fdeb625819d0c5a1c4eb7b9a11aec27d501fe463294f1fa8cfc33c3",
-      "size": 6111,
+      "sha256": "76753592e3a22f7c19d85ad645fc642f8798ab59216aaaf84c595d303bbc93b9",
+      "size": 6121,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/publish-ai-features/SKILL.md": "82c1d1ac073c60c3c91bb95a720344a8cf23a72c112d386c646bcde7601ba05c"
+        ".claude/skills/publish-ai-features/SKILL.md": "bfaf55c8048a37a1538299e1fcc0de083313368b8cc72940a8098665eda4e790"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/publish-ai-features.zip"
     },
@@ -4606,13 +4628,13 @@
       "installedByDefault": true,
       "source": "defaultsetup",
       "fileName": "update-ai.zip",
-      "sha256": "17d7ea1fe39d70bef5676991b26121faadf673eb1dbb62865825d95620e5bee0",
-      "size": 25167,
+      "sha256": "c7d1674aac538bf08d8beebb941e2d934c1fc54f4feac95e6bb65a69bd2c1e0a",
+      "size": 26020,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/update-ai/SKILL.md": "805c8577987e72e21e741f951ed51e0d7245d539668fa66891bc66729d002246",
-        ".claude/skills/update-ai/scripts/ezg_base.py": "bece9c38da8e3f99f36fa718bf1e48dd5b94eaf918905bb4e3d257ffd5a62eaf",
-        ".claude/skills/update-ai/scripts/tests/test_ezg_base.py": "5917c9a18a76d54c12b07fb93b7a76c85da3eb81b9a079ea93adc34de3c15cf0"
+        ".claude/skills/update-ai/SKILL.md": "28d94158ed3a818ab89e8301bf0082d2a290ee2b865f2f98d7534834dbde6259",
+        ".claude/skills/update-ai/scripts/ezg_base.py": "7d2e7814431b1e85afba8299af7374ac8ed88df09ada2dcb5b016187801c57e8",
+        ".claude/skills/update-ai/scripts/tests/test_ezg_base.py": "82f292970c0ade884cffab85ebf26a3996a1c70a53bad32d43721fe7818d4e10"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/update-ai.zip"
     },
