@@ -1152,9 +1152,9 @@ namespace FigCraftBridge.Editor.Skin
         }
 
         /// <summary>
-        ///     Moves the cells onto their FigCraft place through the padding on the side the group aligns to: the cells'
-        ///     edge on the aligned side, their centre on a centred axis (a text cell that hugs the game's text is not
-        ///     FigCraft's width, so the far edge does not say where the run sits).
+        ///     Moves the first cell onto its FigCraft place through the padding on the side the group aligns to. On the
+        ///     main axis of a centred line the run's centre is matched instead: a text cell that hugs the game's text is not
+        ///     FigCraft's width, so the first cell's start edge does not say where the run sits.
         /// </summary>
         private static void FitPadding(Ctx ctx, LayoutGroup group, List<RectTransform> dsts, List<RectTransform> srcs)
         {
@@ -1165,9 +1165,10 @@ namespace FigCraftBridge.Editor.Skin
             for (var round = 0; round < 2; round++)
             {
                 Settle((RectTransform)ctx.GameRoot);
-                Rect now = Union(g, dsts), fig = Union(g, srcs);
-                var dx = Mathf.RoundToInt(col == 0 ? fig.xMin - now.xMin : col == 1 ? fig.center.x - now.center.x : fig.xMax - now.xMax);
-                var dy = Mathf.RoundToInt(row == 0 ? fig.yMax - now.yMax : row == 1 ? fig.center.y - now.center.y : fig.yMin - now.yMin);
+                Rect now = LocalRect(g, dsts[0]), fig = LocalRect(g, srcs[0]);
+                Rect runNow = Union(g, dsts), runFig = Union(g, srcs);
+                var dx = Mathf.RoundToInt(col == 1 && group is HorizontalLayoutGroup ? runFig.center.x - runNow.center.x : fig.xMin - now.xMin);
+                var dy = Mathf.RoundToInt(row == 1 && group is VerticalLayoutGroup ? runFig.center.y - runNow.center.y : fig.yMax - now.yMax);
                 if (dx == 0 && dy == 0) return;
 
                 var p = group.padding;

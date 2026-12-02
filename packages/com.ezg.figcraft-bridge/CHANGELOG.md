@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.46] - 2026-12-03
+### Fixed
+- **Skin: the run-centre padding fit of 0.1.45 applies to the main axis of a centred line only.** 0.1.45 matched the
+  cells' centre on every centred axis and the aligned edge of all the cells on start / end axes, so a row whose game
+  cells are taller than FigCraft's (a money bar in a button) got a new vertical shift (padding top / bottom 10 / −10).
+  Cross axes and start / end alignment keep the first cell's edge again, as up to 0.1.44.
+
 ## [0.1.45] - 2026-12-03
 ### Fixed
 - **A shape drawn while the screen pass batches imports keeps its sprite.** The screen pass places instances inside
