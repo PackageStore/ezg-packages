@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityFigmaBridge.Editor.FigmaApi;
@@ -42,7 +43,7 @@ namespace UnityFigmaBridge.Editor.Nodes
             var sides = FrameShapeSprite.StrokeSides(node) * share;
             var box = node.absoluteBoundingBox;
             var inner = Rect.MinMaxRect(box.x + sides.x, box.y + sides.y, box.x + box.width - sides.z, box.y + box.height - sides.w);
-            return CoveredBy(node.children, inner, SearchDepth);
+            return CoveredBy(node.children, inner, SearchDepth) || CoveredTogether(node.children, inner);
         }
 
         /// <summary>
@@ -167,6 +168,61 @@ namespace UnityFigmaBridge.Editor.Nodes
                 if (CoveredBy(child.children, inner, depth - 1)) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        ///     True when opaque fills below the node cover the box inside the stroke between them, each cut
+        ///     by the frames that clip it (an art image moved up inside a clipping mask, with a cloud
+        ///     covering the strip the art leaves at the bottom). No one of them covers the box, so
+        ///     <see cref="CoveredBy" /> says no, and a UI.Shadow on the stroke ring left a gap of the
+        ///     offset minus the stroke between the stroke and the shadow.
+        /// </summary>
+        private static bool CoveredTogether(Node[] children, Rect inner)
+        {
+            var area = Rect.MinMaxRect(inner.xMin + Tolerance, inner.yMin + Tolerance, inner.xMax - Tolerance, inner.yMax - Tolerance);
+            if (area.width <= 0f || area.height <= 0f) return false;
+            var parts = new List<Rect>();
+            CollectFills(children, area, SearchDepth, parts);
+            if (parts.Count == 0) return false;
+
+            var xs = new List<float> { area.xMin, area.xMax };
+            var ys = new List<float> { area.yMin, area.yMax };
+            foreach (var part in parts)
+            {
+                xs.Add(part.xMin);
+                xs.Add(part.xMax);
+                ys.Add(part.yMin);
+                ys.Add(part.yMax);
+            }
+            xs.Sort();
+            ys.Sort();
+            for (var i = 0; i + 1 < xs.Count; i++)
+            {
+                if (xs[i + 1] - xs[i] < 0.01f) continue;
+                for (var j = 0; j + 1 < ys.Count; j++)
+                {
+                    if (ys[j + 1] - ys[j] < 0.01f) continue;
+                    var centre = new Vector2((xs[i] + xs[i + 1]) * 0.5f, (ys[j] + ys[j + 1]) * 0.5f);
+                    if (!parts.Exists(part => part.Contains(centre))) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>The boxes of the opaque fills below, cut by <paramref name="clip"/> and by each frame that clips its content.</summary>
+        private static void CollectFills(Node[] children, Rect clip, int depth, List<Rect> parts)
+        {
+            if (children == null || depth <= 0) return;
+            foreach (var child in children)
+            {
+                if (child == null || !child.visible || child.isMask || child.opacity < 0.99f || child.absoluteBoundingBox == null) continue;
+                var box = child.absoluteBoundingBox;
+                var part = Rect.MinMaxRect(Mathf.Max(clip.xMin, box.x), Mathf.Max(clip.yMin, box.y),
+                    Mathf.Min(clip.xMax, box.x + box.width), Mathf.Min(clip.yMax, box.y + box.height));
+                if (part.width <= 0f || part.height <= 0f) continue;
+                if (DrawsFill(child, true)) parts.Add(part);
+                CollectFills(child.children, child.clipsContent ? part : clip, depth - 1, parts);
+            }
         }
 
         /// <summary>A visible fill that draws; <paramref name="opaque"/> also asks for a solid one to be opaque.</summary>

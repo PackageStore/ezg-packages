@@ -539,6 +539,14 @@ namespace UnityFigmaBridge.Editor.FigmaApi
         ///     every file (new bytes, current settings) and the second applies the sprite settings,
         ///     reimporting only the files whose settings changed.
         /// </summary>
+        /// <summary>
+        ///     Import image files another tool wrote at the paths an import would download them to,
+        ///     with the importer settings a download gets (wrap mode, sprite settings, slicing border).
+        /// </summary>
+        internal static void ImportFilesOnDisk(List<FigmaDownloadQueueItem> items, UnityFigmaBridgeSettings settings,
+            HashSet<string> tiledImageRefs, HashSet<string> repeatNodeIds) =>
+            ImportDownloadedTextures(items.Where(item => File.Exists(item.FilePath)).ToList(), settings, tiledImageRefs, repeatNodeIds);
+
         private static void ImportDownloadedTextures(List<FigmaDownloadQueueItem> writtenItems, UnityFigmaBridgeSettings settings,
             HashSet<string> tiledImageRefs, HashSet<string> repeatNodeIds)
         {

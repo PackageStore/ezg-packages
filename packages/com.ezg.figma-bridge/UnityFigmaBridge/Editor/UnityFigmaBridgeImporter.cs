@@ -28,7 +28,7 @@ namespace UnityFigmaBridge.Editor
     /// <summary>
     ///  Manages Figma importing and document creation
     /// </summary>
-    public static class UnityFigmaBridgeImporter
+    public static partial class UnityFigmaBridgeImporter
     {
         /// <summary>Package version, written into sidecars so a stale one can be told apart.</summary>
         public const string PACKAGE_VERSION = "0.3.1";

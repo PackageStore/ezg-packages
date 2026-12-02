@@ -85,8 +85,10 @@ namespace UnityFigmaBridge.Editor.Utils
 
         /// <summary>
         ///     The part of the bitmap a STRETCH fill shows: <c>imageTransform</c> maps the node's unit box
-        ///     into the image's unit box. Only an axis-aligned crop that stays inside the image is cut;
-        ///     a fill zoomed out past the image edge or rotated keeps the whole bitmap.
+        ///     into the image's unit box. An axis-aligned crop inside the image is cut from it; one that
+        ///     reaches past the image edge (a banner art cropped across and nudged up by 1 %, a sprite
+        ///     zoomed out to stand in the lower part of its box) is cut the same way with the part past the
+        ///     edge left transparent, as Figma draws it. A rotated fill keeps the whole bitmap.
         /// </summary>
         private static bool TryGetStretchCrop(string fillPath, Paint fill, out string cropPath, out RectInt rect)
         {
@@ -96,8 +98,9 @@ namespace UnityFigmaBridge.Editor.Utils
             if (m == null || m.GetLength(0) < 2 || m.GetLength(1) < 3) return false;
             if (Mathf.Abs(m[0, 1]) > 1e-4f || Mathf.Abs(m[1, 0]) > 1e-4f || m[0, 0] <= 0f || m[1, 1] <= 0f) return false;
             const float edge = 1e-3f;
-            if (m[0, 2] < -edge || m[1, 2] < -edge || m[0, 2] + m[0, 0] > 1f + edge || m[1, 2] + m[1, 1] > 1f + edge) return false;
             if (!TryGetImageSize(fillPath, out var image)) return false;
+            if (m[0, 2] < -edge || m[1, 2] < -edge || m[0, 2] + m[0, 0] > 1f + edge || m[1, 2] + m[1, 1] > 1f + edge)
+                return TryGetPaddedCrop(fillPath, m, image, out cropPath, out rect);
 
             var x = Mathf.Clamp(Mathf.RoundToInt(m[0, 2] * image.x), 0, image.x - 1);
             var top = Mathf.Clamp(Mathf.RoundToInt(m[1, 2] * image.y), 0, image.y - 1);
@@ -111,6 +114,32 @@ namespace UnityFigmaBridge.Editor.Utils
             cropPath = $"{directory}/{Path.GetFileNameWithoutExtension(fillPath)}_crop-{x}-{top}-{width}x{height}.png";
             return true;
         }
+
+        /// <summary>
+        ///     A STRETCH crop that reaches past the bitmap: the rect, in texture pixels (rows bottom up), may lie
+        ///     partly outside the image; <see cref="Region" /> leaves that part transparent. A box showing the
+        ///     whole bitmap (within a pixel), no pixel of it, or more than four times it keeps the bitmap.
+        /// </summary>
+        private static bool TryGetPaddedCrop(string fillPath, float[,] m, Vector2Int image, out string cropPath, out RectInt rect)
+        {
+            cropPath = null;
+            rect = default;
+            var x = Mathf.RoundToInt(m[0, 2] * image.x);
+            var top = Mathf.RoundToInt(m[1, 2] * image.y);
+            var width = Mathf.Max(1, Mathf.RoundToInt(m[0, 0] * image.x));
+            var height = Mathf.Max(1, Mathf.RoundToInt(m[1, 1] * image.y));
+            if (Mathf.Abs(x) <= 1 && Mathf.Abs(top) <= 1 && Mathf.Abs(width - image.x) <= 1 && Mathf.Abs(height - image.y) <= 1) return false;
+            if (width > image.x * 4 || height > image.y * 4) return false;
+            if (x >= image.x || top >= image.y || x + width <= 0 || top + height <= 0) return false;
+
+            rect = new RectInt(x, image.y - top - height, width, height);
+            var directory = Path.GetDirectoryName(fillPath)?.Replace('\\', '/');
+            cropPath = $"{directory}/{Path.GetFileNameWithoutExtension(fillPath)}_crop-{Signed(x)}-{Signed(top)}-{width}x{height}.png";
+            return true;
+        }
+
+        /// <summary>A crop offset for a file name: "m" for minus, so a name never holds "--".</summary>
+        private static string Signed(int value) => value < 0 ? "m" + -value : value.ToString();
 
         private static bool WriteCrop(string fillPath, string cropPath, RectInt rect)
         {
@@ -139,11 +168,20 @@ namespace UnityFigmaBridge.Editor.Utils
             return true;
         }
 
+        /// <summary>The pixels of rect (rows bottom up); the part of rect outside the source is transparent.</summary>
         private static Color32[] Region(Color32[] pixels, int sourceWidth, RectInt rect)
         {
             var region = new Color32[rect.width * rect.height];
+            var sourceHeight = pixels.Length / sourceWidth;
+            var from = Mathf.Max(0, rect.x);
+            var to = Mathf.Min(sourceWidth, rect.x + rect.width);
+            if (to <= from) return region;
             for (var row = 0; row < rect.height; row++)
-                Array.Copy(pixels, (rect.y + row) * sourceWidth + rect.x, region, row * rect.width, rect.width);
+            {
+                var sourceRow = rect.y + row;
+                if (sourceRow < 0 || sourceRow >= sourceHeight) continue;
+                Array.Copy(pixels, sourceRow * sourceWidth + from, region, row * rect.width + from - rect.x, to - from);
+            }
             return region;
         }
 

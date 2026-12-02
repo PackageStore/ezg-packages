@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.8.37] - 2026-12-02
+### Added
+- **Offline re-import with files fetched outside Unity.** For an Editor that has no Figma token,
+  `UnityFigmaBridgeImporter.WriteOfflineDownloadPlan(path)` writes as JSON every image fill and server
+  render the cached document needs that is missing, out of date or stale on disk, with the path the
+  import reads it from (and `use_absolute_bounds` for renders). A tool that can reach the REST API
+  downloads them there; `ImportOfflineDownloads(path)` gives them the importer settings a download gets,
+  `SyncDocumentOffline()` rebuilds, and `RecordOfflineRenders(path)` marks the renders current so the
+  next online Sync reuses them. No request reaches Figma from Unity.
+
+### Fixed
+- **A cropped STRETCH image fill that reaches past its bitmap is cropped too.** `ImageFillCover` cut a
+  STRETCH crop only when `imageTransform` stayed inside the image, so a banner art cropped to 95 % of
+  its width and nudged up 1 % (8 rows above the bitmap, hidden by the banner's mask) showed the whole
+  bitmap: the boss, the minions and the lava fall came out smaller and moved toward the centre, and a
+  sprite zoomed out to stand in the lower part of its box was stretched over the whole box. Such a fill
+  now gets its crop, `<fill>_crop-<x>-<y>-<w>x<h>.png` (a negative offset written `m<n>`), with the
+  part past the bitmap left transparent, as Figma draws it. A crop that shows the whole bitmap within a
+  pixel, no pixel of it, or more than four times it, and a rotated fill, keep the bitmap as before;
+  crops inside the image are cut exactly as before.
+- **A stroke-only card whose inside is filled by several children casts its whole shadow.** The box
+  shadow of `ContentShadow` was drawn only when one child alone covered the box inside the stroke. A
+  card whose art is moved up inside its clipping mask, with a cloud covering the strip the art leaves
+  at the bottom, fell back to a `UI.Shadow` of the hollow stroke ring: shifted by the offset, the ring
+  showed only offset minus stroke below the card, leaving a strip of background between the stroke and
+  the shadow. The opaque fills below the node, each cut by the frames that clip it, now count together
+  (`CoveredTogether`).
+
 ## [0.8.36] - 2026-11-30
 ### Fixed
 - **A TILE image fill is tiled as Figma tiles it.** Figma lays tiles of the image's pixels times the
