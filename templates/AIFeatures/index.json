@@ -36,13 +36,13 @@
       "id": "Scripts",
       "name": "Scripts",
       "description": "Script hỗ trợ mà skill/command gọi tới.",
-      "count": 49
+      "count": 52
     },
     {
       "id": "Skills",
       "name": "Skills",
       "description": "Playbook Claude tự nạp khi task khớp mô tả.",
-      "count": 56
+      "count": 58
     },
     {
       "id": "Templates",
@@ -182,11 +182,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "task-planner.zip",
-      "sha256": "76ccd77b1edb9700b6f4ca655ac90c72e053df4bbff99797be583b4610e2111b",
-      "size": 4592,
+      "sha256": "532e3c0521d5de02af44a41e1107d67656d91e77d7f303c902fc6910fb1f6d8c",
+      "size": 5158,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/task-planner.md": "cc5e052b5ad6e1f86a6b59482cf6927ebd9581c0238885aa3e673fc3fa90e68b"
+        ".claude/agents/task-planner.md": "c7bf81cef257f38e38f792a2a83210d66c5367adff53b49c04e6b85199941e79"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/task-planner.zip"
     },
@@ -842,11 +842,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "mcp.json.zip",
-      "sha256": "acbaf19f77565db9fa7aca046e48652e63853df9ad46f9cd61ecfdad91b38451",
-      "size": 445,
+      "sha256": "4e2f514e44b80465d3c875328a4493897649201a0582c56a0f6b59fc7a4a5049",
+      "size": 453,
       "ownership": "merge",
       "fileHashes": {
-        ".mcp.json": "3c19ef28cc4a1d0414600eea868e1588935a39f6a7a9537dbf3d87ea4751e5fa"
+        ".mcp.json": "d16193d218289c054dac0bd55ad7ffaa7b2d46e8ab7a4a5a0e96d07e6c715df6"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/mcp.json.zip"
     },
@@ -886,11 +886,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "CLAUDE.md.zip",
-      "sha256": "d75cf9e6eaa413fea93648dd55e03a16a37e8a3331bb1b01bada63fc999a4c7b",
-      "size": 8402,
+      "sha256": "ef9d5259c704cf6583134ca21ebf399bde82eccd171b226b7cace5d1b9887fd0",
+      "size": 8433,
       "ownership": "base",
       "fileHashes": {
-        "CLAUDE.md": "1eeb75b0d5bf4e650bf1d34a8aaa3c47bc947dba2df01a553dab74f2bbb36e92"
+        "CLAUDE.md": "a989a1ee954d3fcace80bcdc5602f2cba58dd2baf22e75dcac0cb1bfe7730a7b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/CLAUDE.md.zip"
     },
@@ -952,11 +952,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "backlog-system.zip",
-      "sha256": "4d02f223051f74284f538be9bcbe2155e968e9cfc605d0f67085e972c4518093",
-      "size": 8967,
+      "sha256": "fd38d1b6e71cf286ddbff038af40d1977457d0be1f68cfdf1f058e123ae7b7a0",
+      "size": 11910,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/backlog-system.md": "4ef614385e5bd3f02ef077a8226dc6fb056b8f7aa41fdba15824cd8f4799b031"
+        ".claude/docs/backlog-system.md": "657002fe41f2b8c4ae09c20d46c59f78af62b85580ec2b4696c3b88285aaf17b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/backlog-system.zip"
     },
@@ -1054,11 +1054,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "discord-notification.zip",
-      "sha256": "aba39601ddb234d745fae775127ffb8d17915727ed60aed1abc080806f7798d8",
-      "size": 3467,
+      "sha256": "09420a4d5e56637e6ba4835dad2c0231a0b5864c0692f841b115ce44023d0f77",
+      "size": 3676,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/discord-notification.md": "8292db2b5fa0fb0a54e24ca9743656033f56593026104e804f9abbecb079d989"
+        ".claude/docs/discord-notification.md": "785b98fea7db040cab0d59b0c637a1707329f1fd9f2a920bb07be5cc0b34bb20"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/discord-notification.zip"
     },
@@ -1560,11 +1560,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "project-structure.zip",
-      "sha256": "520072549b308cb66ea5ff26ffde55cbb509b1cf99903d5faf82007ea86cdecf",
-      "size": 1815,
+      "sha256": "d56a168c2b9d6e9ba8ab9c185568a5673d02cb5d69c944db94f9506dc2069fbe",
+      "size": 1898,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/project-structure.md": "7d115e48186a398e5dd25e15e0a60a3ef93bb8d9561ca73b69e7d4a7c379cdf3"
+        ".claude/rules/project-structure.md": "2778a986950457811fe31fb8224936918a4007ffc07afbd22ca583bdb8f0e4de"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/project-structure.zip"
     },
@@ -1833,6 +1833,50 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/bughub-watch.py.zip"
     },
     {
+      "id": "Scripts/campaign-simple.py",
+      "name": "campaign-simple.py",
+      "category": "Scripts",
+      "description": "Lõi của /campaign-simple: planner viết chuỗi task prompt + test spec, mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate khách quan compile + cả bộ EditMode/PlayMode + preflight rồi commit. Cần Scripts/campaign.py cùng phiên bản và Skills/campaign-simple.",
+      "installPath": ".claude/scripts/campaign-simple.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/campaign-simple.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "campaign-simple.py.zip",
+      "sha256": "bb2194510486dbd3c0216a90efda928e2e5fed7eb8f1d06b4c26300de4abe51a",
+      "size": 38151,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/campaign-simple.py": "64d0bb3550085acd0b489c798e634b51770dec741519904e8e09c1151382ca99"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign-simple.py.zip"
+    },
+    {
+      "id": "Scripts/campaign.py",
+      "name": "campaign.py",
+      "category": "Scripts",
+      "description": "Lõi của /campaign: một controller chạy cả GDD tự động — PLAN (/planning-system headless, mỗi lượt một phase) → PROMOTE (planning-audit + promote) → EXECUTE (backlog loop) → phase kế, resume được sau mọi lần dừng. Cài cùng Skills/campaign, Scripts/planning-audit.py; Scripts/campaign-simple.py import file này (giữ hai file cạnh nhau).",
+      "installPath": ".claude/scripts/campaign.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/campaign.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "campaign.py.zip",
+      "sha256": "1ce6eeeb3e0cc2715b7b668b12cf212600b1c9c20869796211474b15fe71f960",
+      "size": 34606,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/campaign.py": "1fa3ced93b0c059bb5a620589d8c322478574a790335ace8596b32485a89b6d1"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign.py.zip"
+    },
+    {
       "id": "Scripts/codegraph-doctor.sh",
       "name": "codegraph-doctor.sh",
       "category": "Scripts",
@@ -2044,11 +2088,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "notify.ps1.zip",
-      "sha256": "07170ffc025b4ec51c3a9b5f278b4887c5b12755414c603620538b5e929955f9",
-      "size": 7877,
+      "sha256": "f308df4ac6406bf311c14a11fdfb5d112ab89791f2ccff9b927cbe29011d84ac",
+      "size": 8584,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/notify.ps1": "f5360d3dcddcc0e70a5293bddb5b52cb757b44f24822d0d8b16e4f32c0a68344"
+        ".claude/scripts/notify.ps1": "c6db567910307715cb7614b8981ce209c9d5ca79b72c916284efc4053fb9b51d"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/notify.ps1.zip"
     },
@@ -2066,13 +2110,35 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "notify.sh.zip",
-      "sha256": "f03a3860aef4fabaff2683af42bf99c5ae09de883e7fdd0f63055424e78a97c3",
-      "size": 5093,
+      "sha256": "b361d6a074bf38fd052dee859a9c89439db4d93d63b576bb907736e8e3b99bf3",
+      "size": 5724,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/notify.sh": "4e0f3b05e467fb0f2c4b7731572c35c5a93e906aa0f02acc4dbc04d996a02013"
+        ".claude/scripts/notify.sh": "715670b46a08ed351648d2975e6a3eab2796ceb4bd4832800e28a036eb4996d3"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/notify.sh.zip"
+    },
+    {
+      "id": "Scripts/planning-audit.py",
+      "name": "planning-audit.py",
+      "category": "Scripts",
+      "description": "Gate chỉ-đọc cho task planning trước khi promote: provenance (Drafted by), độ sâu (Verify, Scope control, Mobile impact, Phases/Risks), quyết định cheat + polish, trùng lặp trong batch, NN/Depends on/ownership/work item, coverage map GDD. /planning-system, /planning-task và /campaign gọi nó.",
+      "installPath": ".claude/scripts/planning-audit.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/planning-audit.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "planning-audit.py.zip",
+      "sha256": "1bf8339f7b32a42657cc116df5eb1a4590286dbd2a052ccb153ba1df1ae5512e",
+      "size": 10732,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/planning-audit.py": "ac2086c7f90a80be1110879fef693911fb4e7c7ef67b8a3605fbac29f897d9df"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/planning-audit.py.zip"
     },
     {
       "id": "Scripts/project_profile.py",
@@ -2176,11 +2242,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog-loop-core.ps1.zip",
-      "sha256": "1352b2b07a8e1786ee10eb48f8e9ae8f36c4a6b9878f71cf226d397af31bbd64",
-      "size": 39637,
+      "sha256": "d1717410b60eda22419342e79a6c89826d341c1ccc9d8eff270d5db8b5225f88",
+      "size": 39711,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/run-backlog-loop-core.ps1": "1cf928009e4b87eba63c7a4f90c23203eebcea529be6b844397d346a430a0a82"
+        ".claude/scripts/run-backlog-loop-core.ps1": "547c1bb83c65b7b55e60e1e5420342370c203d5bda99ec5574b592235cee2c8a"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/run-backlog-loop-core.ps1.zip"
     },
@@ -2463,7 +2529,10 @@
         ".claude/scripts/tests/test_backlog_preflight.py",
         ".claude/scripts/tests/test_bughub_wait.py",
         ".claude/scripts/tests/test_bughub_watch.py",
+        ".claude/scripts/tests/test_campaign.py",
+        ".claude/scripts/tests/test_campaign_simple.py",
         ".claude/scripts/tests/test_discord_notify.py",
+        ".claude/scripts/tests/test_planning_audit.py",
         ".claude/scripts/tests/test_polish_gate.py",
         ".claude/scripts/tests/test_preflight_twin_parity.py",
         ".claude/scripts/tests/test_project_profile.py",
@@ -2474,12 +2543,12 @@
         ".claude/scripts/tests/test_ui_spec_base_kit.py",
         ".claude/scripts/tests/test_ui_spec_pipeline.py"
       ],
-      "fileCount": 17,
+      "fileCount": 20,
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "tests.zip",
-      "sha256": "bd5a30e7baee8f18f0d50870ce8489545afe6345a764bbe74c88ba847bbcdd4f",
-      "size": 89402,
+      "sha256": "527dd8dd5269d0b2d333cc8a06a1bd8561330738e730ccf466a0abc05cc0bafd",
+      "size": 101360,
       "ownership": "base",
       "fileHashes": {
         ".claude/scripts/tests/test_auto_clear_ps1.py": "ee9ee16b2e5ee39a0043ed5ed8be237d1cb3e89d95cd39bf0cc725f3c6163fe6",
@@ -2489,7 +2558,10 @@
         ".claude/scripts/tests/test_backlog_preflight.py": "c9ecdb4fb399d8aaf8de420dcae073ca973136fa8fc7bb347c02660ad1cc0232",
         ".claude/scripts/tests/test_bughub_wait.py": "4cf351ca34f9074e613f7e93b29b3cf32ec30c7a44c1c762a3b25fd17a892979",
         ".claude/scripts/tests/test_bughub_watch.py": "b8b1da545e60268399246fa245c91166e22137512e3dda0042ef584a7e2dd245",
+        ".claude/scripts/tests/test_campaign.py": "7a8ceefebd68b23b8a9677c07ae89ae54f08fa51d1ae6ddfeee19916d7c5d4ed",
+        ".claude/scripts/tests/test_campaign_simple.py": "4024cd0645202ac8b67d7cc64902ebae7e03e237facb6537b34dc96ce73a0124",
         ".claude/scripts/tests/test_discord_notify.py": "1f70851837d2a776138a789b3331181868a91b4bc14bdf7bce3ad187841d25a1",
+        ".claude/scripts/tests/test_planning_audit.py": "3145f39ef07ec30b06f79b6f9db61e284b5a94d487bddf8fdb66401c7a2b1554",
         ".claude/scripts/tests/test_polish_gate.py": "b9c348012414bf747059fb4ea0c94c6edbe15077dbd91763da8308c28c5e58f2",
         ".claude/scripts/tests/test_preflight_twin_parity.py": "5a445f5a528293f3d281c9d61bd90d9a178b14fc356ed7a077c51b20c391bf29",
         ".claude/scripts/tests/test_project_profile.py": "8346dbd1eff547dfca51f47e20ddd2c329074adf96e1ffba20fcf9a56409a2f3",
@@ -2973,6 +3045,56 @@
         ".claude/skills/bughub-setup/SKILL.md": "6ca17c24d586359713318dee27c45c21f94397bd80d6a483396b013dc715dc59"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/bughub-setup.zip"
+    },
+    {
+      "id": "Skills/campaign",
+      "name": "campaign",
+      "category": "Skills",
+      "description": "Build the WHOLE game from the GDD on autopilot. A bare `/campaign` runs everything with no questions - designs the full GDD through /planning-system (every module, coverage map, phases of <=20 work items), grounds ONLY the next phase into tasks, promotes them, runs the backlog loop until that phase is done, then plans the next phase, and so on until every coverage row has a task and the queue is empty. Unattended (owner-delegated decisions by default, no confirmations); survives power cuts, closed windows, crashes and usage limits - calling /campaign again resumes exactly where the work is. Core = .claude/scripts/campaign.py (Windows, macOS, Linux). Also `/campaign status | stop [--now] | config key=value ... | ask | auto | doctor`. Use when the user says \"/campaign\", \"build the whole game from the GDD\", \"run the full GDD automatically\", \"plan and run every phase\", \"continue / resume the campaign\", \"campaign status\", \"chạy campaign\", \"build cả game từ GDD\", \"chạy hết GDD tự động\" (or the same request in any language). Not for the game's own `Campaign` player-data module (PlayerDataManager.Campaign) — that is game code.",
+      "installPath": ".claude/skills/campaign",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/campaign/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "campaign.zip",
+      "sha256": "d5c0f0209c4180c0c26a9f984cc25839fa7942cf580c630b889f9e0d72ae4025",
+      "size": 4825,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/campaign/SKILL.md": "ed82c54814b436dda6f6555cbb0d50128e92955417f5b9bd5ec3f610a08de4ac"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/campaign.zip"
+    },
+    {
+      "id": "Skills/campaign-simple",
+      "name": "campaign-simple",
+      "category": "Skills",
+      "description": "Lean /campaign - build the whole game from the GDD on autopilot at minimum token cost. A planner turns the GDD into a chain of self-contained task prompts with test specs (no TechSpec, no /planning-system), then one fresh session per task builds it and writes its tests; the gates are objective only - Unity compile check, the whole EditMode + PlayMode test suite (regression of every earlier task + a boot smoke) and the deterministic preflight, checked by the controller from the session log, then committed. Discord report as full as /campaign. Resumable, no questions. Also `/campaign-simple status | stop [--now] | retry | config key=value | doctor`. Use when the user says \"/campaign-simple\", \"campaign simple\", \"lean campaign\", \"cheap campaign\", \"chạy campaign simple\", \"campaign tiết kiệm\" (or the same request in any language).",
+      "installPath": ".claude/skills/campaign-simple",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/campaign-simple/SKILL.md",
+        ".claude/skills/campaign-simple/prompts/execute.md",
+        ".claude/skills/campaign-simple/prompts/plan.md",
+        ".claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt"
+      ],
+      "fileCount": 4,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "campaign-simple.zip",
+      "sha256": "6bd38ec0f0e4f600af14e2285d14f7303b43688f24a644a6ca6e8d99b49d31a9",
+      "size": 15149,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/campaign-simple/SKILL.md": "7dbc83098e07e2263ce4c462ed45676ec72311f52632adeee2583d9ee0673f63",
+        ".claude/skills/campaign-simple/prompts/execute.md": "05a28f95835af70ae3b877d6b8bfee63bacf0857c6fb6334917b52f7255ec9be",
+        ".claude/skills/campaign-simple/prompts/plan.md": "6a16eca7b6d8e8a83cc5daa1ed955ac2236b6d5255272398b80e78de071d889a",
+        ".claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt": "79d47fa019617851776d0a0f5a8b2270221c03eed028d8fb3598cc04fd7bd47b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/campaign-simple.zip"
     },
     {
       "id": "Skills/compile-check",
@@ -3918,7 +4040,7 @@
       "id": "Skills/planning-system",
       "name": "planning-system",
       "category": "Skills",
-      "description": "Design-first pipeline cho HỆ THỐNG MỚI LỚN (GDD/design doc nhiều phần) — validate thiết kế qua các stage trong .claude/docs/design-pipeline/ (04-feature-analysis → 05-tech-spec → 06-implementation-mapping, kèm 03-gdd-final khi economy chưa validated), rồi batch-ground mapping thành N task trong backlog/planning/ theo dependency order (mockup UI được draft + auto-approve ngay trong batch). Được dispatch tự động bởi /planning-task STEP 0b khi phát hiện new-system; user cũng có thể gọi trực tiếp với một doc, hoặc resume bằng \"--from-mapping TechSpec/{Name}-Implementation.md\". KHÔNG touch BACKLOG.md, KHÔNG tạo todo, KHÔNG commit.",
+      "description": "Design-first pipeline cho HỆ THỐNG MỚI LỚN (GDD/design doc nhiều phần) — validate thiết kế qua các stage trong .claude/docs/design-pipeline/ (04-feature-analysis → 05-tech-spec → 06-implementation-mapping, kèm 03-gdd-final khi economy chưa validated), rồi batch-ground mapping thành N task trong backlog/planning/ theo dependency order (mockup UI được draft + auto-approve ngay trong batch). Mọi body task M/L/HYBRID đến từ subagent task-planner (không bao giờ sinh hàng loạt bằng script/template, kể cả khi owner ủy quyền); mỗi batch lặp .claude/scripts/planning-audit.py (provenance, độ sâu, trùng lặp, NN/deps/ownership/work-item/GDD coverage) + backlog-ops lint tới khi sạch; >20 work item khi quyết định đã được ủy quyền thì tự chia phase ≤20. /campaign chạy skill này headless, mỗi lượt một phase. Được dispatch tự động bởi /planning-task STEP 0b khi phát hiện new-system; user cũng có thể gọi trực tiếp với một doc, hoặc resume bằng \"--from-mapping TechSpec/{Name}-Implementation.md\". KHÔNG touch BACKLOG.md, KHÔNG tạo todo, KHÔNG commit.",
       "installPath": ".claude/skills/planning-system",
       "isDirectory": true,
       "files": [
@@ -3928,11 +4050,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "planning-system.zip",
-      "sha256": "bf9e3ee1bdc8c3cac15a89a6ecfd00c9758b220f8bd937fcc5eaaa008ece385c",
-      "size": 8706,
+      "sha256": "537d5aebd3d17bb0c51feb03ea3ee393b616b8e9d1a8966d209a41b2633ab60a",
+      "size": 11810,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/planning-system/SKILL.md": "541d80ddfb86a40a9f30dec30f4fad5d96a3d107d641a78e0fb7e51d7d9c0a37"
+        ".claude/skills/planning-system/SKILL.md": "c78ebdfa2420c3a1681d52d7dcdef15f7eb8aca8d76a23e450078f414560213a"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/planning-system.zip"
     },
@@ -3940,7 +4062,7 @@
       "id": "Skills/planning-task",
       "name": "planning-task",
       "category": "Skills",
-      "description": "Capture a new task into backlog/planning/ with full triage + spec (DO NOT touch BACKLOG.md). Used when the user says \"planning task\" / \"plan task\" / \"create planning task\" / \"draft task\" / \"create task X\". Multiple agents can run in parallel — the filename uses a timestamp, so it is unique. To PICK a planning task into BACKLOG.md, use /add-to-backlog. When intent is unclear between the two skills, confirm with the user first.",
+      "description": "Capture a new task into backlog/planning/ with full triage + spec (DO NOT touch BACKLOG.md). Used when the user says \"planning task\" / \"plan task\" / \"create planning task\" / \"draft task\" / \"create task X\". Multiple agents can run in parallel — the filename uses a timestamp, so it is unique. Every task records its provenance (Drafted by) and passes .claude/scripts/planning-audit.py (provenance + depth gate) before it is reported. To PICK a planning task into BACKLOG.md, use /add-to-backlog. When intent is unclear between the two skills, confirm with the user first.",
       "installPath": ".claude/skills/planning-task",
       "isDirectory": true,
       "files": [
@@ -3950,11 +4072,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "planning-task.zip",
-      "sha256": "63f03de4a6c3bd568ccd8d26426e02e3cf2236fbe529d749d9e488fa600c91e1",
-      "size": 14170,
+      "sha256": "ca2098b3f21db313f7d139bc5959353d969ecb6e5b5cab062c266af48fdd9ef0",
+      "size": 15306,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/planning-task/SKILL.md": "dbceb4d2c557e1a608afa428a08d8440a26a8fd5702816cef180d7575011b963"
+        ".claude/skills/planning-task/SKILL.md": "a3c5f0acf871da1113aad3b7fcf901de843e48899900c73b791cb0ee7f47162f"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/planning-task.zip"
     },
@@ -4746,11 +4868,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "_TEMPLATE_L.zip",
-      "sha256": "22dcce793cbb44cc694d358df50cc772d23aefe39038d55c1cdd801a4618c07c",
-      "size": 3414,
+      "sha256": "cc8f911a264547c522e63771e06708f2b85a63bb222a251bc662a166185cf116",
+      "size": 4092,
       "ownership": "base",
       "fileHashes": {
-        ".claude/backlog-templates/_TEMPLATE_L.md": "d2f041cd96d3b8600649436d5df973de6321daa52a397d352f48928fd298fa68"
+        ".claude/backlog-templates/_TEMPLATE_L.md": "559e6d6f8c688ce66813f6b128d11612d77957b71af15a964d4c97495ce2b266"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Templates/_TEMPLATE_L.zip"
     },
@@ -4768,11 +4890,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "_TEMPLATE_M.zip",
-      "sha256": "39b8f5943abe08d35e8321199404db71c86d20b91f959cb2fddfe6f6e00455cc",
-      "size": 3021,
+      "sha256": "79d70d37715ac25f82611f688e857091f5e78c60793bb7ce6a7801d0172f5fc2",
+      "size": 3732,
       "ownership": "base",
       "fileHashes": {
-        ".claude/backlog-templates/_TEMPLATE_M.md": "14cd1a8ee3b1543ddfe00ae42a67f3cd24151538d89b102177ca42a2419fec82"
+        ".claude/backlog-templates/_TEMPLATE_M.md": "97c4f61e5191d3314918abe2df04bcbc89406b8abea905bb9808152c5c00aa92"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Templates/_TEMPLATE_M.zip"
     },
@@ -4790,11 +4912,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "_TEMPLATE_S.zip",
-      "sha256": "020c2a4ff26251a26a5c0590bd000a737c87f8571c97dd5eb19439c0b2c325a5",
-      "size": 1267,
+      "sha256": "7421a0d3b7ab3f5bcdac8ae84f8582312e42f3ea242922a282fc3dd6876f7778",
+      "size": 1284,
       "ownership": "base",
       "fileHashes": {
-        ".claude/backlog-templates/_TEMPLATE_S.md": "73b134a067a1bb0b12870e0851b096093c65808a5be14d2c0267c9a846d2437b"
+        ".claude/backlog-templates/_TEMPLATE_S.md": "d8c8714a2f949f962179213ea3af71ddc7800ea1ab8d450105fba17ce2ea774f"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Templates/_TEMPLATE_S.zip"
     },
@@ -4834,11 +4956,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "_TEMPLATE_XS.zip",
-      "sha256": "a9d614600c423e13dafb7110759243c790d11fa91f49af7da5d570629d1ffde2",
-      "size": 745,
+      "sha256": "c6ee95e093a451b889621d7f185432ca9f5b975aaf16b614aa548a681f26dbd2",
+      "size": 764,
       "ownership": "base",
       "fileHashes": {
-        ".claude/backlog-templates/_TEMPLATE_XS.md": "a7158ac8d8bb6fd1c0dd1ec5d428aa774fc9bfe86dd9c468a4c3f66641cbdd16"
+        ".claude/backlog-templates/_TEMPLATE_XS.md": "1b8c43d9e4d08262967c571d9e709b966223e164599b9af41433ea48b3de2c7b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Templates/_TEMPLATE_XS.zip"
     },
