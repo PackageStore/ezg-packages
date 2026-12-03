@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.49] - 2026-12-03
+### Added
+- **The agent loop tools a game built around the bridge needs, moved in from a game project and made neutral** (paths,
+  sizes and floors are flags; README § Agent loop tools):
+  - `FigCraftBridge.Editor.Capture.UiCapture`: a UGUI tree to JSON (rects, sprites + 9-slice, texts with glyph ink box,
+    effects, alpha, prefab chains); prefabs headless (`FCB_CAPTURE_JOB`) or the live tree in play mode (`WalkLive`).
+  - `FigCraftBridge.Editor.Capture.UiStateShots`: proof shots of a screen state in play mode at the design size, plus
+    Device Simulator devices on request, waiting for the player screen and safe area to match; the Game view size is
+    found or added by width × height instead of a per-machine size index.
+  - `Tools~/figcraft_text_clearance.py`: text clearance gate over captures (gap to the face, off-centre, outside the
+    box, icon overlap).
+  - `Tools~/figcraft_kitlib.py` (`add`, `publish`, `update`, `relink`, `restore`): kit library work that puts back the
+    skin tags and own text styles FigCraft drops from instance children on a master edit or a library update.
+  - `Tools~/figcraft_bindtags.py`: `bind` / `component` tags for a code-wired screen from a dry-run skin's field list.
+- **`figcraft_skin.py --git-add`**: stages the untracked sprites, materials and assets the saved game prefabs point to.
+
 ## [0.1.48] - 2026-12-03
 ### Added
 - **Skin: a `component` tag that names `HorizontalLayoutGroup` / `VerticalLayoutGroup` sets that group from the layer's own

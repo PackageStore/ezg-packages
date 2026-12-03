@@ -13,12 +13,16 @@ or deleted. Steps: job JSON from `figcraft-cli convert` -> ONE Unity pass (FigCr
 import the screens unless --no-import, every --file in turn; skin; --after <static method>) in the Editor open on the
 project, else one batch Unity -> put back what Unity rewrote -> print the reports (<output>/<screen>.report.json). Exit 0 only when every tagged layer
 was found in both prefabs, every bind was set and the game prefabs keep no reference into the import folder; 1 when a screen failed;
-2 when it could not run. Run at the Unity project root.
+2 when it could not run. Run at the Unity project root. --git-add stages the untracked sprites, materials and
+assets the saved game prefabs point to, so the prefab never lands without them.
 """
 import argparse
 import collections
+import glob
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 
@@ -32,6 +36,12 @@ OUT_DIR = "Library/FigCraftBridge/skin"
 DOC_JSON = "Library/FigCraftBridge/skin-convert.json"
 DEFAULT_TIMEOUT = 300
 IGNORE_MARKER = "[ignore]"
+STAGE_EXT = (".png", ".jpg", ".jpeg", ".tga", ".psd", ".mat", ".asset")
+# A new .mat / .asset can point on to a new image (a text material, a preset): read on through it
+YAML_EXT = (".mat", ".asset", ".prefab", ".spriteatlas")
+GUID_REF = re.compile(r"guid: ([0-9a-f]{32}), type: [23]\}")
+META_GUID = re.compile(r"^guid:\s*([0-9a-f]{32})", re.M)
+BUILTIN_GUID = re.compile(r"^0{16}[0-9a-f]0{15}$")
 
 
 def log(msg):
@@ -143,6 +153,71 @@ def print_report(output, screen):
     return r.get("ok", False), r
 
 
+def git(*args):
+    return subprocess.run(["git"] + list(args), capture_output=True, text=True, check=True).stdout
+
+
+def stage_skin_assets(output, since):
+    """git add the untracked images / .mat / .asset (+ .meta, + the .meta of new folders) that the game prefabs saved
+    in this run point to, read on through new .mat / .asset files. A sprite left untracked is a white box on every other
+    checkout, so it goes in with the prefab."""
+    prefabs = set()
+    for path in glob.glob(os.path.join(output, "*.report.json")):
+        if os.path.getmtime(path) < since:
+            continue
+        r = fi.read_json(path)
+        if r.get("ok") and not r.get("dryRun") and r.get("game"):
+            prefabs.add(r["game"])
+    if not prefabs:
+        return
+    pool = {}
+    for path in git("ls-files", "-z", "--others", "--exclude-standard", "--", "Assets").split("\0"):
+        if path.endswith(".meta"):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    m = META_GUID.search(fh.read(400))
+            except OSError:
+                continue
+            if m:
+                pool[m.group(1)] = path[:-5]
+    found, odd, queue, seen = set(), set(), sorted(prefabs), set()
+    while queue:
+        src = queue.pop()
+        if src in seen:
+            continue
+        seen.add(src)
+        try:
+            with open(src, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        for g in set(GUID_REF.findall(text)):
+            asset = pool.get(g)
+            if not asset or BUILTIN_GUID.match(g):
+                continue
+            (found if asset.lower().endswith(STAGE_EXT) else odd).add(asset)
+            if asset.lower().endswith(YAML_EXT):
+                queue.append(asset)
+    files = set()
+    for asset in found:
+        files.update((asset, asset + ".meta"))
+        folder = os.path.dirname(asset)
+        while folder.startswith("Assets/") and os.path.exists(folder + ".meta") \
+                and not git("ls-files", "--", folder + ".meta").strip():
+            files.add(folder + ".meta")
+            folder = os.path.dirname(folder)
+    files = sorted(f for f in files if os.path.exists(f))
+    if files:
+        subprocess.run(["git", "add", "--"] + files, check=True)
+        log(f"git add {len(files)} untracked file(s) the {len(prefabs)} skinned prefab(s) point to:")
+        for f in files:
+            print(f"    + {f}")
+    else:
+        log(f"git add: the {len(prefabs)} skinned prefab(s) point to no untracked file")
+    for asset in sorted(odd):
+        log(f"WARNING untracked, referenced by a skinned prefab, not added (unknown extension): {asset}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", help="frame names, comma separated")
@@ -174,6 +249,8 @@ def main():
     ap.add_argument("--build-target", help="-buildTarget for Unity")
     ap.add_argument("--restore", action="append", default=[], help="path Unity rewrites on open: put back from git")
     ap.add_argument("--clean", action="append", default=[], help="path deleted before and after the run")
+    ap.add_argument("--git-add", action="store_true",
+                    help="git add the untracked images / materials / assets the saved game prefabs point to")
     ap.add_argument("--json", help="also write the result to this file")
     args = ap.parse_args()
     os.chdir(args.project)
@@ -243,6 +320,7 @@ def main():
                 or "error CS" in line or "Scripts have compiler errors" in line:
             print(f"  {t:6.1f} {line.rstrip()}", flush=True)
 
+    t_run = time.time()
     request = {"imports": imports, "skinJob": os.path.abspath(job_path), "after": args.after or ""}
     run, elapsed, where = fi.run_request(request, args.timeout, args.unity, args.build_target, "skin", on_line,
                                          use_editor=not args.batch)
@@ -276,6 +354,9 @@ def main():
         reports[s] = r
     if run.get("error"):
         log(f"error: {run['error']}")
+    # A prefab saved (report ok) takes its sprites along, also when a later step failed
+    if args.git_add and not args.dry_run:
+        stage_skin_assets(args.output, t_run)
     exit_code = 0 if ok else 1
     seconds = {"prepare (convert, job)": round(t_prep, 1),
                "import": round(sum(run.get("importSeconds") or []), 1), "skin": round(run.get("skinSeconds", 0), 1),

@@ -130,11 +130,53 @@ bind and component errors, references left in the import folder, made nodes, bin
 orphans, warnings, layout notes, turned-off graphics, rect error). Exit 0 = every tag found, every bind set and no
 reference left; 1 = a screen failed (its prefab is not saved); 2 = could not run. `--keep-name`
 (game node names never touched), `--wrap-min-lines`, `--restore`, `--clean`, `--build-target`, `--json` as above.
+`--git-add` stages the untracked sprites, materials and assets the saved game prefabs point to (read on through new
+`.mat` / `.asset` files), so a skinned prefab never lands without its art (a white box on every other checkout).
 Both scripts run in ONE Unity pass (`FigCraftBridge.Editor.Batch.FigCraftPipeline`: imports of every `--file`,
 the skin, an `--after` static method): with the project open in an Editor they drop a request in
 `Library/FigCraftBridge/requests/` that the Editor runs when idle (not compiling, not in Play mode), else one batch
 Unity runs it (`--batch` forces that). Direct calls: `FigCraftSkin.SkinJson(jobJson)`, `FigCraftBatch.RunAsync` /
 `FigCraftBatch.Start`, `FigCraftPipeline.Start(requestPath, done)`.
+
+## Agent loop tools: tags, captures, gates, kit library
+
+The loop one screen goes through: edit the FigCraft file → skin → shoot the running game → gates → review. These
+tools serve that loop; every one is headless and project-neutral (paths and floors are flags).
+
+```bash
+python3 <bridge>/Tools~/figcraft_bindtags.py Screen-A --file Design/Menus.figcraft --art-folder Assets/Game/UI/Skin [--write]
+python3 <bridge>/Tools~/figcraft_text_clearance.py Library/FigCraftBridge/capture-live/*.json [--min-v 8 --min-h 12 --center 6] [--json out.json]
+python3 <bridge>/Tools~/figcraft_kitlib.py publish --kit Design/Kit.figcraft      # then, per screen file:
+python3 <bridge>/Tools~/figcraft_kitlib.py update Design/Menus.figcraft           # takes the library update, puts lost tags back
+python3 <bridge>/Tools~/figcraft_kitlib.py relink Design/Menus.figcraft           # library paths relative again (before commit)
+python3 <bridge>/Tools~/figcraft_kitlib.py restore before.figcraft Design/Kit.figcraft [--want want.json] [--write]
+```
+
+- **`figcraft_bindtags.py`**: a screen whose game prefab was wired by code gets its `bind` / `component` tags from a
+  dry-run skin with `--list-fields` (each game field that references a prefab node → the layer that lands on that
+  node). Prints the plan; `--write` writes the tags into `--file`.
+- **`UiCapture`** (`FigCraftBridge.Editor.Capture`): a UGUI tree to JSON (rects, sprites with rect and 9-slice border,
+  texts with font, size, colour and glyph ink box, shadows, canvas-group alpha, nested prefab chains). Prefabs headless:
+  `-executeMethod FigCraftBridge.Editor.Capture.UiCapture.Run` with `FCB_CAPTURE_JOB` = a job JSON (`output`,
+  `frameWidth`, `frameHeight`, `render`, `items[] {key, prefab, keepRootSize, width, height}`); live in play mode:
+  `UiCapture.WalkLive(root, key, jsonPath)`.
+- **`UiStateShots.Run(dir, state, walkRoot, walkKey, devices, beforeShot, width, height)`**: proof of one screen state in
+  play mode, for an execute-code tool. One Game view shot at the design size (the fixed resolution is found or added
+  by size, never a per-machine index), plus a live `UiCapture` of `walkRoot` into `Library/FigCraftBridge/capture-live/`;
+  `devices` adds Device Simulator shots (`"<friendly name>#<screen index>"`; `UiStateShots.FoldedAndUnfolded` = a
+  foldable phone folded and unfolded). Each step waits until the player screen and safe area match the target and hold
+  still, hides dev overlays (`UiStateShots.HiddenNodeNames`), finishes running tweens and keeps every ScrollRect where
+  the first shot had it; `<state>.safearea.log` gives each shot's safe-area rects, `<state>.done` lists the files.
+- **`figcraft_text_clearance.py`**: the text gate over captures. Fails a text whose ink comes closer than `--min-v` /
+  `--min-h` px to the face of the button or box it sits in, sits more than `--center` px off its centre, leaves its
+  box, or overlaps an icon. Sprite faces are measured from the art (Pillow); `--insets` / `--rules` JSON give measured
+  insets or per-path floors for art the scan reads wrong. Exit 0 = clean.
+- **`figcraft_kitlib.py`**: a kit library file holds the masters; screen files hold only instances. FigCraft drops
+  instance children's plugin data (the skin tags) and per-run text styles when a master changes or a file takes a
+  library update: `update` snapshots tags and own text first, takes the update, puts them back by id or layer path
+  and reads them again (still wrong → the file is put back, exit 1; `--drop-lost` accepts layers the kit deleted).
+  `restore` does the same between two saved copies of one file after a master edit. `relink` turns absolute library
+  paths (MCP saves write them) into relative ones, mapping a path in another checkout or worktree onto this one.
 
 ## Gamma vertex colours across the project
 
@@ -276,7 +318,8 @@ Settings worth knowing:
 ## Companion skill
 
 `figcraft-to-unity` drives this package from Claude Code and checks the import against
-FigCraft's render.
+FigCraft's render; its `scripts/bridge_tool.py <script> [args]` runs a `Tools~` script of the version the project's
+manifest pins, so a project needs no wrapper of its own.
 
 ## Licence
 
