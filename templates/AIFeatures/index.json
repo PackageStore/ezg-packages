@@ -36,7 +36,7 @@
       "id": "Scripts",
       "name": "Scripts",
       "description": "Script hỗ trợ mà skill/command gọi tới.",
-      "count": 52
+      "count": 53
     },
     {
       "id": "Skills",
@@ -952,11 +952,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "backlog-system.zip",
-      "sha256": "fd38d1b6e71cf286ddbff038af40d1977457d0be1f68cfdf1f058e123ae7b7a0",
-      "size": 11910,
+      "sha256": "5ce1423b360872d2da35a242e1ba10fe83efd7768710ffbb12d30e0c7523cdf0",
+      "size": 12898,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/backlog-system.md": "657002fe41f2b8c4ae09c20d46c59f78af62b85580ec2b4696c3b88285aaf17b"
+        ".claude/docs/backlog-system.md": "0fed94298afbe57f8a1ff198e0926033ddcd749a124c210f008febf95ab545de"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/backlog-system.zip"
     },
@@ -1833,10 +1833,32 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/bughub-watch.py.zip"
     },
     {
+      "id": "Scripts/campaign_simple_ledger.py",
+      "name": "campaign_simple_ledger.py",
+      "category": "Scripts",
+      "description": "Requirement ledger của /campaign-simple (tất định, không model): trích GDD (entry JSON ezg-gdd hoặc bundle gdd.json, Markdown, CSV) thành yêu cầu nguyên tử id ổn định, field / file chưa phân loại thì dừng, dedupe bản Markdown, thứ tự build theo contract.requires, kiểm tất định từng yêu cầu trong code (param, event, save field, analytics, bảng, ngôn ngữ LocalizationData), báo cáo GDD-Coverage.md. Scripts/campaign-simple.py import nó — giữ hai file cạnh nhau.",
+      "installPath": ".claude/scripts/campaign_simple_ledger.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/campaign_simple_ledger.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "campaign_simple_ledger.py.zip",
+      "sha256": "801bf85128e491d32a784494da54b3c21de21aca8c204fe331d249fd02362f7e",
+      "size": 31544,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/campaign_simple_ledger.py": "4d21c8077cbbf247fd15c15d59024df7fe1d1d722ffd78666190f6b0a773a6fc"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign_simple_ledger.py.zip"
+    },
+    {
       "id": "Scripts/campaign-simple.py",
       "name": "campaign-simple.py",
       "category": "Scripts",
-      "description": "Lõi của /campaign-simple: planner viết chuỗi task prompt + test spec, mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate khách quan compile + cả bộ EditMode/PlayMode + preflight rồi commit. Cần Scripts/campaign.py cùng phiên bản và Skills/campaign-simple.",
+      "description": "Lõi của /campaign-simple: GDD trích thành requirement ledger (không model), planner viết task prompt phủ mọi yêu cầu + test spec, màn new-ui có mockup spec-first tự duyệt (gate Variant screen_template), mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate compile + cả bộ EditMode/PlayMode + preflight + kiểm từng yêu cầu, phiên conformance chỉ đọc trước DONE, commit chỉ file của task. Cần Scripts/campaign.py, Scripts/campaign_simple_ledger.py cùng phiên bản và Skills/campaign-simple.",
       "installPath": ".claude/scripts/campaign-simple.py",
       "isDirectory": false,
       "files": [
@@ -1846,11 +1868,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign-simple.py.zip",
-      "sha256": "bb2194510486dbd3c0216a90efda928e2e5fed7eb8f1d06b4c26300de4abe51a",
-      "size": 38151,
+      "sha256": "49dbf78022d07aea1b47511f85e9a236b4f01f074f9e01f3fccc4679ea88a240",
+      "size": 73733,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/campaign-simple.py": "64d0bb3550085acd0b489c798e634b51770dec741519904e8e09c1151382ca99"
+        ".claude/scripts/campaign-simple.py": "fe68fb31c53287976cf6a5113804fd1f623badfda8489ddcfaac20f85d36bd97"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign-simple.py.zip"
     },
@@ -2531,6 +2553,7 @@
         ".claude/scripts/tests/test_bughub_watch.py",
         ".claude/scripts/tests/test_campaign.py",
         ".claude/scripts/tests/test_campaign_simple.py",
+        ".claude/scripts/tests/test_campaign_simple_ledger.py",
         ".claude/scripts/tests/test_discord_notify.py",
         ".claude/scripts/tests/test_planning_audit.py",
         ".claude/scripts/tests/test_polish_gate.py",
@@ -2543,12 +2566,12 @@
         ".claude/scripts/tests/test_ui_spec_base_kit.py",
         ".claude/scripts/tests/test_ui_spec_pipeline.py"
       ],
-      "fileCount": 20,
+      "fileCount": 21,
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "tests.zip",
-      "sha256": "527dd8dd5269d0b2d333cc8a06a1bd8561330738e730ccf466a0abc05cc0bafd",
-      "size": 101360,
+      "sha256": "e547cb1a1155bf31ccd1ae5727cf1ecc0ca27832a7d0faedb24faa9a9e0789e4",
+      "size": 122472,
       "ownership": "base",
       "fileHashes": {
         ".claude/scripts/tests/test_auto_clear_ps1.py": "ee9ee16b2e5ee39a0043ed5ed8be237d1cb3e89d95cd39bf0cc725f3c6163fe6",
@@ -2560,6 +2583,7 @@
         ".claude/scripts/tests/test_bughub_watch.py": "b8b1da545e60268399246fa245c91166e22137512e3dda0042ef584a7e2dd245",
         ".claude/scripts/tests/test_campaign.py": "7a8ceefebd68b23b8a9677c07ae89ae54f08fa51d1ae6ddfeee19916d7c5d4ed",
         ".claude/scripts/tests/test_campaign_simple.py": "4024cd0645202ac8b67d7cc64902ebae7e03e237facb6537b34dc96ce73a0124",
+        ".claude/scripts/tests/test_campaign_simple_ledger.py": "b51cadcb357e0ded06918b00fb8d9c876e8bf56fdaa28dc9dc824f83aa97b3c8",
         ".claude/scripts/tests/test_discord_notify.py": "1f70851837d2a776138a789b3331181868a91b4bc14bdf7bce3ad187841d25a1",
         ".claude/scripts/tests/test_planning_audit.py": "3145f39ef07ec30b06f79b6f9db61e284b5a94d487bddf8fdb66401c7a2b1554",
         ".claude/scripts/tests/test_polish_gate.py": "b9c348012414bf747059fb4ea0c94c6edbe15077dbd91763da8308c28c5e58f2",
@@ -3072,26 +3096,30 @@
       "id": "Skills/campaign-simple",
       "name": "campaign-simple",
       "category": "Skills",
-      "description": "Lean /campaign - build the whole game from the GDD on autopilot at minimum token cost. A planner turns the GDD into a chain of self-contained task prompts with test specs (no TechSpec, no /planning-system), then one fresh session per task builds it and writes its tests; the gates are objective only - Unity compile check, the whole EditMode + PlayMode test suite (regression of every earlier task + a boot smoke) and the deterministic preflight, checked by the controller from the session log, then committed. Discord report as full as /campaign. Resumable, no questions. Also `/campaign-simple status | stop [--now] | retry | config key=value | doctor`. Use when the user says \"/campaign-simple\", \"campaign simple\", \"lean campaign\", \"cheap campaign\", \"chạy campaign simple\", \"campaign tiết kiệm\" (or the same request in any language).",
+      "description": "Lean /campaign - build the whole game from the GDD on autopilot without losing any of it. The GDD is extracted (no model) into a requirement ledger - one req per element of every entry field (entry JSON or the ezg-gdd gdd.json bundle), Markdown bullet / row / paragraph and CSV, every field and file classified - then a planner turns the next slice of open reqs into self-contained task prompts that cover every req (no TechSpec, no /planning-system), one fresh session per task builds them (verbatim GDD in its prompt) and reports each req with path:line evidence; gates are objective - Unity compile, the whole EditMode + PlayMode test suite, preflight, deterministic per-req checks - and read-only conformance sessions verify the rest before DONE (or DONE_WITH_OWNER_ITEMS). new-ui screens drafted + auto-approved as a spec-first mockup first (screen_template Variant gate). Scoped commits in the EZG `+ Feat:` format, global task ids, GDD-Coverage.md report, Discord report as full as /campaign. Resumable, no questions; adopts projects built by an earlier version. Also `/campaign-simple status | stop [--now] | retry | config key=value | extract | adopt | gdd add | followups | backup | doctor`. Use when the user says \"/campaign-simple\", \"campaign simple\", \"lean campaign\", \"cheap campaign\", \"chạy campaign simple\", \"campaign tiết kiệm\" (or the same request in any language).",
       "installPath": ".claude/skills/campaign-simple",
       "isDirectory": true,
       "files": [
         ".claude/skills/campaign-simple/SKILL.md",
+        ".claude/skills/campaign-simple/prompts/conform.md",
         ".claude/skills/campaign-simple/prompts/execute.md",
+        ".claude/skills/campaign-simple/prompts/mockup.md",
         ".claude/skills/campaign-simple/prompts/plan.md",
         ".claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt"
       ],
-      "fileCount": 4,
+      "fileCount": 6,
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign-simple.zip",
-      "sha256": "6bd38ec0f0e4f600af14e2285d14f7303b43688f24a644a6ca6e8d99b49d31a9",
-      "size": 15149,
+      "sha256": "50dee942901aa29de320e4f3e439b262cded5737a151872aa6988e20415c3cfc",
+      "size": 25842,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/campaign-simple/SKILL.md": "7dbc83098e07e2263ce4c462ed45676ec72311f52632adeee2583d9ee0673f63",
-        ".claude/skills/campaign-simple/prompts/execute.md": "05a28f95835af70ae3b877d6b8bfee63bacf0857c6fb6334917b52f7255ec9be",
-        ".claude/skills/campaign-simple/prompts/plan.md": "6a16eca7b6d8e8a83cc5daa1ed955ac2236b6d5255272398b80e78de071d889a",
+        ".claude/skills/campaign-simple/SKILL.md": "c9be4d87d76951e99e830116780bc625fc42a5c45167f224c96a0ea19639b495",
+        ".claude/skills/campaign-simple/prompts/conform.md": "c302203ab321d7315b99c494ffc3ff924d5adbfd75ab36ff46e174b0f328bb51",
+        ".claude/skills/campaign-simple/prompts/execute.md": "075cd9044f210a08d62886fa27e1e42be405dd553d192065a59a3e18b4ff8d99",
+        ".claude/skills/campaign-simple/prompts/mockup.md": "a8139c62febdd184c03b6943865081f5e7cb732213a24478ecd125ec797b1215",
+        ".claude/skills/campaign-simple/prompts/plan.md": "813c0ff87906bf3491fc5c50abe67b1191e571a7cbce8aa142def4a3db1502db",
         ".claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt": "79d47fa019617851776d0a0f5a8b2270221c03eed028d8fb3598cc04fd7bd47b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/campaign-simple.zip"
