@@ -85,6 +85,10 @@ def build_screen(doc, frame, prefab_folder, keep_names):
             # An auto layout frame that hugs its children: its padding is the margin a game ContentSizeFitter line keeps
             "hugFrameW": line and sizing.get("sizing_h") == "hug", "hugFrameH": line and sizing.get("sizing_v") == "hug",
             "padding": [float(v) for v in layout.get("padding") or [0, 0, 0, 0]] if line else [],
+            # A layout group the component tag adds is set from the frame's own auto layout
+            "line": layout.get("mode") if line else "", "gap": float(layout.get("gap") or 0) if line else 0.0,
+            "mainAlign": layout.get("main_align") or "" if line else "", "crossAlign": layout.get("cross_align") or "" if line else "",
+            "reverseZ": bool(layout.get("reverse_z")) if line else False,
         })
         child_anchor = nid if (unity or nid == frame["id"]) else anchor_id
         seen = {}

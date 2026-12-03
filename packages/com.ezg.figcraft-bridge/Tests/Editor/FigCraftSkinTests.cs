@@ -26,6 +26,9 @@ namespace FigCraftBridge.Tests
             public string Name, Unity, Component, Bind;
             public float X, Y, W, H;
             public bool Text;
+            public string Line, MainAlign, CrossAlign;
+            public float Gap;
+            public bool HugW, HugFrameW;
         }
 
         [SetUp]
@@ -287,6 +290,65 @@ namespace FigCraftBridge.Tests
             });
         }
 
+        [Test]
+        public void ComponentTagLineCentresIconAndHuggingValue()
+        {
+            // 0.1.48: a game cost line (icon + value box, no layout group) kept FigCraft's fixed boxes: the value sat left in an
+            // 80 px box, so the line's ink missed the face centre by ~24 px. The component tag now adds the frame's auto layout.
+            EditGame(panel =>
+            {
+                var cost = Child(panel, "Cost");
+                Child(cost, "Icon").gameObject.AddComponent<Image>();
+                Child(Child(cost, "ValueBox"), "Value").gameObject.AddComponent<TextMeshProUGUI>().text = "25";
+            });
+
+            var layers = Layers();
+            layers.Add(new Layer
+            {
+                Id = 30, Parent = 2, Name = "Cost", Unity = "Cost", Component = "HorizontalLayoutGroup", X = 140, Y = 1100, W = 800, H = 48,
+                Line = "horizontal", Gap = 8, MainAlign = "center", CrossAlign = "center"
+            });
+            layers.Add(new Layer { Id = 31, Parent = 30, Name = "Icon", Unity = "Icon", X = 492, Y = 1104, W = 40, H = 40 });
+            layers.Add(new Layer
+            {
+                Id = 32, Parent = 30, Name = "ValueBox", Unity = "ValueBox", Component = "HorizontalLayoutGroup", X = 540, Y = 1100, W = 48, H = 48,
+                Line = "horizontal", CrossAlign = "center", HugFrameW = true
+            });
+            layers.Add(new Layer { Id = 33, Parent = 32, Name = "Value", Unity = "Value", X = 540, Y = 1103, W = 48, H = 42, Text = true, HugW = true });
+
+            for (var pass = 1; pass <= 2; pass++)
+            {
+                var report = Skin(layers);
+                Assert.IsTrue(report.ok, $"pass {pass}: {Describe(report)}");
+                Assert.AreEqual(pass == 1 ? 2 : 0, report.created.Count(c => c.EndsWith("+ HorizontalLayoutGroup")), $"pass {pass}: two line groups once; {Describe(report)}");
+                Assert.AreEqual(2, report.layout.Count(c => c.Contains("HorizontalLayoutGroup from layer")), $"pass {pass}: set from FigCraft every pass");
+            }
+            ReadGame(go =>
+            {
+                var cost = (RectTransform)go.transform.Find("Panel/Cost");
+                var row = cost.GetComponent<HorizontalLayoutGroup>();
+                Assert.AreEqual(TextAnchor.MiddleCenter, row.childAlignment);
+                Assert.AreEqual(8f, row.spacing);
+                Assert.IsTrue(row.childControlWidth && !row.childForceExpandWidth);
+                Assert.NotNull(cost.Find("ValueBox").GetComponent<HorizontalLayoutGroup>());
+                Assert.AreEqual(-1f, cost.Find("ValueBox").GetComponent<LayoutElement>().preferredWidth, "the box hugs its value");
+
+                var value = cost.Find("ValueBox/Value").GetComponent<TextMeshProUGUI>();
+                foreach (var text in new[] { "10", "75", "1.2K", "12345" })
+                {
+                    value.text = text;
+                    value.ForceMeshUpdate();
+                    LayoutRebuilder.ForceRebuildLayoutImmediate(cost);
+                    var icon = (RectTransform)cost.Find("Icon");
+                    var box = (RectTransform)cost.Find("ValueBox");
+                    var mid = (icon.offsetMin.x + box.offsetMax.x) * 0.5f;
+                    var centre = cost.rect.width * 0.5f;
+                    Assert.AreEqual(centre, mid, 1f, $"'{text}': icon + value centred on the line");
+                    Assert.AreEqual(value.preferredWidth, box.rect.width, 1f, $"'{text}': the box is the value's width");
+                }
+            });
+        }
+
         #region Fixtures
 
         private static void EditGame(System.Action<Transform> edit)
@@ -372,7 +434,9 @@ namespace FigCraftBridge.Tests
             {
                 id = l.Id, parent = l.Parent, name = l.Name, type = l.Text ? "text" : "frame", nth = 0,
                 unity = l.Unity ?? "", anchor = l.Unity != null ? AnchorOf(layers, l) : 0, skin = "", component = l.Component ?? "",
-                bind = l.Bind ?? "", x = l.X, y = l.Y, w = l.W, h = l.H, visible = true
+                bind = l.Bind ?? "", x = l.X, y = l.Y, w = l.W, h = l.H, visible = true,
+                line = l.Line ?? "", gap = l.Gap, mainAlign = l.MainAlign ?? "", crossAlign = l.CrossAlign ?? "", hugW = l.HugW,
+                hugFrameW = l.HugFrameW, padding = l.Line != null ? new float[4] : new float[0]
             }).ToArray();
             var job = new FigCraftSkin.Job
             {

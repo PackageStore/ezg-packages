@@ -108,6 +108,13 @@ namespace FigCraftBridge.Editor.Skin
             /// <summary>The auto layout frame's padding (top, right, bottom, left); empty for other layers.</summary>
             public float[] padding;
 
+            /// <summary>The auto layout frame's direction (<c>horizontal</c> / <c>vertical</c>), empty for other layers; with gap and alignment.</summary>
+            public string line;
+
+            public float gap;
+            public string mainAlign, crossAlign;
+            public bool reverseZ;
+
             public string fontFamily;
             public string fontStyle;
             public float x, y, w, h;
@@ -188,6 +195,7 @@ namespace FigCraftBridge.Editor.Skin
             public readonly HashSet<Transform> OldDecor = new HashSet<Transform>();
             public readonly HashSet<Transform> LayoutDriven = new HashSet<Transform>();
             public readonly HashSet<RectTransform> FitParents = new HashSet<RectTransform>();
+            public readonly HashSet<LayoutGroup> LinesFromLayer = new HashSet<LayoutGroup>();
             public readonly Dictionary<Object, Object> Copies = new Dictionary<Object, Object>();
             public readonly Dictionary<string, Dictionary<string, string>> ContentIndex = new Dictionary<string, Dictionary<string, string>>();
         }
@@ -647,6 +655,11 @@ namespace FigCraftBridge.Editor.Skin
 
                 foreach (var type in types)
                 {
+                    if (g.GetComponent(type) is HorizontalOrVerticalLayoutGroup kept)
+                    {
+                        SetLine(ctx, kept, node);
+                        continue;
+                    }
                     if (g.GetComponent(type) != null) continue;
                     if (typeof(Graphic).IsAssignableFrom(type) && g.GetComponent<Graphic>() is Graphic other)
                     {
@@ -660,10 +673,46 @@ namespace FigCraftBridge.Editor.Skin
                         continue;
                     }
                     if (added is TMP_Text text && srcText != null) text.text = srcText.text;
+                    if (added is HorizontalOrVerticalLayoutGroup line) SetLine(ctx, line, node);
                     ctx.Report.counts.componentsAdded++;
                     ctx.Report.created.Add($"{Path(g, ctx.GameRoot)}: + {type.Name}");
                 }
             }
+        }
+
+        /// <summary>
+        ///     A line group the <c>component</c> tag names takes the layer's auto layout on every skin: direction must match,
+        ///     gap, padding and alignment are FigCraft's, and the group sizes its children (their LayoutElement, or a text's
+        ///     and a hugging frame's preferred size) so a row of icon + hugging value stays centred on what the game writes.
+        /// </summary>
+        private static void SetLine(Ctx ctx, HorizontalOrVerticalLayoutGroup group, NodeJob node)
+        {
+            var path = Path(group.transform, ctx.GameRoot);
+            if (string.IsNullOrEmpty(node.line))
+            {
+                ctx.Report.warnings.Add($"{path}: {group.GetType().Name} from the component tag, but layer {node.name} has no auto layout; left as is");
+                return;
+            }
+            var horizontal = node.line == "horizontal";
+            if (horizontal != group is HorizontalLayoutGroup)
+            {
+                ctx.Report.bindErrors.Add($"{path}: component {group.GetType().Name}, but layer {node.name} lays out {node.line}ly (#{node.id})");
+                return;
+            }
+            int Align(string a) => a == "center" ? 1 : a == "max" ? 2 : 0;
+            int main = Align(node.mainAlign), cross = Align(node.crossAlign);
+            group.childAlignment = (TextAnchor)((horizontal ? cross : main) * 3 + (horizontal ? main : cross));
+            group.childControlWidth = group.childControlHeight = true;
+            group.childForceExpandWidth = group.childForceExpandHeight = false;
+            group.childScaleWidth = group.childScaleHeight = false;
+            group.reverseArrangement = node.reverseZ;
+            group.spacing = node.gap;
+            var p = node.padding != null && node.padding.Length == 4 ? node.padding : new float[4];
+            group.padding = new RectOffset(Mathf.RoundToInt(p[3]), Mathf.RoundToInt(p[1]), Mathf.RoundToInt(p[0]), Mathf.RoundToInt(p[2]));
+            ctx.LinesFromLayer.Add(group);
+            if (node.mainAlign == "space_between" || node.mainAlign == "spaceBetween")
+                ctx.Report.warnings.Add($"{path}: space-between has no line group equivalent; spacing = the gap");
+            ctx.Report.layout.Add($"{path}: {group.GetType().Name} from layer {node.name} — {GroupValues(group)}");
         }
 
         /// <summary>A Selectable on a made or component-tagged node gets its own Graphic as target, or a clear touch area when it has none.</summary>
@@ -976,8 +1025,13 @@ namespace FigCraftBridge.Editor.Skin
                     if (el == null) el = dst.gameObject.AddComponent<LayoutElement>();
                     // A hugging text keeps the width of the game's text: its pill or row hugs what the game writes
                     var hugText = ctx.Nodes[id].hugW && dst.GetComponent<TMP_Text>() != null;
-                    el.minWidth = el.preferredWidth = hugText ? -1f : target.width;
-                    el.minHeight = el.preferredHeight = target.height;
+                    // A frame that hugs on an axis takes that size from the line group its component tag names (what the game writes inside it)
+                    var ownLine = dst.GetComponent<HorizontalOrVerticalLayoutGroup>() is HorizontalOrVerticalLayoutGroup own && own.enabled &&
+                                  SplitTag(ctx.Nodes[id].component).Any(t => t == own.GetType().Name || t == own.GetType().FullName);
+                    var hugW = hugText || (ownLine && ctx.Nodes[id].hugFrameW);
+                    var hugH = ownLine && ctx.Nodes[id].hugFrameH;
+                    el.minWidth = el.preferredWidth = hugW ? -1f : target.width;
+                    el.minHeight = el.preferredHeight = hugH ? -1f : target.height;
                     // A line group that does not control a child's size on an axis reads the rect, not the LayoutElement
                     if (group is HorizontalOrVerticalLayoutGroup hv)
                     {
@@ -990,7 +1044,7 @@ namespace FigCraftBridge.Editor.Skin
                     ctx.LayoutDriven.Add(dst);
                     ctx.Report.counts.layoutDriven++;
                     ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: {group.GetType().Name} on the parent places it → LayoutElement " +
-                                          $"{(hugText ? "text width" : target.width.ToString("0"))}×{target.height:0}");
+                                          $"{(hugText ? "text width" : hugW ? "hug" : target.width.ToString("0"))}×{(hugH ? "hug" : target.height.ToString("0"))}");
                     if (!cells.TryGetValue(group, out var list)) cells[group] = list = new List<int>();
                     list.Add(id);
                 }
@@ -1042,6 +1096,9 @@ namespace FigCraftBridge.Editor.Skin
                     .OrderBy(i => i.dst.GetSiblingIndex()).ToList();
                 // A hidden FigCraft layer (a state the frame does not show) imports inactive and is never laid out: its cells say nothing
                 if (items.Count == 0 || items.Any(i => !i.src.gameObject.activeInHierarchy)) continue;
+                // A line set from its layer's auto layout already has FigCraft's gap and padding; its cells hug what the game writes,
+                // so their skin-time place is not FigCraft's (a 2-digit game value in a box FigCraft drew around "25" read as −6 padding)
+                if (ctx.LinesFromLayer.Contains(group)) continue;
 
                 var g = (RectTransform)group.transform;
                 var path = Path(g, ctx.GameRoot);

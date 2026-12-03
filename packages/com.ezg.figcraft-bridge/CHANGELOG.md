@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.48] - 2026-12-03
+### Added
+- **Skin: a `component` tag that names `HorizontalLayoutGroup` / `VerticalLayoutGroup` sets that group from the layer's own
+  auto layout on every skin** (direction, gap, padding, main / cross alignment, reverse order; children's size controlled,
+  no force expand), and a child frame that hugs on an axis with such a group takes that size from the group (LayoutElement
+  −1) instead of FigCraft's skin-time size. A cost line (icon + value box) skinned from fixed boxes kept a left-aligned
+  value in an 80 px box, so its ink sat 19–24 px left of the button face centre for every price; tagged `component:
+  HorizontalLayoutGroup` on the row and the hugging value box, it now centres on what the game writes (10, 75, 1.2K…).
+  Layers without such a tag skin as before. The skin job carries each auto layout frame's `line`, `gap`, `mainAlign`,
+  `crossAlign`, `reverseZ`. Test `ComponentTagLineCentresIconAndHuggingValue`.
+
 ## [0.1.47] - 2026-12-03
 ### Fixed
 - **Skin: a line layout group a ContentSizeFitter sizes to its preferred size takes FigCraft's padding on that axis.**
