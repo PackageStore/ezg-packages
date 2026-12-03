@@ -178,6 +178,35 @@ python3 <bridge>/Tools~/figcraft_kitlib.py restore before.figcraft Design/Kit.fi
   `restore` does the same between two saved copies of one file after a master edit. `relink` turns absolute library
   paths (MCP saves write them) into relative ones, mapping a path in another checkout or worktree onto this one.
 
+## Regression suite before a version raise
+
+`Tools~/figcraft_bridge_regress.py` imports a fixed fixture of 25 frames (one per class of bridge defect met so far:
+glyph ink, wrap, kerning, 9-slice, bevels, paint, glow, rotation, constraints, auto layout, gamma, hidden layers,
+library masters, round plates, zero-height lines, text opacity, icon scale, near wrap, `[ignore]` groups, slots,
+resized pills, two skins) with one bridge version, runs the visual check plus prefab checks, and compares against a
+baseline run. Raise the version a project pins only when the new one passes.
+
+```bash
+python3 <bridge>/Tools~/figcraft_bridge_regress.py 0.1.48                                  # baseline run
+python3 <bridge>/Tools~/figcraft_bridge_regress.py 0.1.49 --baseline 0.1.48                # exit 0 = no container worse
+python3 <bridge>/Tools~/figcraft_bridge_regress.py ~/ezg-packages/packages/com.ezg.figcraft-bridge --baseline 0.1.48
+python3 <bridge>/Tools~/figcraft_bridge_regress.py build                                   # rebuild the fixture only
+```
+
+- Runs in the Unity project of the current folder (`--project`): a git repo with TMP Essential Resources, a bridge
+  settings asset, no Editor open on it and no uncommitted change under `Packages/`. It writes the bridge under test into
+  the manifest, runs that version's own `figcraft_import.py` and `figcraft_skin.py`, then puts `Packages/` back from git
+  (`--keep-manifest` keeps it). Screens land where the settings asset puts them; the skin's game prefabs in
+  `Assets/_BridgeRegress` (removed after the run).
+- The fixture is built with figcraft-cli into `Library/BridgeRegress/fixture/` on the first run and again when the
+  fonts or panel art change. Fonts: `--display-font` (Bold, default `Cinzel`) and `--body-font` (SemiBold, default
+  `EB Garamond`) must be installed for FigCraft and reachable for the bridge (a project font or the Google Fonts
+  download). `--panel-art` gives a 72 px 9-slice image (border 24); without it the script draws one.
+- Unity flags pass through to the bridge scripts: `--build-target`, `--unity`, `--settings`, `--restore`, `--clean`.
+- Output: `Library/BridgeRegress/<label>.json` (`<label>` = the version, or `<version>-<commit>[-dirty]` for a folder)
+  and a FigCraft | Unity | diff sheet `<--proof-dir>/<label>.webp`. Exit 0 = every frame and check passes, 1 = a
+  failure, 2 = could not run.
+
 ## Gamma vertex colours across the project
 
 An import turns `Canvas.vertexColorAlwaysGammaSpace` on for the screens it writes; in a Linear project every other UI

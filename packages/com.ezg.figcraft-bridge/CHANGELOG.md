@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.50] - 2026-12-03
+### Added
+- **`Tools~/figcraft_bridge_regress.py`: the bridge regression suite, moved in from a game project and made neutral**
+  (README § Regression suite before a version raise). It builds a 25-frame fixture with figcraft-cli into
+  `Library/BridgeRegress/fixture/` (no .figcraft ships with the package; fonts and panel art are flags, the near-wrap
+  box is measured from the installed body font), imports it with the bridge version under test through that version's
+  own `figcraft_import.py`, skins two frames with its `figcraft_skin.py`, runs the visual check plus the prefab checks
+  (hidden twins, library hidden layer, slot shape, skin ignore, skin line, resized pill, zero line, text opacity, font
+  assets left untouched) and compares against a baseline run. Unity flags pass through (`--build-target`, `--unity`,
+  `--settings`, `--restore`, `--clean`).
+
 ## [0.1.49] - 2026-12-03
 ### Added
 - **The agent loop tools a game built around the bridge needs, moved in from a game project and made neutral** (paths,
