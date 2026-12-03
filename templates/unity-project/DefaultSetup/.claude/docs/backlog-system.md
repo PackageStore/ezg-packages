@@ -39,7 +39,7 @@ python3 .claude/scripts/project_profile.py sourceRoot # một key
 | `ui-kit` (skill, không phải command) | [.claude/skills/ui-kit/SKILL.md](../skills/ui-kit/SKILL.md) | Vòng đời contract mà mockup + `/new-ui` đọc: `ui-kit-sync.py` regenerate, `--check` báo stale (exit 1), `ui-kit-usage.json` giữ luật ghép template. Chạy lại mỗi khi prefab template đổi — preflight có rule `ui-kit-stale`. |
 | `/add-to-backlog` | [.claude/skills/add-to-backlog/SKILL.md](../skills/add-to-backlog/SKILL.md) | List planning tasks → user pick → `promote --check` (tier/dependency/mockup blockers) → deterministic promote (gán NNN-TIER + git mv planning→todo + update BACKLOG.md). Serial operation. |
 | `/campaign [status \| stop [--now] \| config k=v \| ask \| auto \| doctor]` | [.claude/skills/campaign/SKILL.md](../skills/campaign/SKILL.md) | Cả GDD chạy tự động (core `.claude/scripts/campaign.py`, Windows/macOS/Linux): một controller lặp PLAN (`/planning-system` headless, opus · effort xhigh · owner-delegated: thiết kế mọi stage còn thiếu, ground ĐÚNG MỘT phase) → PROMOTE (`planning-audit.py` + `promote --check` + `promote`, commit TechSpec/ + GDD/Final/) → EXECUTE (loop, opus · effort xhigh, tới khi hết queue) → phase kế … → DONE. Gọi trần = start/resume, không hỏi gì; bước kế được suy ra từ đĩa mỗi lượt nên dừng ở đâu cũng resume được. Xem § Campaign. |
-| `/campaign-simple [status \| stop [--now] \| retry \| config k=v \| doctor]` | [.claude/skills/campaign-simple/SKILL.md](../skills/campaign-simple/SKILL.md) | Bản gọn của `/campaign` (core `.claude/scripts/campaign-simple.py`): planner biến GDD thành chuỗi task prompt tự đủ kèm test spec (không TechSpec, không backlog), mỗi task một phiên mới; gate khách quan: compile Unity + cả bộ EditMode/PlayMode test + preflight, controller tự đọc bằng chứng trong log rồi commit. Không chạy cùng lúc với `/campaign` hay loop trên cùng clone. Xem § Campaign. |
+| `/campaign-simple [status \| stop [--now] \| retry \| config k=v \| extract \| adopt \| gdd add \| followups \| backup \| doctor]` | [.claude/skills/campaign-simple/SKILL.md](../skills/campaign-simple/SKILL.md) | Bản gọn của `/campaign` (core `.claude/scripts/campaign-simple.py` + `campaign_simple_ledger.py`): GDD trích thành requirement ledger (không model), planner biến từng lát yêu cầu thành task prompt tự đủ kèm test spec (không TechSpec, không backlog), mỗi task một phiên mới; màn `new-ui` có mockup spec-first tự duyệt trước khi build; gate khách quan: compile Unity + cả bộ EditMode/PlayMode test + preflight + kiểm tất định từng yêu cầu, rồi phiên conformance chỉ đọc chấm phần còn lại trước DONE. Không chạy cùng lúc với `/campaign` hay loop trên cùng clone. Xem § Campaign. |
 | `/run-backlog` | [.claude/skills/run-backlog/SKILL.md](../skills/run-backlog/SKILL.md) | Pick TODO đầu → requires/defer gate → `agent/dev` → implement → compile + deterministic preflight + tiered reviewers + QA + runtime/visual gates khi áp dụng → DONE → commit theo style `/push-in-session` (chỉ file của task, `<prefix> Tag: <subject>`, không trailer), push nếu có remote. Block tokens: `COMPILE_BLOCKED`, `PREFLIGHT_BLOCKED`, `REVIEW_BLOCKED`, `VERIFY_BLOCKED`, `RUNTIME_BLOCKED`, `EDITOR_REQUIRED`, `NO_CHANGES`, `BASE_MERGE_CONFLICT`, `LOOP_BUSY`, `TASK_BUSY`, `RESUME_CONFLICT` (gate visual/mockup block qua `REVIEW_BLOCKED`, không có sentinel riêng; `BASE_UNKNOWN` đã bỏ) — dưới loop runner chúng KHÔNG dừng loop mà kích **self-heal** (xem đoạn loop bên dưới); `DEFERRED` và `TASK_CHECKPOINTED` (task cần nhiều iteration) không phải block. KHÔNG tạo PR. |
 
 **Subagents dùng cho `/run-backlog`:**
@@ -189,16 +189,35 @@ từ claim ở lượt sau).
 cấm-bịa thì ghi `questions.md` và controller dừng (`waiting-answers`); `/campaign` hỏi owner, lưu câu trả lời
 (`campaign.py answers`) rồi resume — lượt planning sau nhận chúng như quyết định bắt buộc.
 
-**`/campaign-simple`** — cùng runtime (`campaign-simple.py` import `campaign.py`: giữ hai file cạnh nhau), bỏ
-TechSpec / design stage / backlog / reviewer: planner (opus · xhigh) viết ≤20 task prompt mỗi vòng + section
-map của GDD + ghi chú dùng chung (`validate-plan` gate, không model); mỗi task một phiên `claude -p` mới (mặc
-định opus · high cho mọi tier) ở lean context — chỉ MCP `unity` + `codegraph` (`<state>/mcp-lean.json`), không
-connector claude.ai, không listing skill, không subagent. Controller tự kiểm bằng chứng trong log: compile sau
-lần sửa C# cuối, cả bộ EditMode + PlayMode (test của mọi task trước + boot smoke của scene build 0) xanh,
-`backlog-preflight.py` không có finding critical/definite → commit `+ Feat: T012 <title>` (`+ UI:` / `+ Mon:`).
-Sai thì thử lại trên large model kèm brief lỗi, hết budget thì park (`refs/campaign-simple/parked/<id>`).
+**`/campaign-simple`** — cùng runtime (`campaign-simple.py` import `campaign.py` và `campaign_simple_ledger.py`:
+giữ ba file cạnh nhau), bỏ TechSpec / design stage / backlog / reviewer, nhưng **không được sót yêu cầu nào của
+GDD** (requirement ledger):
+- **EXTRACT** (không model, mỗi lần start + trước mỗi vòng plan): entry JSON của ezg-gdd (`GDD/entries/*.json`,
+  hoặc bundle `gdd.json` khi không có entries), Markdown, CSV → yêu cầu nguyên tử id ổn định; field / file chưa
+  phân loại → dừng; JSON khớp từng phần tử, Markdown ≥ 98% ký tự; bản render / audit / bản dịch bị loại; Markdown
+  trùng entry tự thành `duplicate`, khác số → `conflict`; thứ tự build theo `contract.requires`.
+- **PLAN** (opus · xhigh): planner nhận lát yêu cầu nguyên văn kế tiếp, mỗi yêu cầu vào `covers` / `covers_data`
+  của task hoặc một resolution có kiểm (`duplicate`, `na_gdd` trích nguyên văn GDD, `external_dependency`);
+  criteria gắn `[R…]` + số nguyên văn, trần trọng số / task; `Decision D<nn>` gắn `resolves` / `deviates`
+  (lệch GDD → `awaiting_owner`). `validate-plan` là gate, không model.
+- **MOCKUP** (task `new-ui`): một phiên (opus, theo `mockup-drafter`) viết `TechSpec/Mockups/<Feature>/<Screen>.ui-spec.json`
+  + `.html`, controller tự duyệt (`ui-spec-validator --mode approve` + `ui-review.py approve`, PNG ở designResolution);
+  phiên build bắt buộc đọc spec, prefab phải là Variant của `screen_template` có đủ template kit spec đặt.
+- **EXECUTE**: mỗi task một phiên `claude -p` mới (mặc định opus · high cho mọi tier) ở lean context — chỉ MCP
+  `unity` + `codegraph` (`<state>/mcp-lean.json`), không connector claude.ai, không listing skill, không subagent;
+  thấy nguyên văn mọi yêu cầu nó cover, báo từng cái kèm `path:line`. Controller kiểm trong log: compile sau lần
+  sửa C# cuối, cả bộ EditMode + PlayMode (test của mọi task trước + boot smoke của scene build 0) xanh,
+  `backlog-preflight.py` không có finding critical/definite → commit **chỉ file phiên đó sửa** (không `git add -A`)
+  `+ Feat: T012 <title>` (`+ UI:` / `+ Mon:`); id task nối tiếp mọi run. Sai thì thử lại trên large model kèm brief
+  lỗi, hết budget thì park (`refs/campaign-simple/parked/<id>`).
+- **CONFORM**: kiểm tất định từng yêu cầu (param, event, save field, analytics, bảng / CSV, ngôn ngữ
+  `LocalizationData/<lang>/`, reset theo giờ máy), phần còn lại do phiên conformance chỉ đọc (opus · medium) chấm;
+  thiếu → lên task lại; một lượt cuối trước DONE. Kết thúc `DONE` / `DONE_WITH_OWNER_ITEMS` (Decision chờ duyệt,
+  giá trị owner cấp, `ledger.include`, follow-up) / `stuck`; báo cáo `CampaignSimple/GDD-Coverage.md` +
+  `requirements.json` (commit `* AI: campaign-simple ledger round N`).
 Test nằm ở `Assets/_Project/Tests/EditMode|PlayMode/` (assembly `CampaignTests.*`, tham chiếu `Ezg.Features` +
 `UnityScreenNavigator.Runtime`). Việc phiên lean không làm được (key localize, art, model 3D) ghi `need …` vào
-notes; `campaign-simple.py status` liệt kê ở `follow-ups`. State `<git-common-dir>/campaign-simple/`, log
-`logs/campaign-simple/`, config `.claude/project/campaign-simple.json`. Không chạy cùng `/campaign` hay loop
-trên cùng clone; không chạy trên nhánh AutoBuild.
+notes → follow-up trong ledger, đóng bằng `campaign-simple.py followups close`. State `<git-common-dir>/campaign-simple/`
+(backup lên nhánh `campaign-simple/<dev>` khi `push` bật), log `logs/campaign-simple/`, config
+`.claude/project/campaign-simple.json`. Không chạy cùng `/campaign` hay loop trên cùng clone; không chạy trên nhánh
+AutoBuild.

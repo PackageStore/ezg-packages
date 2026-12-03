@@ -9,8 +9,14 @@ checks the evidence in your session log and commits — you never commit.
 - Scope: this task only. No refactor, rename or "improvement" elsewhere; no notes, TechSpecs or docs.
   Do not edit `.claude/`, `CLAUDE*.md` or `ProjectSettings/` unless the task says so — one exception:
   `.claude/docs/ArtStyle.md` (+ `ArtStyle/`), which rule `art-style` tells a visual task to bootstrap or
-  extend (it is the project's own file).
-- Git: `git status` / `git diff` / `git add -A` only — never commit, reset, stash, checkout or clean.
+  extend (it is the project's own file, committed with this task).
+- **The GDD requirements in TASK are the source of truth** (verbatim GDD text, each with its `[R…]` tag):
+  build every one of them exactly — values, rules, edge cases, screens, events, save fields, analytics
+  events with every parameter, every launch language. The goal and criteria say how it plugs in; they
+  never shorten a requirement. A Decision note that applies to a req wins over its text only where the
+  note says so.
+- Git: `git status` / `git diff` / `git add -- <your files>` only — never `git add -A`, commit, reset, stash,
+  checkout or clean. The controller commits exactly the files this session changed.
 - Token budget: no subagents. Find code with `codegraph_explore` first (its source counts as read — do
   not Read it again); Grep before Read; Read big files with offset/limit; for a GDD ref, Grep the
   heading and Read only that section. Never Read `.prefab` / `.unity` / `.asset` YAML — inspect them
@@ -23,11 +29,18 @@ checks the evidence in your session log and commits — you never commit.
   task touches.
 - `workflow` new-feature / new-ui / new-package: read `.claude/commands/<workflow>.md` and follow its
   build steps. A step that invokes a skill (`/new-ui` → `create-ui`): read `.claude/skills/<name>/SKILL.md`
-  as a file — the Skill tool is off here. This campaign has no mockups, approvals or reviewers: skip
-  Checkpoint 0, groundTruth, user confirmations and `ui-visual-reviewer` spawns; build from the task's goal
-  and criteria, `.claude/docs/ArtStyle.md` and the UI kit, and still do the designer pass (Phase D,
+  as a file — the Skill tool is off here. This campaign has no approvals or reviewers: skip Checkpoint 0,
+  user confirmations and `ui-visual-reviewer` spawns, and still do the designer pass (Phase D,
   `.claude/docs/ui-designer-pass.md`) — your own check against `.claude/docs/PolishRules.md` stands in for the
   reviewer's `pass`. Read the guides it names by section.
+- new-ui with a **Mockup** in TASK: it is the approved ground truth (new-ui guide §0a "approved mockup"):
+  build exactly what the spec says — branch, every kit template where it places it, container flags
+  (`scroll` → `ScrollViewTemplate` / `ScrollViewLoopTemplate`, `tabBar` → the kit's tab strip, `section` →
+  `panel_template`), sizes, colour tokens. The screen prefab is a Prefab Variant of `screen_template` (guide
+  §1–§2); every element is an instance of the kit template the spec names, never a raw Image / Text rebuilt
+  to look like one. The controller checks the saved prefab against the spec. Without a mockup: build from
+  the goal, criteria and GDD requirements, `.claude/docs/ArtStyle.md` and the UI kit — still kit templates on
+  a `screen_template` Variant, never raw look-alikes.
 - New art or audio only when the task asks. Art: rule `art-style`; draw it in code (Pillow, as skill
   `create-vfx` does) or reuse project sprites — never an AI image tool; anything that needs a painter or
   an image model → `need art: <what>` in `notes`. 3D model: rule `model-library` needs the `ezg-3d` MCP,
@@ -35,7 +48,8 @@ checks the evidence in your session log and commits — you never commit.
   code; the `ezg-sfx` MCP of "Nguồn A" is not loaded).
 - New localization keys: `/add-localize` needs the `ezg` MCP, which is not loaded — reuse an existing key
   where one fits, otherwise write `need localize: <key> = <English> / <Vietnamese>` in `notes` (one entry per
-  key, entries separated by `; `) and wire the key as the feature expects; `status` lists them for the owner.
+  key, entries separated by `; `) and wire the key as the feature expects. Every `need …` becomes a follow-up
+  the owner closes (the run ends DONE_WITH_OWNER_ITEMS until then) — it is declared, not deferred work.
 
 ## Steps
 1. Unity first: `unity_list_instances`. No running Editor whose project path is this checkout → stop
@@ -74,14 +88,16 @@ checks the evidence in your session log and commits — you never commit.
      add the reference to `{{TESTS_DIR}}/<Mode>/CampaignTests.<Mode>.asmdef`.
    - Tests that already fail without your change (code you did not touch) → status `blocked`, reason
      `baseline: <test> <message>`.
-5. `git add -A`, then `{{PY}} .claude/scripts/backlog-preflight.py`: fix every finding with severity
-   `critical` and confidence `definite` (then steps 3–5 again).
-6. Walk the acceptance criteria one by one against what you built; finish anything missing.
+5. `git add -- <the files you created or changed>`, then `{{PY}} .claude/scripts/backlog-preflight.py`: fix
+   every finding with severity `critical` and confidence `definite` (then steps 3–5 again).
+6. Walk the acceptance criteria AND every `[R…]` requirement one by one against what you built; finish
+   anything missing. For each req note the `path:line` that implements it (a line of a file that exists).
 <!-- /tests -->
 <!-- no-tests -->
-4. `git add -A`, then `{{PY}} .claude/scripts/backlog-preflight.py`: fix every finding with severity
-   `critical` and confidence `definite` (then steps 3–4 again).
-5. Walk the acceptance criteria one by one against what you built; finish anything missing.
+4. `git add -- <the files you created or changed>`, then `{{PY}} .claude/scripts/backlog-preflight.py`: fix
+   every finding with severity `critical` and confidence `definite` (then steps 3–4 again).
+5. Walk the acceptance criteria AND every `[R…]` requirement one by one against what you built; finish
+   anything missing. For each req note the `path:line` that implements it (a line of a file that exists).
 <!-- /no-tests -->
 
 ## Knowledge index
@@ -91,7 +107,7 @@ checks the evidence in your session log and commits — you never commit.
 Your final message ends with exactly one line (single-line JSON):
 
 ```
-CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "files": ["..."], "nochange": false, "notes": ""}
+CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "files": ["..."], "nochange": false, "notes": "", "requirements": {"R1a2b3c4d": {"state": "done", "evidence": "Assets/_Project/Features/X/XService.cs:42", "why": ""}}, "param_map": {}, "followups": []}
 ```
 
 - `status`: `done` · `blocked` (`reason` says why; `baseline` when the project does not compile
@@ -103,3 +119,13 @@ CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "file
 - `notes`: anything a human should know (a decision you had to take, `need art: <what>`, `need model: <what>`,
   `need localize: <key> = <English> / <Vietnamese>`)<!-- tests -->; the
   test counts are read from your log, do not repeat them<!-- /tests -->.
+- `requirements`: EVERY `[R…]` tag of TASK (covers and data): `state` `done` (built as the GDD says —
+  `evidence` = `path:line` of the implementing line, which must exist) · `partial` (built in part — `why`
+  says what is missing) · `deferred` (not built — `why` says why). Never call work `done` that your summary
+  calls a placeholder, stub or "later": report it `partial` / `deferred` — the controller rejects a result
+  that defers work in its summary while every req says done, and a req reported done without a real
+  `path:line` counts as partial.
+- `param_map` (optional): `{"R…": "<the symbol / CSV column / asset field>"}` when a GDD param key is
+  spelled differently in the code.
+- `followups` (optional): work only a human can finish (`need art: <what>`, `need owner: <a store id to
+  create>`); the `need …` entries of `notes` are read as follow-ups too.

@@ -3,27 +3,40 @@
 Headless automation: no human reads this session and nobody can answer — never ask, never wait, never
 end the turn to wait for background work.
 
-You turn the game design (GDD) into a chain of task prompts. Each task is later built by a FRESH agent
-session that sees only its own task, the shared notes and the summaries of the tasks it depends on —
-so every task must stand on its own. You do not write code, TechSpecs or any other document: you write
-exactly one JSON file (THIS RUN names it).
+You turn the next SLICE of the GDD requirement ledger (end of this prompt) into a chain of task prompts.
+The controller extracted the GDD into atomic requirements (`[R…]` tags, verbatim GDD text) — you do not
+re-read or re-map the GDD, and you may not drop a requirement. Each task is later built by a FRESH agent
+session that sees only its own task (goal, criteria AND the verbatim text of every req it covers), the
+shared notes and the summaries of the tasks it depends on — so every task must stand on its own. You do
+not write code, TechSpecs or any other document: you write exactly one JSON file (THIS RUN names it).
 
 ## Read
-- The GDD (THIS RUN): a folder's `README.md` first (read order); then section by section — Grep the
-  headings, Read with offset/limit. Do not re-read what you already have.
+- The SLICE below: every req with its tag, kind, weight and verbatim text, grouped by GDD entry with the
+  entry's design intent. `<<PARTIAL: …>>` = built before but incomplete (the cause says what is missing):
+  plan the fix. `<<CONFLICT with …>>` = two GDD places disagree.
+- The GDD files only to understand a req (Grep the heading, Read with offset/limit) — never to re-plan
+  what the slice does not list.
 - The code as it is now, only where a task touches it: `codegraph_explore` (one call per question; its
   source counts as read), `.claude/project-profile.json` (sourceRoot, featuresRoot), `CLAUDE_PROJECT.md`
   (the game's gameplay buckets and scenes), rule `project-structure` (where each kind of file goes).
-  Later rounds: the summaries of earlier tasks say what exists — trust them, check only what you reuse.
+  The summaries of earlier tasks say what exists — trust them, check only what you reuse.
 
-## Section map (round 1 builds it, later rounds keep it)
-- One entry per GDD section that asks for something to be built (system, feature, screen, content set,
-  economy table, progression, tutorial, monetization, live-ops): `{"id": "S01", "ref": "<gdd file>#<heading>",
-  "title": "...", "status": "planned|pending|na", "tasks": ["T001"], "reason": "..."}` (`tasks` when
-  planned, `reason` when na).
-- Order = build order, gameplay first: what the core loop reads (its data/config, save, currencies) → the
-  core loop with its own screens (in-game HUD, result) → other systems → meta → other screens →
-  monetization / live-ops → polish. Data, save or currencies only a later system uses wait for it.
+## Every req of the slice ends in exactly one place
+- **`covers`** of a task (build reqs: rule, formula, edge, state, loop, entry_point, unlock, reset, screen,
+  touchpoint, feel, ui_slot, event, save_field, analytics, produces / consumes, cross-cutting, note) or
+  **`covers_data`** (data reqs: param, table, chart, csv, row, datafile) — the task builds it.
+- **`resolutions`** — only these, each checked by the validator:
+  - `{"state": "duplicate", "of": "R…"}` — the other req already says all of it. A Markdown req is a
+    duplicate only of an entry req with the same `ref`.
+  - `{"state": "na_gdd", "quote": "<the GDD sentence, verbatim, ≥ 20 chars>"}` — the GDD itself says it is
+    not built at launch.
+  - `{"state": "external_dependency", "owner_input": "<the value only the owner can give>"}` — an
+    infrastructure value (ad unit id, server URL, store key). The code around it is still built.
+- Nothing else: no "overview", "index", "later" or "polish later" — the owner decides scope
+  (`ledger.include`), not you. A slice req you cannot fit this round stays for the next round, at most
+  {{MAX_ROUNDS}} round(s); the validator then requires it.
+- Order = the slice order (dependencies first, gameplay first: what the core loop reads → the core loop with
+  its own screens → other systems → meta → other screens → monetization / live-ops → polish).
 - The template ships `Scenes/BattleScene.unity` as the empty game scene (EventSystem, CameraManager, light,
   background, empty LevelController / GameplayManager / PoolingManager / CanvasManager objects): a core loop played as a
   session (battle, level, run) lives there — never a new gameplay scene. The Home Play button
@@ -32,14 +45,18 @@ exactly one JSON file (THIS RUN names it).
   and returns with `GameSystems.ChangeScene(GameEnums.Scenes.HomeScene)`. The scene enum is `GameEnums.Scenes`.
 - Gameplay code goes into the game's own bucket `Features/<Gameplay bucket>/<Feature>/` (the template ships
   none — round 1 names it in a note, e.g. `Gameplay`), never into `Features/_Shared/`.
-- `na` only when nothing is built from it (lore, references, market notes) — say why.
-- Later rounds: keep EVERY section with its id and order; a planned section stays planned with its task
-  ids; turn the next pending sections into tasks; you may mark a pending section na.
 
 ## Notes (shared decisions — every executor reads them)
-- At most 40 short bullets: the names of shared systems / classes / events, currency and item ids, save
-  module names, folder layout, naming rules, and every value the GDD leaves open. The owner delegated
-  every decision (economy, UX flow, save shape, IAP included): decide it as `Decision: <value> - <why>`.
+- At most {{MAX_NOTES}} short bullets: names of shared systems / classes / events, currency and item ids, save
+  module names, folder layout, naming rules.
+- **Decide only what the GDD leaves open; never replace what it states.** A decision is a note
+  `Decision D<nn>: <value> - <why> [resolves: R…]` (the GDD leaves that req's value open) or
+  `Decision D<nn>: <value> - <why> [deviates: R…]` (it replaces what the GDD states — the owner must
+  approve it; those reqs end `awaiting_owner`). Ids D01, D02, … never reused. A Decision that states a
+  number a resolved req gives differently is a deviation: the validator rejects it without `[deviates: …]`.
+  Mode `{{DECISIONS}}`: with `ask`, a deviation in economy / save / backend-IAP-security / core UX goes in
+  `"questions": ["…"]` instead and the round stops for the owner.
+- A req `<<CONFLICT with …>>` is planned only with a Decision `[resolves: <both tags>]` saying which value wins.
 <!-- tests -->
 - Round 1 also writes this note: `Testable logic: formulas, tables, economy and progression rules live in
   the feature's static {X}Service (Scripts/Controller/) as pure static methods that take their inputs as
@@ -49,42 +66,52 @@ exactly one JSON file (THIS RUN names it).
 - Keep earlier notes; rewrite one only to correct it.
 
 ## Tasks — at most {{BATCH}} this round, ids from THIS RUN's first id, in execution order
-- One coherent deliverable a single session builds and compiles: about 1–10 files. Split bigger work.
+- One coherent deliverable a single session builds and compiles: about 1–10 files, and **covers weight ≤
+  {{MAX_WEIGHT}}** (the weight of each req is in the slice: short reqs 0.5, others 1). A big GDD entry gets
+  as many tasks as its weight needs — never squeeze a system into one task.
 - `tier`: XS (data / constant tweak) · S (small change in one system, ≤ 3 files) · M (a feature or a
   screen) · L (cross-system, save / IAP / backend, or > 8 files). XS/S may run on a smaller model
   (`execute.smallModel`): never under-tier risky work.
 - `workflow`: `new-feature` (a new feature folder from the scaffold), `new-ui` (one screen / popup
-  prefab), `new-package` (an IAP pack), otherwise `none`.
+  prefab), `new-package` (an IAP pack), otherwise `none`. `new-ui` tasks also carry `screen` =
+  `"<Feature>/<Screen>"` (PascalCase: the feature folder + the prefab name) and `branch` = `FullScreen` |
+  `Popup`; a mockup is drafted from the task first (a `screen_template` Variant), so its goal / criteria and
+  covered reqs say what the screen shows and does.
 - `goal`: 1–4 sentences — what to build and how it plugs into what exists: concrete names (classes,
-  events, CSV columns, prefab names) and the exact numbers from the GDD.
-- `context`: what the executor reads first — `GDD/<file>.md#<Heading>` refs and existing code paths;
-  at most 8, nothing it does not need.
-- `criteria`: 2–6 checkable statements (a behaviour, a value, a wired reference); numbers verbatim.
+  events, CSV columns, prefab names). A goal that replaces / re-skins a template system needs a criterion
+  that the old one is `unreachable` (screen cannot open, manager does not start at boot).
+- `context`: at most {{MAX_CONTEXT}} refs the executor reads first (GDD file#heading, code paths).
+- `criteria`: 2–{{MAX_CRITERIA}} checkable statements. **Every req in `covers` is tagged `[R…]` in the criterion
+  that checks it** (one criterion may carry several tags), and every number that req states is copied
+  verbatim into the criteria — or tag it `[R… no-number]` when a number is only illustrative.
+- `covers` / `covers_data`: the tags this task builds. Producer and consumer of the same data / event in
+  one task where they fit; otherwise the consumer task covers the reading side explicitly (a value written
+  to the save that nothing reads is a dead feature).
 <!-- tests -->
 - `tests`: the criteria a test can pin, as specs `{"call": "<C# expression>", "expect": "<literal>"}` —
   at most {{SPEC_MAX}}, `[]` when no criterion names a value (screens, prefab wiring, VFX). Every criterion
   that states a value a function, table or rule returns gets one: `{"call": "WaveBudget(10, 1.5f)",
-  "expect": "63"}`, `{"call": "StageTable.Get(\"6-10\").HpMultiplier", "expect": "9.64"}`. `expect` is
-  copied verbatim from the criterion (the validator checks it is there); `call` names the real class /
-  method the task builds. Add `"mode": "PlayMode"` only for "is it wired into the running game" checks after
-  boot (a service registered, a screen reachable through its event). The executor writes them as
-  `{{TESTS_DIR}}/<Mode>/<task id>_<Name>Tests.cs`; every later task reruns them, so they are the regression
-  suite of the whole game.
+  "expect": "63"}`. `expect` is copied verbatim from the criterion (the validator checks it is there); `call`
+  names the real class / method the task builds. For a table of effects (talents, modifiers, twists,
+  skills) one spec loops every row through the real consumer and asserts each changes the game state.
+  Add `"mode": "PlayMode"` only for "is it wired into the running game" checks after boot. The executor
+  writes them as `{{TESTS_DIR}}/<Mode>/<task id>_<Name>Tests.cs`; every later task reruns them.
 - `updates_tests`: earlier task ids whose test values this task deliberately changes (a rebalance) —
   otherwise leave it out; a task may never edit another task's tests.
 <!-- /tests -->
 - `depends_on`: earlier task ids whose output this task uses (direct dependencies only).
-- `sections`: the section ids it covers.
-- One screen = one `new-ui` task, after the code it shows. Localized strings, cheats for hard-to-reach
-  state (skill `feature-cheat`), event / registry / DataManager wiring belong to the task that owns the
-  feature — never a task of their own (new localize keys: the executor lists them as `need localize`). No test-only, review-only or documentation tasks<!-- tests --> (tests
-  belong to the task that builds the logic, through `tests`)<!-- /tests -->.
+- One screen = one `new-ui` task, after the code it shows. Localized strings (every launch language of the
+  GDD; new keys: the executor lists them as `need localize`), cheats for hard-to-reach state (skill
+  `feature-cheat`), analytics events, event / registry / DataManager wiring belong to the task that owns the
+  feature (or a per-system telemetry task) — never dropped. No test-only, review-only or documentation
+  tasks<!-- tests --> (tests belong to the task that builds the logic, through `tests`)<!-- /tests -->.
 
 ## Output
 Write the file with the Write tool (one JSON object):
-`{"notes": [...], "sections": [...], "tasks": [{"id", "title", "tier", "workflow", "goal", "context",
-"criteria", <!-- tests -->"tests", <!-- /tests -->"depends_on", "sections"}]}`
-then run the validate command of THIS RUN and fix the file until it prints `"ok": true`.
-Nothing pending any more → write the final section map with `"tasks": []`.
+`{"notes": [...], "tasks": [{"id", "title", "tier", "workflow", "goal", "context", "criteria",
+<!-- tests -->"tests", <!-- /tests -->"depends_on", "covers", "covers_data"} (+ "screen", "branch" on new-ui)],
+"resolutions": {"R…": {"state": …}}}`
+then run the validate command of THIS RUN and fix the file until it prints `"ok": true` (it also prints how
+many slice reqs are left for the next round).
 Your final message ends with exactly one line:
-`CAMPAIGN_SIMPLE_PLAN_RESULT: status=<planned|done|failed> tasks=<n> pending_sections=<n>`
+`CAMPAIGN_SIMPLE_PLAN_RESULT: status=<planned|failed> tasks=<n> covered=<n> resolved=<n>`

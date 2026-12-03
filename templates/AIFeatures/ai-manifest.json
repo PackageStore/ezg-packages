@@ -96,10 +96,13 @@
       "description": "Lõi của /campaign: một controller chạy cả GDD tự động — PLAN (/planning-system headless, mỗi lượt một phase) → PROMOTE (planning-audit + promote) → EXECUTE (backlog loop) → phase kế, resume được sau mọi lần dừng. Cài cùng Skills/campaign, Scripts/planning-audit.py; Scripts/campaign-simple.py import file này (giữ hai file cạnh nhau)."
     },
     "Scripts/campaign-simple.py": {
-      "description": "Lõi của /campaign-simple: planner viết chuỗi task prompt + test spec, mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate khách quan compile + cả bộ EditMode/PlayMode + preflight rồi commit. Cần Scripts/campaign.py cùng phiên bản và Skills/campaign-simple."
+      "description": "Lõi của /campaign-simple: GDD trích thành requirement ledger (không model), planner viết task prompt phủ mọi yêu cầu + test spec, màn new-ui có mockup spec-first tự duyệt (gate Variant screen_template), mỗi task một phiên Claude mới ở lean context (MCP unity + codegraph), gate compile + cả bộ EditMode/PlayMode + preflight + kiểm từng yêu cầu, phiên conformance chỉ đọc trước DONE, commit chỉ file của task. Cần Scripts/campaign.py, Scripts/campaign_simple_ledger.py cùng phiên bản và Skills/campaign-simple."
     },
     "Scripts/planning-audit.py": {
       "description": "Gate chỉ-đọc cho task planning trước khi promote: provenance (Drafted by), độ sâu (Verify, Scope control, Mobile impact, Phases/Risks), quyết định cheat + polish, trùng lặp trong batch, NN/Depends on/ownership/work item, coverage map GDD. /planning-system, /planning-task và /campaign gọi nó."
+    },
+    "Scripts/campaign_simple_ledger.py": {
+      "description": "Requirement ledger của /campaign-simple (tất định, không model): trích GDD (entry JSON ezg-gdd hoặc bundle gdd.json, Markdown, CSV) thành yêu cầu nguyên tử id ổn định, field / file chưa phân loại thì dừng, dedupe bản Markdown, thứ tự build theo contract.requires, kiểm tất định từng yêu cầu trong code (param, event, save field, analytics, bảng, ngôn ngữ LocalizationData), báo cáo GDD-Coverage.md. Scripts/campaign-simple.py import nó — giữ hai file cạnh nhau."
     }
   }
 }

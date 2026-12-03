@@ -1,35 +1,130 @@
 ---
 name: campaign-simple
-description: Lean /campaign - build the whole game from the GDD on autopilot at minimum token cost. A planner turns the GDD into a chain of self-contained task prompts with test specs (no TechSpec, no /planning-system), then one fresh session per task builds it and writes its tests; the gates are objective only - Unity compile check, the whole EditMode + PlayMode test suite (regression of every earlier task + a boot smoke) and the deterministic preflight, checked by the controller from the session log, then committed. Discord report as full as /campaign. Resumable, no questions. Also `/campaign-simple status | stop [--now] | retry | config key=value | doctor`. Use when the user says "/campaign-simple", "campaign simple", "lean campaign", "cheap campaign", "chạy campaign simple", "campaign tiết kiệm" (or the same request in any language).
+description: Lean /campaign - build the whole game from the GDD on autopilot without losing any of it. The GDD is extracted (no model) into a requirement ledger - one req per element of every entry field (entry JSON or the ezg-gdd gdd.json bundle), Markdown bullet / row / paragraph and CSV, every field and file classified - then a planner turns the next slice of open reqs into self-contained task prompts that cover every req (no TechSpec, no /planning-system), one fresh session per task builds them (verbatim GDD in its prompt) and reports each req with path:line evidence; gates are objective - Unity compile, the whole EditMode + PlayMode test suite, preflight, deterministic per-req checks - and read-only conformance sessions verify the rest before DONE (or DONE_WITH_OWNER_ITEMS). new-ui screens drafted + auto-approved as a spec-first mockup first (screen_template Variant gate). Scoped commits in the EZG `+ Feat:` format, global task ids, GDD-Coverage.md report, Discord report as full as /campaign. Resumable, no questions; adopts projects built by an earlier version. Also `/campaign-simple status | stop [--now] | retry | config key=value | extract | adopt | gdd add | followups | backup | doctor`. Use when the user says "/campaign-simple", "campaign simple", "lean campaign", "cheap campaign", "chạy campaign simple", "campaign tiết kiệm" (or the same request in any language).
 ---
 
 # /campaign-simple — the whole GDD, lean
 
-One controller process (`.claude/scripts/campaign-simple.py run`) repeats until the GDD is built. It
-reads its position from disk every turn, so any stop is resumable:
+One controller process (`.claude/scripts/campaign-simple.py run`) repeats until every GDD requirement is in
+a final state. It reads its position from disk every turn, so any stop is resumable:
 
 ```
-        ┌───────────────────────────────────────────────────────────────────────┐
-        ▼                                                                       │
-  PLAN     claude -p (opus · xhigh) → next ≤20 task prompts (+ test specs)    │
-           + GDD section map + shared notes; gate = validate-plan (no model)    │
-        │                                                                       │
-  EXECUTE  per task, in order: fresh claude -p (opus · high, every tier)        │
-           implement + tests → Unity compile → WHOLE test suite → preflight     │
-           controller checks the log + test files + preflight → commit (+push) │
-           rejected → 1 retry on opus with the error brief → else park ─────────┘
+  EXTRACT  (no model) GDD → requirement ledger (campaign_simple_ledger.py), every start + before each PLAN
         │
-  DONE     no GDD section pending, every task committed
+        ▼                                                                       ┌──────────────┐
+  PLAN     claude -p (opus · xhigh): next slice of open reqs (verbatim, build   │              │
+           order, weight budget) → ≤20 task prompts that `covers` every req or │              │
+           resolve it; gate = validate-plan (no model)                          │              │
+  MOCKUP   new-ui task only: opus drafts the ui-spec → approved without model  │              │
+  EXECUTE  per task: fresh claude -p (opus · high, every tier) builds its       │  partial /   │
+           reqs → compile → WHOLE test suite → preflight → reports every req    │  conformance │
+           (path:line) → controller: gates + P20 checks → scoped commit (+push) │  gaps go     │
+  CONFORM  end of a round: read-only opus sessions judge the built reqs the     │  back to     │
+           deterministic checks could not; then ONE final pass                 ─┘  PLAN        │
+  DONE     every req verified / duplicate / na_gdd  — or DONE_WITH_OWNER_ITEMS  ─────────────────┘
 ```
 
-What it drops vs `/campaign`: TechSpec / design stages, `/planning-system`, task-planner and
-mockup-drafter subagents, planning-audit, code / perf / security / QA reviewers. What it keeps: only
-objective gates — no model judges its own work: the Unity compile gate, the **test gate** (below) and
-`backlog-preflight.py`; resume after any stop, usage-limit waits, the full Discord report (below). Every session runs in lean context:
-only the `unity` + `codegraph` servers of `.mcp.json` (copied into `<state>/mcp-lean.json`; gitlab and the
-company http servers stay off), no claude.ai connectors, no skill listing, no subagents.
-Prompts: [prompts/plan.md](prompts/plan.md), [prompts/execute.md](prompts/execute.md) — their fixed part
-comes first so the prompt cache serves it across tasks.
+What it drops vs `/campaign`: TechSpec / design stages, `/planning-system`, the task-planner subagent,
+planning-audit, code / perf / security / QA / visual reviewers. What it keeps: objective
+gates — the Unity compile gate, the **test gate** (below), `backlog-preflight.py`, the **ledger** (below);
+resume after any stop, usage-limit waits, the full Discord report (below). Every session runs in lean
+context: only the `unity` + `codegraph` servers of `.mcp.json` (copied into `<state>/mcp-lean.json`; gitlab
+and the company http servers stay off), no claude.ai connectors, no skill listing, no subagents.
+Prompts: [prompts/plan.md](prompts/plan.md), [prompts/execute.md](prompts/execute.md),
+[prompts/conform.md](prompts/conform.md), [prompts/mockup.md](prompts/mockup.md) — their fixed part comes first
+so the prompt cache serves it.
+
+## The GDD ledger — nothing of the GDD is lost
+
+Three layers, deterministic wherever possible (`.claude/scripts/campaign_simple_ledger.py`):
+
+1. **Extracted everything (0 tokens).** Entry JSON (`GDD/entries/*.json`, ezg-gdd schema — or, when the
+   folder has none, the `gdd.json` bundle the ezg-gdd export writes): every field path
+   belongs to one class — build (`rules.*`, `flow.*`, `ux.screens / touchpoints / feel / analytics`,
+   `contract.uiSlots / events / produces / consumes`, `persistence.fields`), data (`config.params / tables /
+   charts`, CSV), wiring (`contract.requires / optionalWith / conflictsWith` → build order), constraint
+   (`purpose.antiGoals`), cross-cutting (`profile.*`, `implementation.packages`, KPIs), note, context (design
+   intent shown to the executor), meta. One req per element, id `<entry>#<field>#<hash8>` (inserting /
+   deleting an element touches only it). Markdown / text: one req per bullet, table row, code block,
+   paragraph. **An unclassified field or file stops the run** (`ledger.exclude` / `ledger.fieldClasses`);
+   JSON must match element by element, Markdown ≥ 98% of its characters. Renders (`gdd.json`,
+   `GDD-full.md`, `*.html`, files that say "generated from … entries") are excluded only when the entries
+   they render are extracted; `Audit/`, the export's `QUALITY.md`, translations of an existing file,
+   images / code / archives are excluded and listed. A GDD that yields no req stops the run. Files outside the GDD that entries `ref` are
+   extracted too. A Markdown req repeating an entry req (same `ref`, numbers included) is a `duplicate`;
+   other numbers → `conflict` (a Decision must settle it, or `ledger.precedence`).
+2. **Covered everything (validate-plan, 0 tokens).** Every req of the planner's slice ends in a task's
+   `covers` / `covers_data`, or a checked resolution: `duplicate` (same ref), `na_gdd` (verbatim GDD quote),
+   `external_dependency` (an infrastructure value only the owner can give). A slice req left uncovered for
+   `ledger.maxPendingRounds` rounds is an error. Per task: covers weight ≤ `plan.maxReqWeightPerTask`
+   (short reqs 0.5), every covered req tagged `[R…]` in a criterion with its numbers verbatim (or
+   `[R… no-number]`), a goal that replaces a template system needs an `unreachable` criterion. Decisions:
+   `Decision D<nn>: … [resolves: R…]` (GDD leaves it open) or `[deviates: R…]` (replaces the GDD → the owner
+   approves); a Decision stating other numbers than the req it resolves is rejected; `plan.decisions=ask`
+   stops on a deviation in economy / save / backend-IAP-security / core UX (`CampaignSimple/questions.md`).
+3. **Built right.** The executor sees every covered req verbatim and reports each one
+   (`done` + an existing `path:line`, `partial`, `deferred`); a summary that defers work while every req says
+   done is rejected. Deterministic checks (P20) then verify or lower: params (key + default in code / CSV),
+   events (`EventManager` emitted and listened), save fields (a `PlayerDataManager` module with
+   `SetupDefaultData` or the data class of a `DataPlayerBaseGeneric<XData>`), analytics (event + every
+   parameter), tables / CSV (sample rows on one line of a data file), launch languages (every
+   `LocalizationData/<lang>/` filled, not a copy of English), UI slots, resets on the device clock
+   (`DateTime.Now` instead of `TimeManager`) → partial; security / economy
+   reqs are never verified without the model. The rest goes to read-only **conformance** sessions
+   (`conformance.model`, ≤ `conformance.batchReqs` reqs each): `verified` with `path:line` (checked) or
+   `partial` with the cause → planned again. A final pass re-judges what is unverified, evidence that
+   changed, anti-goals and every Decision (undeclared deviations → partial); gaps after
+   `conformance.maxCycles` passes → stuck. A deterministic `partial` counts once (then the model judges);
+   a req partial 4 times stops the run.
+
+**States** (the only names): working `pending · planned · built · partial · awaiting_owner`; final
+`verified · duplicate · na_gdd · owner_deferred · external_dependency · deviated`; `removed` (gone from
+the GDD). **Outcomes:** `DONE` (every req verified / duplicate / na_gdd, no open follow-up) ·
+`DONE_WITH_OWNER_ITEMS` (the rest are owner items: approve / reject Decisions with
+`ledger.approvedDeviations` / `rejectedDeviations`, give `external_dependency` values, re-include
+`owner_deferred` priorities with `ledger.include`, close follow-ups, fill empty config-asset fields) ·
+`stuck`. Change the config and `start` again: the run goes on from there.
+
+**Report:** `<ledger.reportDir>/GDD-Coverage.md` (by source, owner items, still open, conflicts, unwired
+symbols, template folders no task touched, excluded files) + `requirements.json`, committed once per round
+as `* AI: campaign-simple ledger round N`. **Wiring (P12):** public symbols / EventName ids a round adds that
+nothing references outside Tests are reported (`wiring.enforce=true`: their reqs go partial).
+
+**Adopt (P16):** a project built by an earlier campaign-simple (tasks, no ledger) is adopted on the next
+start: earlier `Decision:` notes get ids, every req is checked against the code (P20, then conformance
+batches: verified / partial / pending; a req built per an old Decision → `awaiting_owner`), then only the
+gaps are planned. `campaign-simple.py adopt` re-queues every open req for that check.
+
+**Commits (P19):** a task commits only the files its session changed — files dirty before the task and
+agent-system files (`.claude/`, `CLAUDE*.md`, `AGENTS.md`; not `.claude/docs/ArtStyle.md` + `ArtStyle/`, which a
+visual task may extend) stay out (a "Watch" line names them); never `git add -A`. **Ids (P14):** task ids
+continue after the highest task commit of the repository (`+ Feat|UI|Mon: T…`, or the legacy form
+`CampaignSimple: T…`), so a new GDD / run never reuses an id or another run's tests; `gdd add <path>` adds a
+GDD input.
+
+**Follow-ups (P7):** a lean session has no `ezg` / `ezg-3d` MCP and no image model, so it writes
+`need localize: <key> = <English> / <Vietnamese>`, `need art: …`, `need model: …` into its notes — each becomes
+a follow-up: the run ends `DONE_WITH_OWNER_ITEMS` until they are done by hand (`/add-localize` …) and closed
+(`campaign-simple.py followups close <n>|--all`).
+
+## Mockup step (`mockup.enabled`, default on)
+
+- **Why.** Without a spec each `new-ui` build designs its screen freehand: it derives from `screen_template`
+  but rebuilds the content from raw Images, so every screen looks different. The mockup pins the kit templates.
+- **Draft.** Before a `new-ui` task builds, one session (`mockup.model`, default opus — the mockup-drafter's
+  model) follows `.claude/agents/mockup-drafter.md` through [prompts/mockup.md](prompts/mockup.md) and writes
+  `TechSpec/Mockups/<Feature>/<Screen>.ui-spec.json` + `.html` at the project `designResolution` (EZG 1080×2400;
+  the planner gives each new-ui task `screen` + `branch`, the drafter also sees the task's GDD reqs).
+- **Approve (no model).** `ui-spec-validator.py --mode approve` → `ui-review.py approve` (PNG freeze at the spec
+  resolution + hash-bound approval, staged into the task commit). No Chrome → the validated spec alone is the
+  contract. Rejected → redraft with the error (`mockup.maxAttempts`, default 2) → still rejected: the task builds
+  without a mockup (never parked for it).
+- **Build gate (no model).** The build session must Read the spec (log evidence; new-ui guide §0a: the spec is
+  its §0c spec-sheet), must not change the mockup files (the controller restores them), and the saved prefab must
+  be a Variant of `screen_template` that references the guid of every kit template the spec places — `scroll` →
+  `ScrollViewTemplate` / `ScrollViewLoopTemplate`, `section` → `panel_template`; chrome the base owns (title,
+  close, info, `popup_template`, anything under a `baseChrome` container) is never asked for — else a retry with
+  the brief.
 
 ## Test gate (`tests.enabled`, default on)
 
@@ -73,9 +168,9 @@ from them); titles and sentences say what campaign-simple does (`notify.sh --tit
 
 | Notice | When | Carries |
 |---|---|---|
-| `CAMPAIGN_STARTED` / `STOPPED` / `STUCK` / `DONE` | controller start, stop or error, stuck, all built | models, gates, progress, parked tasks + why, cost |
-| `CAMPAIGN_PHASE_PLANNED` / `CAMPAIGN_PHASE_DONE` | a planning round merged / all its tasks finished | task list with tiers + test specs, sections, round cost, commits |
-| `TASK_COMPLETED` | a task committed | commit + branch + push, next task, gate results (test counts), summary, task cost |
+| `CAMPAIGN_STARTED` / `STOPPED` / `STUCK` / `DONE` | controller start, stop or error, stuck, all built | models, gates, progress, ledger counts, parked tasks + why, outcome + owner items, cost |
+| `CAMPAIGN_PHASE_PLANNED` / `CAMPAIGN_PHASE_DONE` | a planning round merged / all its tasks finished | task list with tiers + weights, reqs planned / resolved, round cost, commits, unwired symbols, ledger counts |
+| `TASK_COMPLETED` | a task committed | commit + branch + push, next task, gate results (test counts), reqs built / verified / partial, Watch lines, summary, task cost |
 | `TASK_RECOVERING` / `TASK_PARKED` | a gate rejected an attempt / the budget is spent | gate names + error brief, next attempt or parked ref + tasks waiting on it |
 | `LIMIT_WAIT` / `CAMPAIGN_WAITING`, `API_RETRY`, `CLI_ERROR` | usage limit (task / planning), API retry, failed session | the runtime's reason |
 | `EDITOR_RECOVERY` | Editor wait / (re)start through the `restart-unity` skill's script | the reason |
@@ -100,6 +195,12 @@ Python: `py -3` on Windows, `python3` elsewhere. Run from the repo root.
 | "retry T012", "retry the parked tasks" | `campaign-simple.py retry T012` / `retry --all` |
 | "use opus for every task", "plan from Docs/GDD.md", ... | `campaign-simple.py config set <key>=<value> ...` (then `start` if asked) |
 | "show the config" / "check the setup" | `campaign-simple.py config show` / `campaign-simple.py doctor` |
+| "what does the GDD hold", "extract dry run" | `campaign-simple.py extract --dry-run` |
+| "add GDD X", "a new GDD for mode Y" | `campaign-simple.py gdd add <path>` (then `start`) |
+| "check the existing code against the GDD again" | `campaign-simple.py adopt` (then `start`) |
+| "approve D03", "reject D04", "only core now, polish later" | `config set ledger.approvedDeviations=D03` / `ledger.rejectedDeviations=D04` / `ledger.include=core,telemetry` (then `start`) |
+| "follow-ups", "close follow-up 3" | `campaign-simple.py followups` / `followups close 3` (`--all`) |
+| "back up / restore the campaign state" | `campaign-simple.py backup` / `backup restore [--name <dev>]` |
 
 Config keys (`.claude/project/campaign-simple.json` — project-owned, all optional):
 
@@ -109,11 +210,21 @@ Config keys (`.claude/project/campaign-simple.json` — project-owned, all optio
 | `plan.model` / `plan.effort` | `opus` / `xhigh` | planning sessions |
 | `plan.batchSize` | `20` | tasks per planning round |
 | `plan.maxAttempts` | `3` | rejected planner outputs in a row before stuck |
+| `plan.decisions` | `owner-delegated` | `ask` = a Decision deviating from the GDD in a forbidden group stops for the owner |
+| `plan.maxReqWeightPerTask` / `maxCriteria` / `maxNotes` / `maxContext` / `maxDataCharsPerTask` | `12` / `12` / `40` / `8` / `6000` | the ceilings — the prompt and the validator read the same values |
+| `ledger.include` | `core,telemetry,polish` | priorities in scope (`feel` = polish, analytics / KPIs = telemetry); the others end `owner_deferred` |
+| `ledger.exclude` / `ledger.extraSources` / `ledger.precedence` | — | globs that are not design input · more GDD inputs · files that win a GDD conflict |
+| `ledger.approvedDeviations` / `ledger.rejectedDeviations` | — | Decision ids (D03) the owner accepts / rejects |
+| `ledger.reportDir` / `ledger.maxPendingRounds` / `ledger.dedupeSimilarity` | `CampaignSimple` / `2` / `0.75` | report folder (repo root, committed) · rounds a slice req may stay uncovered · Markdown ↔ entry dedupe |
+| `ledger.fieldClasses` / `ledger.templateSystems` | — | `path=class[:kind]` for a new schema field · `requires` targets that are template systems |
+| `conformance.enabled` / `model` / `effort` / `batchReqs` / `maxCycles` | `true` / `opus` / `medium` / `150` / `3` | layer 3 sessions (read-only; EZG: opus is the floor, `sonnet` only to trade accuracy for cost) |
+| `wiring.enforce` | `false` | `true` = unwired symbols send their reqs back to partial |
 | `execute.smallModel` / `execute.largeModel` | `opus` / `opus` | XS/S first attempt / M/L and every retry (EZG: opus is the floor; `smallModel=sonnet` only to trade accuracy for cost) |
 | `execute.effort` | `high` | every task session |
 | `execute.maxAttempts` | `2` | sessions per task before it is parked |
+| `mockup.enabled` / `mockup.model` / `mockup.maxAttempts` | `true` / `opus` / `2` | the new-ui mockup step + `screen_template` gate · its drafting model · drafts before building without one |
 | `tests.enabled` / `tests.smoke` / `tests.smokeSeconds` | `true` / `true` / `8` | the test gate · the PlayMode boot smoke · its boot time |
-| `plan.*` / `execute.*` `inactivityMinutes`, `hardTimeoutMinutes` | `60`/`240`, `45`/`240` | watchdog of one session |
+| `plan.*` / `execute.*` / `conformance.*` / `mockup.*` `inactivityMinutes`, `hardTimeoutMinutes` | `60`/`240`, `45`/`240`, `45`/`180`, `30`/`90` | watchdog of one session |
 | `leanContext` | `true` | `false` = full MCP / skill context in every session (costs more) |
 | `push` / `notify` | `true` / `true` | push each task commit · Discord notices (`DISCORD_*` in `.env`) |
 | `maxUsageWaitMinutes` | `720` | longest single wait for a usage-limit reset |
@@ -124,9 +235,9 @@ Config keys (`.claude/project/campaign-simple.json` — project-owned, all optio
 python3 .claude/scripts/campaign-simple.py start      # Windows: py -3 .claude/scripts/campaign-simple.py start
 ```
 
-`start` checks the setup, puts parked tasks back in the queue (a new run is a fresh budget), refuses a
-dirty working tree (every task is committed with `git add -A`) and launches the controller **outside
-this session** (own console on Windows, a Terminal window on macOS, background + log on Linux).
+`start` checks the setup, extracts the GDD (an unclassified field or file is reported and stops it), puts
+parked tasks back in the queue (a new run is a fresh budget), refuses a dirty working tree (a clean start
+keeps every task commit to its own files) and launches the controller **outside this session** (own console on Windows, a Terminal window on macOS, background + log on Linux).
 **Never run `campaign-simple.py run` from this session** — the Bash tool kills it at its timeout.
 
 ## STEP 2 — Read the exit code
@@ -147,7 +258,10 @@ Ctrl+C, `/campaign-simple stop`), and: do not edit files in this checkout while 
 
 | Stop | Next run |
 |---|---|
-| every section planned, every task done → `done` | `start` says nothing to do |
+| every req verified / duplicate / na_gdd → `done` | `start` says nothing to do |
+| only owner items left → `done_with_owner_items` | act on GDD-Coverage.md "Owner items" (config keys above), then `start` |
+| the GDD cannot be extracted (unclassified field / file, a dropped element) → `stuck` | `extract --dry-run`, then fix the GDD or `ledger.exclude` / `ledger.fieldClasses` |
+| conformance still finds gaps after `conformance.maxCycles` final passes, or a req partial 4 times → `stuck` | read GDD-Coverage.md "Still open"; `start` gives a fresh budget |
 | parked task(s) block everything left → `stuck` | `/campaign-simple` retries them (fresh budget); `status` shows why each was parked, its work is in `refs/campaign-simple/parked/<id>` |
 | the project does not compile, or its tests fail, without the task's change (baseline) → `stuck` | fix the project, then `/campaign-simple` |
 | no Unity Editor after 3 recoveries → `stuck` | open the project in Unity (Unity MCP plugin), then `/campaign-simple` |
@@ -161,17 +275,16 @@ when it runs but does not answer — before giving up).
 
 ## Notes
 
-- State: `<git-common-dir>/campaign-simple/` (`tasks.json`, `plan.json`, `state.json` — per developer,
-  never committed). Logs: `logs/campaign-simple/` (controller transcript, one stream log per session,
-  planner outputs in `plan/`).
+- State: `<git-common-dir>/campaign-simple/` (`tasks.json`, `plan.json`, `state.json`, `ledger.json` — per
+  developer, never in a task commit; pushed after every round to origin branch `campaign-simple/<dev>` when
+  `push` is on, `backup restore` brings it to another clone). Logs: `logs/campaign-simple/` (controller
+  transcript, one stream log per session, planner outputs in `plan/`, conformance outputs in `conform/`).
 - One task = one commit `+ Feat: T012 <title>` (`+ UI:` for a `new-ui` task, `+ Mon:` for `new-package`) on the
-  current branch, its tests included — the EZG `<prefix> Tag: <subject>` format. Not on an AutoBuild branch.
+  current branch, its tests included — the EZG `<prefix> Tag: <subject>` format; the coverage report is its
+  own commit `* AI: campaign-simple ledger round N`. Not on an AutoBuild branch.
 - Test code lives in `<sourceRoot>/Tests/EditMode|PlayMode/` (assemblies `CampaignTests.*`), outside the
   `Features/` buckets (rule `project-structure`).
-- Localization keys: a lean session has no `ezg` MCP, so `/add-localize` is off — the task writes
-  `need localize: <key> = <English> / <Vietnamese>` into its result `notes` (likewise `need art:` /
-  `need model:`); `status` lists them under `follow-ups` — add them afterwards (`/add-localize` …).
-- Cost: `status` sums `total_cost_usd` and tokens per bucket (plan / execute) — compare with
+- Cost: `status` sums `total_cost_usd` and tokens per bucket (plan / mockup / execute / conformance) — compare with
   `/campaign` on the same GDD before switching for good.
 - Not with `/campaign` or the backlog loop on the same clone at the same time.
 - Claude Code only (no Codex provider).
