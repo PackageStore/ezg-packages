@@ -115,6 +115,16 @@ namespace UnityFigmaBridge.Editor
         ///     Run every <see cref="IFigmaImportPostProcessor"/> against the prefabs already on
         ///     disk, without rebuilding them. Uses the cached document when present for frame data.
         /// </summary>
+        /// <summary>
+        ///     Save every enabled <see cref="UnityFigmaBridgeSettings.BlockExports"/> row of the screen prefabs on
+        ///     disk as its own prefab, without importing. Returns a one-line summary (the window's Export Blocks).
+        /// </summary>
+        public static string ExportBlocks()
+        {
+            if (!CheckRequirements(requireToken: false)) return OfflineRequirementsFailed;
+            return FigmaBlockExport.ExportAll(s_UnityFigmaBridgeSettings);
+        }
+
         public static void RunPostProcessorsOnly()
         {
             if (!CheckRequirements(requireToken: false)) return;
@@ -125,6 +135,7 @@ namespace UnityFigmaBridge.Editor
                                  $"'{FigmaApiUtils.CachedDocumentPath}' - frames are name-only stubs");
 
             FigmaPaths.Configure(s_UnityFigmaBridgeSettings, cachedDocument?.name);
+            SubtreeExclusions.Apply(cachedDocument, s_UnityFigmaBridgeSettings);
             var context = PostProcessorRunner.BuildContextFromDisk(s_UnityFigmaBridgeSettings, cachedDocument);
             Debug.Log($"[FigmaBridge][PostProcess] Running post-processors on {context.Screens.Count} screen prefab(s) from disk");
             try
@@ -240,6 +251,7 @@ namespace UnityFigmaBridge.Editor
                 if (figmaFile == null) return;
                 BindListsToFile(importKey, figmaFile);
             }
+            SubtreeExclusions.Apply(figmaFile, s_UnityFigmaBridgeSettings);
             if (File.Exists(FigmaApiUtils.CachedDocumentPath))
                 FigmaImportTimer.SetDetail(offline ? "Load cached document" : "Document JSON download (Figma API)",
                     (new FileInfo(FigmaApiUtils.CachedDocumentPath).Length / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB");
@@ -968,6 +980,12 @@ namespace UnityFigmaBridge.Editor
             CleanUpPostGeneration();
             EditorUtility.ClearProgressBar();
             AssetDatabase.Refresh();
+            if (s_UnityFigmaBridgeSettings.ExportBlocksAfterImport && s_UnityFigmaBridgeSettings.BlockExports is { Count: > 0 })
+            {
+                FigmaImportTimer.Begin("Export blocks");
+                FigmaBlockExport.ExportAll(s_UnityFigmaBridgeSettings);
+                AssetDatabase.Refresh();
+            }
         }
 
         /// <summary>One warning listing every expected file the offline re-import could not find.</summary>

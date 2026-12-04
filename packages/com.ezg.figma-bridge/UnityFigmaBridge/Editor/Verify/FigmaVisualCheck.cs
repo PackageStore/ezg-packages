@@ -195,6 +195,8 @@ namespace UnityFigmaBridge.Editor.Verify
             var document = FigmaApiUtils.LoadCachedDocument(false);
             if (document == null) throw new InvalidOperationException("No cached Figma document - run Sync Document once");
             var settings = UnityFigmaBridgeSettingsProvider.FindUnityBridgeSettingsAsset();
+            // The prefab has no excluded subtree, so its containers are not scored either
+            SubtreeExclusions.Apply(document, settings, false);
             FigmaPaths.Configure(settings, document.name);
             foreach (var screenNode in FigmaDataUtils.GetScreenNodes(document, settings.ScreensPageName))
                 if (FigmaPaths.GetPathForScreenPrefab(screenNode, 0) == screenPrefabPath) return screenNode;

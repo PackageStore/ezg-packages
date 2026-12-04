@@ -175,6 +175,14 @@ namespace UnityFigmaBridge.Editor.Settings
                     UnityFigmaBridgeImporter.RunPostProcessorsOnly();
             }
 
+            using (new EditorGUI.DisabledScope(m_Settings.BlockExports == null || m_Settings.BlockExports.Count == 0))
+            {
+                if (GUILayout.Button(new GUIContent("Export Blocks (no Sync)",
+                        "Save each Block Exports row of the screen prefabs on disk as its own prefab " +
+                        "(UnityFigmaBridgeImporter.ExportBlocks)."), GUILayout.Height(24)))
+                    Debug.Log(UnityFigmaBridgeImporter.ExportBlocks());
+            }
+
             var selectedPrefab = Verify.FigmaVisualCheck.SelectedPrefabPath();
             using (new EditorGUI.DisabledScope(selectedPrefab == null))
             {

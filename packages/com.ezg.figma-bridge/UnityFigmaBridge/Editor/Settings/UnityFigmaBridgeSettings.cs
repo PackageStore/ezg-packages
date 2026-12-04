@@ -223,6 +223,24 @@ namespace UnityFigmaBridge.Editor.Settings
                  "Ví dụ: frame Mask-Pattern bo góc 84 cắt pattern bên trong theo góc bo.")]
         public bool ClipContentAsMask = true;
 
+        [Tooltip("Text auto-size (FixedRectAutoSize) chỉ nới khung trong phạm vi frame cha: không vượt mép cha (khung chữ trong nút không rộng hơn nút).\n" +
+                 "Ví dụ: chữ 344 trong Container 426 căn giữa, nới 1.25 thành 430 → giữ 426.")]
+        public bool TextPaddingStaysInParent = false;
+
+        [Tooltip("Cây con của màn hình bỏ khi nhập (ảnh mẫu cho artist: bàn chơi, nền trận, cảnh nền game tự vẽ), như đặt [ignore] trong Figma nhưng chọn ở dự án.\n" +
+                 "Ví dụ: ScreenPattern Screen-Battle* + NodePath World.")]
+        public List<FigmaSubtreeExclusion> ExcludedSubtrees = new();
+
+        [Tooltip("Khối của màn hình xuất thành prefab riêng (giữ link component lồng bên trong), để kho UI chỉ chứa khối dùng.\n" +
+                 "Ví dụ: Screen-BattlePrep + SquadHUD/TrayHud → Blocks/Hud-Tray.prefab.")]
+        public List<FigmaBlockExportRow> BlockExports = new();
+
+        [FolderPath, Tooltip("Thư mục prefab khối. Để trống dùng thư mục gốc kèm /Blocks.\nVí dụ: Assets/_Project/UI/Blocks")]
+        public string BlockPrefabFolder = "";
+
+        [Tooltip("Xuất lại mọi khối sau mỗi lần nhập (online / offline).\nVí dụ: tắt khi chỉ muốn bấm Export Blocks bằng tay.")]
+        public bool ExportBlocksAfterImport = true;
+
         [HideInInspector] public string BridgeFileKey = "";
         [HideInInspector] public string BridgeFileName = "";
 
@@ -240,6 +258,7 @@ namespace UnityFigmaBridge.Editor.Settings
                 case nameof(ComponentPrefabFolder): return folders.Components;
                 case nameof(PagePrefabFolder): return folders.Pages;
                 case nameof(ImageFillFolder): return folders.ImageFillParent;
+                case nameof(BlockPrefabFolder): return FigmaBlockExport.Folder(this);
                 default: return null;
             }
         }

@@ -149,6 +149,8 @@ namespace UnityFigmaBridge.Editor
                 return null;
             }
 
+            // Quiet: the plan, the download import and the record each read the document again
+            SubtreeExclusions.Apply(figmaFile, s_UnityFigmaBridgeSettings, false);
             var pages = FigmaDataUtils.GetPageNodes(figmaFile);
             if (s_UnityFigmaBridgeSettings.OnlyImportSelectedPages)
             {

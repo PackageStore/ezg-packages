@@ -79,7 +79,7 @@ namespace UnityFigmaBridge.Editor.Nodes
             // factors while the edge it grows from in Figma stays put.
             if (figmaNode.type == NodeType.TEXT && settings != null &&
                 settings.TextFitMode == TextFitMode.FixedRectAutoSize && figmaNode.style != null)
-                ApplyTextPadding(targetRectTransform, figmaNode, settings,
+                ApplyTextPadding(targetRectTransform, figmaNode, figmaParentNode, parents, settings,
                     HugTextGrowth.Side(figmaNode, parents) ?? figmaNode.style.textAlignHorizontal);
 
             // We'll also use these properties to apply pivot after, where required
@@ -102,8 +102,8 @@ namespace UnityFigmaBridge.Editor.Nodes
         ///     and a taller box keeps its top edge unless the text is middle or bottom aligned. An axis
         ///     the constraints already stretch is left alone.
         /// </summary>
-        private static void ApplyTextPadding(RectTransform rectTransform, Node textNode, UnityFigmaBridgeSettings settings,
-            TypeStyle.TextAlignHorizontal growSide)
+        private static void ApplyTextPadding(RectTransform rectTransform, Node textNode, Node parentNode,
+            IReadOnlyDictionary<Node, Node> parents, UnityFigmaBridgeSettings settings, TypeStyle.TextAlignHorizontal growSide)
         {
             var autoResize = textNode.style.textAutoResize;
             if (autoResize == TypeStyle.TextAutoResize.NONE || autoResize == TypeStyle.TextAutoResize.TRUNCATE) return;
@@ -116,6 +116,8 @@ namespace UnityFigmaBridge.Editor.Nodes
             var heightFactor = settings.TextHeightPadding;
 
             var deltaWidth = stretchX ? 0f : size.x * (Mathf.Max(1f, widthFactor) - 1f);
+            if (settings.TextPaddingStaysInParent && deltaWidth > 0f)
+                deltaWidth = Mathf.Min(deltaWidth, TextPaddingRoom.Horizontal(textNode, parentNode, parents, growSide));
             var deltaHeight = stretchY ? 0f : size.y * (Mathf.Max(1f, heightFactor) - 1f);
             if (deltaWidth <= 0f && deltaHeight <= 0f) return;
 

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.38] - 2026-12-04
+### Added
+- **Excluded subtrees.** `ExcludedSubtrees` rows (`ScreenPattern`, `NodePath`; `*` and `?` in every
+  segment, case ignored) drop a subtree below a screen frame from the parsed document as `[ignore]`
+  does, but chosen in the project instead of renamed in Figma: a battle screen's sample board
+  (`World`), a cut-in's battle backdrop (`World`, `SquadHUD`), a home screen's scene picture
+  (`SceneBg`) that the game draws itself no longer bring their image fills, server renders and
+  GameObjects into the project. The import, the offline plan (`WriteOfflineDownloadPlan`), the
+  post-processors and the Visual Check containers all see the same tree; the cached JSON keeps the
+  nodes, so removing a row brings them back on the next offline re-import.
+  `SubtreeExclusions.Preview(file, rows, screensPageName)` lists the matches without removing them.
+- **Blocks: a subtree of a screen as its own prefab.** `BlockExports` rows (`ScreenName`, `NodePath`
+  of GameObject names from the screen root, optional `PrefabName`, `Disabled`) are saved under
+  `BlockPrefabFolder` (default `<root>/Blocks`) after every import when `ExportBlocksAfterImport` is on,
+  or from the window's **Export Blocks (no Sync)** button and `UnityFigmaBridgeImporter.ExportBlocks()`.
+  Nested components stay prefab instances (an instance root exported alone becomes a variant), the
+  block root keeps the RectTransform it had under its parent, and object ids of a block already on
+  disk are kept (`StablePrefabSave`). A node inside a component instance is refused with a reason.
+- **`TextPaddingStaysInParent`** (off by default). The padding `FixedRectAutoSize` adds to an
+  auto-resized text stops at the edge of the nearest frame wider than the text, so a button label
+  no longer gets a box wider than its button (a 344 px label centred in a 426 px container padded
+  1.25 to 430); a text already past that edge in Figma keeps its box, a rotated one is padded as before.
+
 ## [0.8.37] - 2026-12-02
 ### Added
 - **Offline re-import with files fetched outside Unity.** For an Editor that has no Figma token,
