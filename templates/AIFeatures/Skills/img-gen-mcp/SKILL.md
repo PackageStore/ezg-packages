@@ -1,6 +1,6 @@
 ---
 name: img-gen-mcp
-description: "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, VFX, visual effects, sprite-vfx, explosion, slash effect, edit VFX, VFX mask, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL, animation library, Mixamo, mocap clip, FBX animation, retarget motion, Shape VFX, vector VFX, RTFX, After Effects FX, Lottie, export sprite sheet, PNG sequence, 3D library, 3D model library, download 3D model, Unity model, FBX model, low poly, Polyfork, upload 3D model, review 3D model, icon, pictogram, picto, UI icon, SVG icon, vector icon, icon library, settings icon, convert PNG icon to SVG"
+description: "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, VFX, visual effects, sprite-vfx, explosion, slash effect, edit VFX, VFX mask, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL, animation library, Mixamo, mocap clip, FBX animation, retarget motion, Shape VFX, vector VFX, RTFX, After Effects FX, Lottie, export sprite sheet, PNG sequence, 3D library, 3D model library, download 3D model, Unity model, FBX model, low poly, Polyfork, upload 3D model, review 3D model, icon, pictogram, picto, UI icon, SVG icon, vector icon, icon library, settings icon, convert PNG icon to SVG, visual research, research lab, HTML lab, publish research, share research with the team, Research app, mask, mask library, texture mask, light mask, light cookie, seamless pattern, shader mask, procedural noise, gradient mask, perlin, voronoi, worley, threshold preview"
 ---
 
 # img-gen MCP
@@ -17,7 +17,9 @@ Tripo 3D (tripo_generate_model, tripo_image_to_splat, tripo_generate_image, trip
 the VFX Library (search_vfx, get_vfx: texture search) the Animation Library (search_animations, get_animation: Mixamo, Quaternius, CMU and Rokoko mocap 3D motions as FBX)
 the 3D Library (search_models, get_model, view_model_thumbs, get_model_download, upload_model, review_model: 3D models for Unity, with a download script)
 Shape VFX (list_shape_vfx, get_shape_vfx, export_shape_vfx, export_shape_vfx_local, add_shape_vfx: vector After Effects FX as Lottie, exported at any size and fps, on the server or on your machine)
-and the SVG Icon Library (search_icons, get_icons, add_icons, tag_icon: vector pictograms and UI icons with English and Vietnamese tags; new ones come from the local picto kit).
+the SVG Icon Library (search_icons, get_icons, add_icons, tag_icon: vector pictograms and UI icons with English and Vietnamese tags; new ones come from the local picto kit)
+Research (list_research, get_research, add_research, update_research: the team's visual research items, each with a runnable HTML lab, media and links)
+and the Mask Library (search_masks, get_masks, render_mask, list_mask_generators, add_masks, update_mask, delete_mask: black-and-white masks and seamless patterns for shaders and VFX, plus procedural generators).
 
 ## Connection
 
@@ -990,6 +992,25 @@ Frame-by-frame FX (hand-drawn, hold keys) keep their drawings: a higher fps repe
 
 Members with Manage VFX. Upload the Lottie JSON with `create_upload_url` (mimeType `application/json`), then pass its `url`, `name` and optional `category`, `source`. The file must use only what Shape VFX draws (solid and precomp layers, masks, Tint / Fill); `scripts/shape-vfx/aep_to_lottie.py` (img-gen repo) converts an After Effects composition and lists anything unsupported. Returns `{ status: created | exists, item }`.
 
+### Research: list_research, get_research, add_research, update_research
+
+The team's visual research (web `/research`): each item has a lab (one self-contained HTML file that runs on the page), a description (plain text or Markdown: headings, lists, bold, code, http links; no HTML), tags, a source link, the repo where its source lives, a thumbnail and media (images and videos). Every member reads; adding and editing need Manage Research. There is no delete.
+
+Publish a result:
+1. Upload each file with `create_upload_url`: the lab as `text/html` (Manage Research only), the thumbnail and stills as images, clips as `video/mp4` / `video/webm` / `video/quicktime`; PUT the bytes and keep each `expectedUrl`.
+2. `add_research` with those URLs. It returns the item with its web `link`; share the link.
+
+Labs run sandboxed: scripts run, but in an opaque origin (`self.origin` is `"null"`), with no img-gen cookies, storage or session, on the page and when the file is opened alone. Keep a lab self-contained (inline scripts, styles and data; CDN scripts load but may change).
+
+| Tool | Input | Returns |
+|------|-------|---------|
+| list_research | `query?` (all words must match title, description, tags, repo, source link or author) | `{ total, items }`, newest first |
+| get_research | `id` | `{ item }` |
+| add_research | `title`, `description?`, `tags?` (≤ 24), `sourceUrl?` (http/https), `repo?`, `labUrl?` (text/html file URL), `thumbUrl?` (png, jpeg, webp, gif), `media?: [{ url, label? }]` (≤ 24 images or videos) | `{ item }` |
+| update_research | `id` + any add_research field; null clears one, `media` replaces the list | `{ item }` with `version` + 1 |
+
+Each item: `id, title, description, tags, sourceUrl, repo, labUrl, thumbUrl, media: [{ url, kind: image | video, label }], createdBy, createdAt, updatedBy, updatedAt, version, link`. A new item posts to the Research Discord thread when the app has one.
+
 ### SVG Icon Library: search_icons, get_icons, add_icons, tag_icon
 
 The team's vector icons: the EZG Figma plugin libraries (Picto GUI Pro Casual, Picto GUI Pro Super Casual, Claude Made) and every icon added with `add_icons`. Tags (English + Vietnamese) are the same ones the Figma plugin panel shows.
@@ -1008,6 +1029,28 @@ The team's vector icons: the EZG Figma plugin libraries (Picto GUI Pro Casual, P
 | tag_icon | `libraryId, name, add?, remove?` | the icon's tags (≤ 24) |
 
 Icons cannot be deleted. Web: `/icon-library` (search, tag, Copy / Download SVG); `/icon-library?view=convert` converts PNG pictograms with the same local picto kit (it must run on the member's machine) and adds them with names and tags.
+
+### Mask Library: search_masks, get_masks, render_mask, list_mask_generators, add_masks, update_mask, delete_mask, create_mask_upload_session
+
+The team's masks for shaders and VFX, the same library as the web app `/mask-library` (every member browses, adds and tags; deleting needs `manage_masks`): Kenney Light Masks (light cookies: circles, rings, cones, fans, foliage, windows, streaks, water caustics; variants `default` white on black, `inverted`, `transparent` white with alpha), Kenney Pattern Pack (seamless black-and-white patterns; `default` 256 px, `2x` 512 px, `svg`), both CC0, and member uploads (pack `custom` or their own pack). Files are byte-intact originals at permanent URLs. An item key is `<pack>/<name>`.
+
+The Procedural tab's 16 generators (gradients linear, radial, conic, diamond, spiral; noise perlin, fbm, value; cells voronoi, worley; patterns checker, stripes, dots, hexagon, brick, wave) render at any size; the noise, cell and pattern ones tile without a seam.
+
+| Tool | Input | Returns |
+|------|-------|---------|
+| search_masks | `query?` (words match pack, name, tags), `pack?`, `limit?` (≤ 200, default 40), `offset?` | `{ total, hasMore, packs, items: [{ key, pack, name, tags, width, height, seamless, thumbUrl, link }] }` |
+| get_masks | `keys` (≤ 50), `preview` (default true) | items with every file (`variant, url, mimeType, width, height, sizeBytes`), license, source, link; a PNG sheet (numbered, named, 8 per row, dark background) |
+| render_mask | `source`: `{ key, variant? }` or `{ gen, params? }`, `mix?: { t, s, a, b, inv, ch, tile }`, `view?` (`mask` or `mix`), `size?` (≤ 2048), `save?` | PNG image block + `{ width, height, mix, formula, link, url? }` |
+| list_mask_generators | — | generators with params (2-letter keys, ranges, defaults, mode choices) |
+| add_masks | `items` (≤ 50): `url` or `files: [{ variant, url }]`, `pack?` (default `custom`), `packName?`, `name?`, `fileName?`, `tags?`, `seamless?`, `previewVariant?`, `thumbUrl?` | per item `{ status, key, link, thumbUrl, note? }` (status created, exists or restored) or `{ error }` |
+| update_mask | `key`, `addTags?`, `removeTags?`, `seamless?` | the item |
+| delete_mask | `key` (`manage_masks`) | soft delete; `add_masks` with the same pack and name restores it |
+| create_mask_upload_session | — | 1-hour token for script imports (`/api/upload` + `POST /api/masks/items`) |
+
+- **Preview math** (render_mask, same as the web): `view mix` = `mix(A, B, smoothstep(t - s, t + s, m))`, `m` = the mask (`1 - mask` with `inv`), a hard `step(t, m)` when `s` is 0; A shows below the threshold. Defaults: `t` 0.5, `s` 0.05, A `5d86df`, B `f3bd60`, channel `l` (luma; `a` reads alpha, e.g. the `transparent` light masks; `r` red). `tile` 2 or 3 repeats the mask; the image is `tile × size`, at most 2048 px.
+- **Size**: `size` is the longest edge of one tile, default the file's own size (generators 512). At its own size a library render equals the web preview pixel for pixel; another size is an area resample of the file first. Renders read PNG files only (`variant` picks another file of the item).
+- **Adding**: upload each file with `create_upload_url` (PNG, WebP, JPEG, or SVG as an extra variant next to a raster file; an SVG with scripts or event handlers is refused) or `upload_reference_image` (raster) first. A PNG preview gets a 256 px thumbnail made on the server (at most four 2048² PNGs of thumbnail work per call; split bigger batches or pass `thumbUrl`); WebP or JPEG previews need `thumbUrl` (at most 512 px a side and 1.5 MB). A key that exists only gains the files and tags it lacks.
+- **Links**: `/mask-library?mask=<pack>/<name>&t=.35&a=ff4400` (item + preview; `v=<variant>` when the preview reads another file than the item's preview file, e.g. `v=transparent&ch=a`), `?q=…&pack=…`, `?tab=procedural&gen=<id>&sc=4&sd=7` (generator + params; no `ch`); values equal to the default are left out. `open_link` returns the item or generator with a ready `render_mask` call; render_mask returns the link of what it drew.
 
 ### 3D Library: shared rules
 
@@ -1145,9 +1188,13 @@ Reads what an img-gen web deep link points at, without opening the website. When
 | `/3d-library?id=<id>` / `?q=…` | one 3D Library model (both file sets, license, deps) / the first 20 search hits (`view_3d_lib`; members see published reusable models and their own uploads) |
 | `/icon-library?icon=<libraryId>/<name>` or `?q=…&library=…` | one SVG icon with its markup, or the first 20 hits |
 | `/icon-library?view=convert` | the Convert PNG view: no server data (the picto kit runs on the member's machine) |
+| `/mask-library?mask=<pack>/<name>` (+ `v` file variant, preview keys `t s a b inv ch tile`) | one Mask Library item with every file, its preview settings and a ready `render_mask` call |
+| `/mask-library?q=…&pack=…` | the first 20 Mask Library hits |
+| `/mask-library?tab=procedural&gen=<id>` (+ the generator's 2-letter params) | the generator, its params and a ready `render_mask` call; old `/mask-visualize` links resolve the same way |
 | `/shape-vfx?id=<id>` | one Shape VFX item |
 | `/shape-vfx?view=brainstorm&mix=<id>` | one Brainstorm mix or chain (shared with every member): its recipe of library FX ids, placement, timing and colour; without `mix`, the 20 newest |
 | `/particle-vfx?preset=<id>` | one Particle System preset: its layers, style and clip settings |
+| `/research?id=<id>` / `?q=…` | one Research item (lab, media, links) / the first 20 search hits |
 | `/sprite-gen?job=<id>`, `/video-gen?job=<id>`, `/tripo-3d?job=<id>` | the job and its result, or `pending` |
 | `/api-logs?log=<id>` | one API call log (`view_api_logs`) |
 | `/members?tab=members&member=<email>&api=…` | that member's roles and the Generation access rules of the member, their roles and @everyone (`view_members` or `manage_roles`) |
@@ -1178,7 +1225,7 @@ Hash-verified PUT for a local image, video or audio file up to 100 MB, byte-inta
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | sha256 | string | yes | 64 hex chars of the file; run `shasum -a 256 FILE` (macOS) or `sha256sum FILE` |
-| mimeType | string | yes | image/png, image/jpeg, image/webp, video/mp4, video/quicktime, video/webm, audio/mpeg, audio/wav |
+| mimeType | string | yes | image/png, image/jpeg, image/webp, image/gif, video/mp4, video/quicktime, video/webm, audio/mpeg, audio/wav, application/json, text/html (Research labs only; needs Manage Research) |
 | name | string | no | Filename hint |
 
 Returns `{ method, uploadUrl, headers, curl, expectedUrl, expiresInSeconds }` (short-lived). Run the `curl`
@@ -1204,6 +1251,7 @@ with the file path (or PUT the raw bytes with `headers`), then use `expectedUrl`
    `sourceJobId` within 7 days. New view of an animation: rotate_sprite on its first frame → sprite_new_direction.
 8. Tripo 3D: each task takes 1–5 min. Keep calling `wait_for_job` (`timeoutSec` ≤ 60, repeat while `pending`); read `files[]` (`role: model` = the GLB / FBX, `preview` = the render). Follow-ups pass the item's `jobId` as `sourceJobId`.
 9. Icons and pictograms: `search_icons` first, then the local picto kit + `add_icons` (see SVG Icon Library). Never generate a raster image for a UI icon the library or the kit can give as SVG.
+10. Masks for shaders (light cookies, dissolve noise, seamless patterns, gradients): `search_masks` + `get_masks` first, or a generator through `render_mask` (`save: true` for a permanent PNG); see Mask Library.
 
 ## Real faces in Seedance
 
