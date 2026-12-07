@@ -4012,11 +4012,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "img-gen-mcp.zip",
-      "sha256": "a47184b3850eb6b5c0c2689141ae102ac5210515bb8dcd3b4792007926b71d32",
-      "size": 34938,
+      "sha256": "9d96a23f069f161ac23f575b555a9b226b7a2e6b7f5b21fdb80f8bf78e8eb833",
+      "size": 34975,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/img-gen-mcp/SKILL.md": "78a2b97a090ab4cd4073592facf482b8c327ade9e03f619fe89a0e821be0d5a9"
+        ".claude/skills/img-gen-mcp/SKILL.md": "a843e0f5ec5443ed3b93205222ee977747d640a0989ea1fe3e636e0d0c9912a9"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/img-gen-mcp.zip"
     },
