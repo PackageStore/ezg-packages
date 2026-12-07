@@ -812,7 +812,8 @@ namespace UnityFigmaBridge.Editor
 
             FigmaImportTimer.Begin("Check existing sprites, list image fills");
             // Make sure that existing downloaded assets are in the correct format
-            FigmaApiUtils.CheckExistingAssetProperties();
+            FigmaApiUtils.CheckExistingAssetProperties(s_UnityFigmaBridgeSettings);
+            FillSpriteLoad.Reset();
 
             // Track fills that are actually used. This is needed as FIGMA has a way of listing any bitmap used rather than active
             var foundImageFills = FigmaDataUtils.GetAllImageFillIdsFromFile(figmaFile,downloadPageIdList,importScope);

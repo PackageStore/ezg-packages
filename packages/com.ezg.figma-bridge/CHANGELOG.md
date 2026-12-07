@@ -2,6 +2,16 @@
 
 ## [0.8.39] - 2026-12-07
 ### Fixed
+- **An image fill on disk that is not a sprite no longer leaves a white box in place of the art.** A png
+  another tool writes into the image fill folder (an offline fetch of missing fills, a copy) keeps the
+  Default texture importer, and a fill whose file is current is never downloaded or imported again, so
+  the node pass loaded no Sprite from it and saved the Image with none: a flat white box. It showed when
+  the owner of a fill moved to a new component whose folder already held that art from such a fetch (a
+  star icon shared with a new banner): every instance of the star turned white. The check of existing
+  sprites now walks the whole image fill folder (fills named by node path sit in sub-folders; it read
+  only the top level) and imports every png that is not a sprite with the settings a download gives it,
+  with a warning listing them. A fill that still gives no Sprite (missing, or not a texture) is warned
+  once per import with the first node that uses it (`FillSpriteLoad`).
 - **Component instances keep their ids across imports, so a partial import no longer loses overrides.**
   An import saves each component with placeholders and then places its nested components as new
   instances, so every PrefabInstance got a new random id on every import, and with it every object of

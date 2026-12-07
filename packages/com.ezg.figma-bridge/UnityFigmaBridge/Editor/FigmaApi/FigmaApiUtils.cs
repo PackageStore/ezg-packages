@@ -657,25 +657,49 @@ namespace UnityFigmaBridge.Editor.FigmaApi
         /// <summary>
         /// Checks that existing assets are in the correct format
         /// </summary>
-        public static void CheckExistingAssetProperties()
+        public static void CheckExistingAssetProperties(UnityFigmaBridgeSettings settings = null)
         {
-            CheckImageFillTextureProperties();
+            CheckImageFillTextureProperties(settings);
         }
 
         /// <summary>
-        /// Checks downloaded image fills
+        ///     Every png under the image fill folder imports as a sprite. Fills and renders named by node path sit in
+        ///     sub-folders, so the folder is walked to the bottom. A png another tool wrote there (an offline fetch, a copy)
+        ///     keeps the Default texture importer, and a fill whose file is current is never downloaded again: the node pass
+        ///     would load no Sprite from it and save the Image with none, a flat white box where the art is. Such a png gets
+        ///     the settings a download gives it (clamped: a tiled fill is set to repeat again when it is next downloaded).
         /// </summary>
-        private static void CheckImageFillTextureProperties()
+        private static void CheckImageFillTextureProperties(UnityFigmaBridgeSettings settings)
         {
-            foreach (var filePath in Directory.GetFiles(FigmaPaths.FigmaImageFillFolder))
+            if (!Directory.Exists(FigmaPaths.FigmaImageFillFolder)) return;
+            var madeSprites = new List<string>();
+            AssetDatabase.StartAssetEditing();
+            try
             {
-                var textureImporter = AssetImporter.GetAtPath(filePath) as TextureImporter;
-                if (textureImporter == null) continue;
-                // Previous versions may not have sRGB set
-                if (textureImporter.sRGBTexture) continue;
-                textureImporter.sRGBTexture = true;
-                textureImporter.SaveAndReimport();
+                foreach (var file in Directory.GetFiles(FigmaPaths.FigmaImageFillFolder, "*.png", SearchOption.AllDirectories))
+                {
+                    var filePath = file.Replace('\\', '/');
+                    if (AssetImporter.GetAtPath(filePath) is not TextureImporter textureImporter) continue;
+                    if (textureImporter.textureType != TextureImporterType.Sprite)
+                    {
+                        ApplySpriteImportSettings(textureImporter, settings, TextureWrapMode.Clamp, false);
+                        textureImporter.SaveAndReimport();
+                        madeSprites.Add(filePath);
+                        continue;
+                    }
+                    // Previous versions may not have sRGB set
+                    if (textureImporter.sRGBTexture) continue;
+                    textureImporter.sRGBTexture = true;
+                    textureImporter.SaveAndReimport();
+                }
             }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+            }
+            if (madeSprites.Count > 0)
+                Debug.LogWarning($"[FigmaBridge] {madeSprites.Count} png(s) in the image fill folder were not sprites (written outside an import?), " +
+                                 $"imported as sprites: {string.Join(", ", madeSprites.Take(20))}{(madeSprites.Count > 20 ? ", ..." : "")}");
         }
     }
 }
