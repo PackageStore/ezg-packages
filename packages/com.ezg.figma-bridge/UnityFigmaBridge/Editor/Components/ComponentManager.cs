@@ -76,7 +76,7 @@ namespace UnityFigmaBridge.Editor.Components
             figmaImportProcessData.ComponentData.IncrementComponentNameCount(countKey, 1);
             GameObject componentPrefab;
             using (FigmaImportTimer.Measure("Save component prefabs"))
-                componentPrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(nodeGameObject, prefabAssetPath, InteractionMode.UserAction);
+                componentPrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(nodeGameObject, prefabAssetPath, InteractionMode.AutomatedAction);
             figmaImportProcessData.ComponentData.RegisterComponentPrefab(node.id, componentPrefab);
 
             if (parentNode is { type: NodeType.COMPONENT_SET } && !s_ProcessedSets.Contains(parentNode.id))

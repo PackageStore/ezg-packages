@@ -144,8 +144,10 @@ namespace UnityFigmaBridge.Editor
             }
             finally
             {
+                ImportMemory.ReleaseDocument(cachedDocument);
                 EditorUtility.ClearProgressBar();
                 AssetDatabase.Refresh();
+                ImportMemory.Collect("after post-processors", unloadAssets: false);
             }
         }
 
@@ -185,6 +187,7 @@ namespace UnityFigmaBridge.Editor
             {
                 s_Source?.Dispose();
                 s_Source = null;
+                ReleaseImportState();
                 ImportInProgress = false;
                 FigmaImportTimer.Finish(LastImportError);
             }
@@ -292,7 +295,14 @@ namespace UnityFigmaBridge.Editor
                 pageNodeList = pageNodeList.Where(p => enabledPageIdList.Contains(p.id)).ToList();
             }
 
-            await ImportDocument(importKey, figmaFile, pageNodeList, offline);
+            try
+            {
+                await ImportDocument(importKey, figmaFile, pageNodeList, offline);
+            }
+            finally
+            {
+                ImportMemory.ReleaseDocument(figmaFile);
+            }
 
             if (!offline && target != null && s_UnityFigmaBridgeSettings.Source == FigmaSourceKind.Bridge && LastImportError == null)
             {
@@ -916,6 +926,7 @@ namespace UnityFigmaBridge.Editor
                 s_SceneCanvas = CreateCanvas(false);
             }
 
+            StableInstanceIds.Begin();
             try
             {
                 FigmaAssetGenerator.BuildFigmaFile(s_SceneCanvas, figmaBridgeProcessData);
@@ -925,6 +936,8 @@ namespace UnityFigmaBridge.Editor
                 ReportError("Error generating Figma document. Check log for details", e.ToString());
                 EditorUtility.ClearProgressBar();
                 CleanUpPostGeneration();
+                StableInstanceIds.End();
+                figmaBridgeProcessData.Release();
                 return;
             }
 
@@ -979,6 +992,8 @@ namespace UnityFigmaBridge.Editor
             }
             CleanUpPostGeneration();
             EditorUtility.ClearProgressBar();
+            KeepInstanceIds();
+            figmaBridgeProcessData.Release();
             AssetDatabase.Refresh();
             if (s_UnityFigmaBridgeSettings.ExportBlocksAfterImport && s_UnityFigmaBridgeSettings.BlockExports is { Count: > 0 })
             {

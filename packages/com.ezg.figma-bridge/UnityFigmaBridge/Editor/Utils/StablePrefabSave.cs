@@ -33,6 +33,8 @@ namespace UnityFigmaBridge.Editor.Utils
         /// </summary>
         public static GameObject SaveAsPrefabAssetAndConnect(GameObject root, string assetPath, InteractionMode mode)
         {
+            // Before anything writes the file: the instance ids it holds are put back after the import
+            StableInstanceIds.Remember(assetPath);
             var duplicateNames = OwnDuplicateNames(root);
             MarkExistingPrefab(assetPath, duplicateNames);
             if (duplicateNames.Count == 0) return PrefabUtility.SaveAsPrefabAssetAndConnect(root, assetPath, mode);

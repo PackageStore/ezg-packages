@@ -12,7 +12,7 @@ namespace UnityFigmaBridge.Editor
     /// <summary>
     /// Wrapper for all data regarding current import process
     /// </summary>
-    public class FigmaImportProcessData
+    public partial class FigmaImportProcessData
     {
         /// <summary>
         /// The current importer settings

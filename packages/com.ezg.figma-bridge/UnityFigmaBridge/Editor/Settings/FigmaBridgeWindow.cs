@@ -183,15 +183,21 @@ namespace UnityFigmaBridge.Editor.Settings
                     Debug.Log(UnityFigmaBridgeImporter.ExportBlocks());
             }
 
-            var selectedPrefab = Verify.FigmaVisualCheck.SelectedPrefabPath();
-            using (new EditorGUI.DisabledScope(selectedPrefab == null))
+            var selectedPrefabs = Verify.FigmaVisualCheck.SelectedPrefabPaths();
+            using (new EditorGUI.DisabledScope(selectedPrefabs.Count == 0))
             {
-                if (GUILayout.Button(new GUIContent("Visual Check (selected screen prefab)",
-                        "Compare the selected screen prefab with Figma's render of its frame, container by container " +
+                if (GUILayout.Button(new GUIContent("Visual Check (selected screen prefabs)",
+                        "Compare each selected screen prefab with Figma's render of its frame, container by container " +
                         $"(SSIM, pass {Verify.FigmaVisualCheck.DefaultPassScore:0.00}, text-only {Verify.FigmaVisualCheck.DefaultTextPassScore:0.00}). " +
+                        "The document is read once for the whole selection (FigmaVisualCheck.RunAll). " +
                         $"Output: {Verify.FigmaVisualCheck.OutputRoot}."),
                         GUILayout.Height(24)))
-                    Debug.Log(Verify.FigmaVisualCheck.Run(selectedPrefab).ToString());
+                {
+                    if (selectedPrefabs.Count == 1) Debug.Log(Verify.FigmaVisualCheck.Run(selectedPrefabs[0]).ToString());
+                    else
+                        foreach (var report in Verify.FigmaVisualCheck.RunAll(selectedPrefabs))
+                            Debug.Log(report.ToString());
+                }
             }
         }
 

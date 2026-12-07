@@ -61,34 +61,40 @@ namespace UnityFigmaBridge.Editor
         {
             var context = OfflineSetup(out var error);
             if (context == null) return error;
-
-            var plan = new OfflinePlan { fileKey = s_UnityFigmaBridgeSettings.FileId, scale = SERVER_RENDER_SCALE };
-            foreach (var imageRef in FigmaDataUtils.GetAllImageFillIdsFromFile(context.File, context.PageIds, context.Scope).Distinct())
+            try
             {
-                if (FigmaImageFillNamer.IsUnreachable(imageRef) || FigmaApiUtils.ImageFillIsCurrent(imageRef)) continue;
-                plan.fills.Add(new OfflineFill { imageRef = imageRef, path = FigmaPaths.GetPathForImageFill(imageRef) });
-            }
-
-            var cache = ServerRenderCache.Check(FigmaApiUtils.CachedDocumentPath, context.RenderNodes, SERVER_RENDER_SCALE,
-                s_UnityFigmaBridgeSettings, context.PatternIds);
-            var seen = new HashSet<string>();
-            foreach (var node in cache.StaleNodes)
-            {
-                if (!seen.Add(node.SourceNode.id)) continue;
-                plan.renders.Add(new OfflineRender
+                var plan = new OfflinePlan { fileKey = s_UnityFigmaBridgeSettings.FileId, scale = SERVER_RENDER_SCALE };
+                foreach (var imageRef in FigmaDataUtils.GetAllImageFillIdsFromFile(context.File, context.PageIds, context.Scope).Distinct())
                 {
-                    nodeId = node.SourceNode.id,
-                    path = FigmaPaths.GetPathForServerRenderedImage(node.SourceNode.id, context.RenderNodes),
-                    useAbsoluteBounds = node.RenderType == ServerRenderType.PatternSource
-                });
-            }
+                    if (FigmaImageFillNamer.IsUnreachable(imageRef) || FigmaApiUtils.ImageFillIsCurrent(imageRef)) continue;
+                    plan.fills.Add(new OfflineFill { imageRef = imageRef, path = FigmaPaths.GetPathForImageFill(imageRef) });
+                }
 
-            var directory = Path.GetDirectoryName(outPath);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(outPath + ".tmp", JsonUtility.ToJson(plan, true));
-            File.Copy(outPath + ".tmp", outPath, true);
-            File.Delete(outPath + ".tmp");
-            return $"{plan.fills.Count} image fill(s), {plan.renders.Count} server render(s) of {context.RenderNodes.Count}";
+                var cache = ServerRenderCache.Check(FigmaApiUtils.CachedDocumentPath, context.RenderNodes, SERVER_RENDER_SCALE,
+                    s_UnityFigmaBridgeSettings, context.PatternIds);
+                var seen = new HashSet<string>();
+                foreach (var node in cache.StaleNodes)
+                {
+                    if (!seen.Add(node.SourceNode.id)) continue;
+                    plan.renders.Add(new OfflineRender
+                    {
+                        nodeId = node.SourceNode.id,
+                        path = FigmaPaths.GetPathForServerRenderedImage(node.SourceNode.id, context.RenderNodes),
+                        useAbsoluteBounds = node.RenderType == ServerRenderType.PatternSource
+                    });
+                }
+
+                var directory = Path.GetDirectoryName(outPath);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                File.WriteAllText(outPath + ".tmp", JsonUtility.ToJson(plan, true));
+                File.Copy(outPath + ".tmp", outPath, true);
+                File.Delete(outPath + ".tmp");
+                return $"{plan.fills.Count} image fill(s), {plan.renders.Count} server render(s) of {context.RenderNodes.Count}";
+            }
+            finally
+            {
+                ReleaseOffline(context);
+            }
         }
 
         /// <summary>
@@ -99,22 +105,29 @@ namespace UnityFigmaBridge.Editor
         {
             var context = OfflineSetup(out var error);
             if (context == null) return error;
-            var plan = JsonUtility.FromJson<OfflinePlan>(File.ReadAllText(planPath));
-            var items = plan.fills.Select(fill => new FigmaApiUtils.FigmaDownloadQueueItem
-                {
-                    FilePath = fill.path, ImageRef = fill.imageRef,
-                    FileType = FigmaApiUtils.FigmaDownloadQueueItem.FigmaFileType.ImageFill
-                })
-                .Concat(plan.renders.Select(render => new FigmaApiUtils.FigmaDownloadQueueItem
-                {
-                    FilePath = render.path, NodeId = render.nodeId,
-                    FileType = FigmaApiUtils.FigmaDownloadQueueItem.FigmaFileType.ServerRenderedImage
-                }))
-                .ToList();
-            var onDisk = items.Count(item => File.Exists(item.FilePath));
-            FigmaApiUtils.ImportFilesOnDisk(items, s_UnityFigmaBridgeSettings, FigmaDataUtils.GetTiledImageFillIds(context.File),
-                context.PatternIds);
-            return $"{onDisk}/{items.Count} file(s) on disk imported";
+            try
+            {
+                var plan = JsonUtility.FromJson<OfflinePlan>(File.ReadAllText(planPath));
+                var items = plan.fills.Select(fill => new FigmaApiUtils.FigmaDownloadQueueItem
+                    {
+                        FilePath = fill.path, ImageRef = fill.imageRef,
+                        FileType = FigmaApiUtils.FigmaDownloadQueueItem.FigmaFileType.ImageFill
+                    })
+                    .Concat(plan.renders.Select(render => new FigmaApiUtils.FigmaDownloadQueueItem
+                    {
+                        FilePath = render.path, NodeId = render.nodeId,
+                        FileType = FigmaApiUtils.FigmaDownloadQueueItem.FigmaFileType.ServerRenderedImage
+                    }))
+                    .ToList();
+                var onDisk = items.Count(item => File.Exists(item.FilePath));
+                FigmaApiUtils.ImportFilesOnDisk(items, s_UnityFigmaBridgeSettings, FigmaDataUtils.GetTiledImageFillIds(context.File),
+                    context.PatternIds);
+                return $"{onDisk}/{items.Count} file(s) on disk imported";
+            }
+            finally
+            {
+                ReleaseOffline(context);
+            }
         }
 
         /// <summary>
@@ -125,11 +138,28 @@ namespace UnityFigmaBridge.Editor
         {
             var context = OfflineSetup(out var error);
             if (context == null) return error;
-            var plan = JsonUtility.FromJson<OfflinePlan>(File.ReadAllText(planPath));
-            var ids = plan.renders.Where(render => File.Exists(render.path)).Select(render => render.nodeId).ToList();
-            ServerRenderCache.Check(FigmaApiUtils.CachedDocumentPath, context.RenderNodes, SERVER_RENDER_SCALE,
-                s_UnityFigmaBridgeSettings, context.PatternIds).Record(ids);
-            return $"{ids.Count} render(s) recorded";
+            try
+            {
+                var plan = JsonUtility.FromJson<OfflinePlan>(File.ReadAllText(planPath));
+                var ids = plan.renders.Where(render => File.Exists(render.path)).Select(render => render.nodeId).ToList();
+                ServerRenderCache.Check(FigmaApiUtils.CachedDocumentPath, context.RenderNodes, SERVER_RENDER_SCALE,
+                    s_UnityFigmaBridgeSettings, context.PatternIds).Record(ids);
+                return $"{ids.Count} render(s) recorded";
+            }
+            finally
+            {
+                ReleaseOffline(context);
+            }
+        }
+
+        /// <summary>Lets the document of an offline step go before the next step reads it again.</summary>
+        private static void ReleaseOffline(OfflineContext context)
+        {
+            ImportMemory.ReleaseDocument(context.File);
+            context.File = null;
+            context.Scope = null;
+            context.RenderNodes = null;
+            ImportMemory.Collect("after an offline step", unloadAssets: false);
         }
 
         /// <summary>The cached document read the way <c>ImportDocument</c> reads it, up to the render list and the file names.</summary>

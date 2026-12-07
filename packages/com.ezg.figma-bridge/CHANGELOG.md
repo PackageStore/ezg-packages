@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.8.39] - 2026-12-07
+### Fixed
+- **Component instances keep their ids across imports, so a partial import no longer loses overrides.**
+  An import saves each component with placeholders and then places its nested components as new
+  instances, so every PrefabInstance got a new random id on every import, and with it every object of
+  that instance. A screen not imported again kept its overrides on the old ids: re-importing one screen
+  (or importing in groups) left another screen showing the component's sample title and card texts.
+  `StableInstanceIds` reads the instances of each prefab before its first save in the import (key: the
+  transform it sits under, its name, its component, its place among siblings of the same kind), and
+  once every prefab is saved writes the old PrefabInstance ids back into the YAML together with every id
+  derived from them (`(instance ^ source) & 0x7FFF...`, at every nesting depth) in all prefabs of the
+  import, then reimports them. All or nothing; a binary prefab is left as saved. Checked on a 794-prefab
+  project: re-saving 379 components without their screens left 76 911 dangling override targets, 7 058
+  after the fix (the 6 930 the project already had before the import).
+- **The Editor gives back the memory of an import.** A long Editor session grew to 10-19 GB importing a
+  280 MB document in a few rounds (one batch process doing the same peaked at 7 GB): each read of the
+  document (offline plan, download import, Sync, every Visual Check) built a tree of gigabytes, and any
+  leftover reference to one node kept a whole tree alive. Now the document is unlinked node by node
+  when a Sync, an offline step (`WriteOfflineDownloadPlan` / `ImportOfflineDownloads` /
+  `RecordOfflineRenders`), the post-processors-only run or a Visual Check is done with it
+  (`ImportMemory.ReleaseDocument`), the import's lookups are dropped (`FigmaImportProcessData.Release`,
+  `HugRowLayout.End`), and the heap is collected with unused assets unloaded at the end of a Sync. The
+  memory line is logged (`UnityFigmaBridgeImporter.LastMemoryReport`), as a warning above 12 GB.
+- Saving screens, components and pages no longer records Undo for each prefab connection
+  (`InteractionMode.AutomatedAction`): hundreds of full-hierarchy Undo records stayed in the Editor
+  after an import, for scene objects the import destroys anyway.
+
+### Added
+- `FigmaVisualCheck.RunAll(paths)` checks several screen prefabs on one read of the document; the
+  window's Visual Check button checks every selected prefab this way.
+
 ## [0.8.38] - 2026-12-04
 ### Added
 - **Excluded subtrees.** `ExcludedSubtrees` rows (`ScreenPattern`, `NodePath`; `*` and `?` in every

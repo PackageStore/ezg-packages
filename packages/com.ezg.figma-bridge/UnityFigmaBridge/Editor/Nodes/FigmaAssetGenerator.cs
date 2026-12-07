@@ -353,7 +353,7 @@ namespace UnityFigmaBridge.Editor.Nodes
             GameObject screenPrefab;
             using (FigmaImportTimer.Measure("Save screen prefabs"))
                 screenPrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(screenRectTransform.gameObject,
-                    FigmaPaths.GetPathForScreenPrefab(node,screenNameCount), InteractionMode.UserAction);
+                    FigmaPaths.GetPathForScreenPrefab(node,screenNameCount), InteractionMode.AutomatedAction);
             // Restore original position
             screenRectTransform.anchoredPosition = current;
 
@@ -420,7 +420,7 @@ namespace UnityFigmaBridge.Editor.Nodes
             figmaImportProcessData.PagePrefabNameCounter[node.name] = pageNameCount + 1;
 
             var pagePrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(pageGameObject,
-                FigmaPaths.GetPathForPagePrefab(node,pageNameCount),InteractionMode.UserAction);
+                FigmaPaths.GetPathForPagePrefab(node,pageNameCount),InteractionMode.AutomatedAction);
             figmaImportProcessData.PagePrefabs.Add(pagePrefab);
         }
 
