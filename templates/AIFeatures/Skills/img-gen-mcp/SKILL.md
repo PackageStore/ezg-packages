@@ -1225,7 +1225,7 @@ Hash-verified PUT for a local image, video or audio file up to 100 MB, byte-inta
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | sha256 | string | yes | 64 hex chars of the file; run `shasum -a 256 FILE` (macOS) or `sha256sum FILE` |
-| mimeType | string | yes | image/png, image/jpeg, image/webp, image/gif, video/mp4, video/quicktime, video/webm, audio/mpeg, audio/wav, application/json, text/html (Research labs only; needs Manage Research) |
+| mimeType | string | yes | image/png, image/jpeg, image/webp, image/gif, image/svg+xml (Mask Library SVG variants; an SVG with scripts, event handlers or embedded documents is refused), video/mp4, video/quicktime, video/webm, audio/mpeg, audio/wav, application/json, text/html (Research labs only; needs Manage Research) |
 | name | string | no | Filename hint |
 
 Returns `{ method, uploadUrl, headers, curl, expectedUrl, expiresInSeconds }` (short-lived). Run the `curl`
