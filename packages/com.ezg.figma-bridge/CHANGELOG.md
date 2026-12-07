@@ -23,6 +23,14 @@
   no longer gets a box wider than its button (a 344 px label centred in a 426 px container padded
   1.25 to 430); a text already past that edge in Figma keeps its box, a rotated one is padded as before.
 
+### Fixed
+- **Component instances with the same name keep their object ids on every save.** `StablePrefabSave`
+  told nodes of the same name apart only among plain GameObjects, so two instances placed under
+  two buttons with one name (`Prev/Icon-Arrow` and `Next/Icon-Arrow`, `Prev/Noti` and `Next/Noti`)
+  swapped or renewed their PrefabInstance ids each time the prefab was written (a block exported twice
+  came out different). The root of a component instance placed in the tree is now marked by its path
+  like any owned node; objects inside the instance still belong to the component.
+
 ## [0.8.37] - 2026-12-02
 ### Added
 - **Offline re-import with files fetched outside Unity.** For an Editor that has no Figma token,
