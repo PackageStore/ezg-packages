@@ -1,4 +1,5 @@
 using System;
+using UnityEditor;
 using UnityEngine;
 using UnityFigmaBridge.Editor.Components;
 using UnityFigmaBridge.Editor.Nodes;
@@ -39,6 +40,8 @@ namespace UnityFigmaBridge.Editor
             StableInstanceIds.End();
             HugRowLayout.End();
             ComponentManager.ResetProcessedSets();
+            s_SceneCanvas = null;
+            s_PrototypeFlowController = null;
             try
             {
                 FigmaImportTimer.Begin("Free memory");
@@ -48,7 +51,28 @@ namespace UnityFigmaBridge.Editor
             {
                 Debug.LogWarning($"[FigmaBridge] Could not free memory after the import: {e.Message}");
             }
+            // The collection above runs inside the import's frames, where the conservative collector
+            // still sees their stack words; collect again once the Editor is idle, and walk the heap
+            // for leftover document data when FIGMA_BRIDGE_MEMWALK=1.
+            EditorApplication.delayCall += CollectWhenIdle;
         }
+
+        private static void CollectWhenIdle()
+        {
+            if (ImportInProgress) return;
+            try
+            {
+                LastMemoryReport = ImportMemory.Collect("after import, Editor idle", unloadAssets: false);
+                if (ImportMemoryWalk.EnabledAfterSync) LastMemoryWalk = ImportMemoryWalk.Run();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[FigmaBridge] Could not free memory after the import: {e.Message}");
+            }
+        }
+
+        /// <summary>Summary of the last <see cref="ImportMemoryWalk"/> run after a Sync (FIGMA_BRIDGE_MEMWALK=1); null when none ran.</summary>
+        public static string LastMemoryWalk { get; private set; }
 
         /// <summary>The memory line logged at the end of the last Sync (managed used / heap, native reserved). Automation reads it.</summary>
         public static string LastMemoryReport { get; private set; }

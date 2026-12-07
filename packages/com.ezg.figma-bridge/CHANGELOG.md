@@ -30,6 +30,20 @@
 ### Added
 - `FigmaVisualCheck.RunAll(paths)` checks several screen prefabs on one read of the document; the
   window's Visual Check button checks every selected prefab this way.
+- `ImportMemoryWalk.Run()` finds what keeps document data alive after an import: it walks every managed
+  reference from the static fields of the loaded assemblies and from every ScriptableObject /
+  MonoBehaviour the Editor holds, and writes the path from a root to the first nodes, documents, import
+  records and parsed prefab files it reaches, with the most reached types and the size of the strings
+  reached (`Logs/FigmaBridgeMemWalk.txt`). A clean Editor reaches none. With the environment variable
+  `FIGMA_BRIDGE_MEMWALK=1` it runs after every Sync (`UnityFigmaBridgeImporter.LastMemoryWalk`).
+  Measured on a 280 MB document in 15-screen Syncs in one Editor: managed memory still in use after
+  the end-of-Sync collection grew 0.9 -> 1.9 -> 3.0 GB, so something outside the unlinked tree still
+  holds about 1 GB per Sync.
+
+### Changed
+- A Sync collects the heap again once the Editor is idle (`EditorApplication.delayCall`), outside the
+  import's stack frames that the conservative collector scans, and updates `LastMemoryReport`; the
+  scene canvas and prototype controller of the Sync are no longer kept in static fields after it.
 
 ## [0.8.38] - 2026-12-04
 ### Added
