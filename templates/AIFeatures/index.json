@@ -4002,7 +4002,7 @@
       "id": "Skills/img-gen-mcp",
       "name": "img-gen-mcp",
       "category": "Skills",
-      "description": "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, VFX, visual effects, sprite-vfx, explosion, slash effect, edit VFX, VFX mask, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL, animation library, Mixamo, mocap clip, FBX animation, retarget motion, Shape VFX, vector VFX, RTFX, After Effects FX, Lottie, export sprite sheet, PNG sequence, 3D library, 3D model library, download 3D model, Unity model, FBX model, low poly, Polyfork, upload 3D model, review 3D model, icon, pictogram, picto, UI icon, SVG icon, vector icon, icon library, settings icon, convert PNG icon to SVG",
+      "description": "Use when: generate images, storyboard, ability concept art, NPC portraits, UI atlas/screens, isometric room assets, app-store screenshots, pose change, style sync, upscale, describe image, asset generation, img-gen MCP, batch image generation, style analysis, video generation, Gemini Omni, Veo, Seedance, text-to-video, image-to-video, real face, portrait asset, PrivacyInformation, sprite animation, spritesheet, Ludo, motion transfer, sprite pose, rotate sprite, new direction, Hydra+ legacy, improve details, normal map, create normal map, VFX, visual effects, sprite-vfx, explosion, slash effect, edit VFX, VFX mask, directional sprites, 3D model, GLB, rig, 8 directions, weapons, accessories, sword, shield, helmet, text-to-motion animation, Tripo, 3D model from text, image to 3D, multiview, Gaussian splat, auto rig, retarget animation, FBX, USDZ, convert 3D format, retopology, segment mesh, img-gen link, deep link, deeplink, open_link, read a shared img-gen URL, animation library, Mixamo, mocap clip, FBX animation, retarget motion, Shape VFX, vector VFX, RTFX, After Effects FX, Lottie, export sprite sheet, PNG sequence, 3D library, 3D model library, download 3D model, Unity model, FBX model, low poly, Polyfork, upload 3D model, review 3D model, icon, pictogram, picto, UI icon, SVG icon, vector icon, icon library, settings icon, convert PNG icon to SVG, visual research, research lab, HTML lab, publish research, share research with the team, Research app, mask, mask library, texture mask, light mask, light cookie, seamless pattern, shader mask, procedural noise, gradient mask, perlin, voronoi, worley, threshold preview",
       "installPath": ".claude/skills/img-gen-mcp",
       "isDirectory": true,
       "files": [
@@ -4012,11 +4012,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "img-gen-mcp.zip",
-      "sha256": "1e08961af1948e1321ac819a7461b11433704f73afa7fc385a5417f256d9f280",
-      "size": 32177,
+      "sha256": "a47184b3850eb6b5c0c2689141ae102ac5210515bb8dcd3b4792007926b71d32",
+      "size": 34938,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/img-gen-mcp/SKILL.md": "a0a33ceb70c1cdc929ca4d9152475cc083ba0b56ee64d3e5af58660c9f733408"
+        ".claude/skills/img-gen-mcp/SKILL.md": "78a2b97a090ab4cd4073592facf482b8c327ade9e03f619fe89a0e821be0d5a9"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/img-gen-mcp.zip"
     },
