@@ -58,6 +58,7 @@ namespace UnityFigmaBridge.Editor.Components
             PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
             // Unload
             PrefabUtility.UnloadPrefabContents(prefabContents);
+            UnityEventRegistry.PruneIfGrown();
         }
         
         
@@ -150,6 +151,7 @@ namespace UnityFigmaBridge.Editor.Components
                 if (targetPrefab==null) continue;
                 EditorUtility.DisplayProgressBar(UnityFigmaBridgeImporter.PROGRESS_BOX_TITLE, $"{progressTitle} {i}/{prefabSet.Count} ", (float)i/prefabSet.Count);
                 InstantiateComponentPrefabs(targetPrefab, figmaImportProcessData);
+                UnityEventRegistry.PruneIfGrown();
             }
         }
         

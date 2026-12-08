@@ -70,13 +70,19 @@ namespace UnityFigmaBridge.Editor.Utils
             GC.Collect();
             GC.WaitForPendingFinalizers();
             if (unloadAssets) EditorUtility.UnloadUnusedAssetsImmediate(true);
+            // The events of the unloaded prefabs are collected now: drop their entries from Unity's list,
+            // then let the finalizers of those weak references free their handles
+            GC.Collect();
+            var pruned = UnityEventRegistry.Prune();
+            GC.WaitForPendingFinalizers();
             for (var i = 0; i < COLLECT_PASSES; i++) GC.Collect();
 
             var mono = Profiler.GetMonoUsedSizeLong();
             var monoHeap = Profiler.GetMonoHeapSizeLong();
             var native = Profiler.GetTotalReservedMemoryLong();
             var line = $"[FigmaBridge] Memory {when}: managed used {Mb(mono)} MB (was {Mb(monoBefore)}), " +
-                       $"managed heap {Mb(monoHeap)} MB, native reserved {Mb(native)} MB";
+                       $"managed heap {Mb(monoHeap)} MB, native reserved {Mb(native)} MB, " +
+                       $"UnityEvent list {UnityEventRegistry.Count} (pruned {pruned})";
             if (monoHeap + native > WarnBytes)
                 Debug.LogWarning(line + $" - over {Mb(WarnBytes) / 1024} GB: save and restart the Editor before the next import, " +
                                  "or import in a batch process");

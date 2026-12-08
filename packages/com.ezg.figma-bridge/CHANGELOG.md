@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.40] - 2026-12-08
+### Fixed
+- **An Editor that imports again and again no longer keeps a weak reference to every UnityEvent it ever
+  loaded.** In the Editor, Unity 6000.3 adds a `WeakReference<UnityEventBase>` to the static
+  `UnityEventBase.s_UnityEvents` each time a UnityEvent is deserialized and empties that list only on a
+  play mode change. An import loads and saves each prefab it touches several times, and every save
+  deserializes again the Button / Toggle / ScrollRect events of that prefab and of every prefab nesting
+  it, so an Editor importing in Edit mode kept millions of them: a memory walk after one group of 15
+  screens reached 5.9 million, after the second more than 10 million (the walk's limit), with managed
+  memory used after collection 1.2 GB then 3.1 GB, and every collection walked them all. `UnityEventRegistry`
+  removes the entries whose event is already collected, which changes nothing Unity does with the list:
+  in `ImportMemory.Collect` (end of a Sync, offline steps, post-processors, visual checks; the memory line
+  now shows the list size and how many were pruned) and, once the list has grown by 200 000, between the
+  prefab saves of a Sync (`StablePrefabSave`, placing component instances, removing temporary
+  components). On a Unity version without that list it does nothing.
+
 ## [0.8.39] - 2026-12-07
 ### Fixed
 - **An image fill on disk that is not a sprite no longer leaves a white box in place of the art.** A png

@@ -33,6 +33,8 @@ namespace UnityFigmaBridge.Editor.Utils
         /// </summary>
         public static GameObject SaveAsPrefabAssetAndConnect(GameObject root, string assetPath, InteractionMode mode)
         {
+            // Every save deserializes the events of this prefab and of the prefabs nesting it again
+            UnityEventRegistry.PruneIfGrown();
             // Before anything writes the file: the instance ids it holds are put back after the import
             StableInstanceIds.Remember(assetPath);
             var duplicateNames = OwnDuplicateNames(root);
