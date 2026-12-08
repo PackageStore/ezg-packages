@@ -70,7 +70,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 SCRIPT_PATH = Path(__file__).resolve()
 SCRIPT_DIR = SCRIPT_PATH.parent
 IS_WINDOWS = os.name == "nt"
@@ -147,7 +147,10 @@ DESIGN_COMMIT_PREFIX = "+ Feat:"
 
 # Failure classes of a headless claude run -- the same words the backlog loop matches
 # (claude_failure_kind in run-backlog-loop.sh / Get-ClaudeFailureClass in the .ps1 core).
-USAGE_RE = re.compile(r"out of extra usage|usage limit|session limit|credit balance|Insufficient credit", re.I)
+# "You've hit your 5-hour limit · resets 3:20pm" / "... your weekly limit" carry terminal_reason=api_error too: without
+# their own words here the wall is retried 6 times as a transient error and the attempt is lost instead of slept out.
+USAGE_RE = re.compile(r"out of extra usage|usage limit|session limit|hit your (?:[\w-]+ ){0,3}limit|credit balance|"
+                      r"Insufficient credit", re.I)
 QUOTA_RE = re.compile(r"organization has disabled|oauth_not_allowed_for_organization|oauth_org_not_allowed", re.I)
 AUTH_REFRESH_RE = re.compile(r"OAuth session expired|OAuth token has expired", re.I)
 AUTH_RE = re.compile(r"Invalid authentication credentials|Failed to authenticate", re.I)

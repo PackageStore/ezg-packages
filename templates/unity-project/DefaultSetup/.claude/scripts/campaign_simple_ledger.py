@@ -1367,15 +1367,24 @@ def coverable(q: dict) -> bool:
     return q["class"] in COVER_CLASSES or q["class"] == DATA
 
 
-def plan_slice(ledger: dict, budget: float, max_data: int = 200) -> dict:
+def is_stubborn(q: dict, limit: int) -> bool:
+    """Planned again `limit` times and still partial: the planner stops getting it (the run names it at the end)."""
+    return bool(limit) and q.get("status") == "partial" and int(q.get("partial_count") or 0) >= int(limit)
+
+
+def plan_slice(ledger: dict, budget: float, max_data: int = 200, partial_limit: int = 0) -> dict:
     """The next reqs the planner must cover or resolve, in build order: `partial` first (with their cause),
     then `pending`; whole groups while the weight budget lasts (a group bigger than the budget is cut).
     Constraint reqs come only when `partial` (a violation conformance found). Data reqs ride with the
-    groups of the slice (no weight)."""
+    groups of the slice (no weight). The data reqs of a group that has no open build req left have nothing
+    to ride with: they come too, as far as the unused part of the budget goes -- otherwise they wait for
+    every build req of the GDD, and one build req that cannot be finished starves them for good. A req
+    still partial after `partial_limit` tries is left out (it does not hold up the rest)."""
     reqs = ledger["reqs"]
     order = ledger.get("order") or []
     rank = {g: i for i, g in enumerate(order)}
     todo = [q for q in reqs.values() if q.get("status") in ("pending", "partial")
+            and not is_stubborn(q, partial_limit)
             and (q["class"] in COVER_CLASSES or q["class"] == DATA or
                  (q["class"] == CONSTRAINT and q.get("status") == "partial"))]
     todo.sort(key=lambda q: (0 if q.get("status") == "partial" else 1, rank.get(group_of(q), 10 ** 6),
@@ -1393,8 +1402,11 @@ def plan_slice(ledger: dict, budget: float, max_data: int = 200) -> dict:
         if g not in groups:
             groups.append(g)
     gset = set(groups)
-    data = [q for q in todo if q["class"] == DATA and (group_of(q) in gset or not picked)][:max_data]
-    return {"build": picked, "data": data, "weight": round(weight, 1), "groups": groups}
+    riding = {group_of(q) for q in todo if q["class"] != DATA}  # groups whose data still has a build req to ride with
+    data = [q for q in todo if q["class"] == DATA and group_of(q) in gset]
+    room = max_data if not picked or budget <= 0 else int(max_data * max(0.0, 1.0 - weight / budget))
+    data += [q for q in todo if q["class"] == DATA and group_of(q) not in riding][:max(0, room)]
+    return {"build": picked, "data": data[:max_data], "weight": round(weight, 1), "groups": groups}
 
 
 def req_line(q: dict, limit: int = 0) -> str:
@@ -2128,10 +2140,16 @@ def render_coverage(ledger: dict, run: dict) -> str:
     lines += ["", "## Owner items", ""]
     if not (owner or ext or deferred or fus or inputs):
         lines.append("- none")
+    blocked = [q for q in owner if q.get("blocked_on")]
+    owner = [q for q in owner if not q.get("blocked_on")]
     if owner:
         lines.append(f"### Approve or reject (`ledger.approvedDeviations` / `rejectedDeviations`) — {len(owner)}")
         for q in owner[:200]:
             lines.append(f"- {q.get('decision') or '?'} · `{q['tag']}` {q.get('entry') or q['file']}: {_short(q['text'], 160)}")
+    if blocked:
+        lines.append(f"### Waiting for a follow-up (do it, then `campaign-simple.py followups close <n>`) — {len(blocked)}")
+        for q in blocked[:200]:
+            lines.append(f"- `{q['tag']}` {q.get('entry') or q['file']}: {_short(q['text'], 120)} — {_short(q['blocked_on'], 160)}")
     if ext:
         lines.append(f"### Values to provide — {len(ext)}")
         for q in ext[:200]:

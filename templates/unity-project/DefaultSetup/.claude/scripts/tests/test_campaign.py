@@ -231,6 +231,41 @@ class DiscordStatusTests(unittest.TestCase):
         self.assertTrue(self.status(None, DISCORD_BOT_TOKEN="abc", DISCORD_DEVELOPERS="42")[0])
 
 
+class UsageLimitTests(unittest.TestCase):
+    LIMIT = ('{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error",'
+             '"result":"You\'ve hit your 5-hour limit \u00b7 resets 3:20pm (Asia/Saigon)"}')
+
+    def test_a_hit_limit_is_a_usage_wall_not_a_transient_error(self):
+        C = load_campaign()
+        run = C.ClaudeRun(Path("x.jsonl"))
+        for text, kind in ((self.LIMIT, "usage"),
+                           ('{"type":"result","result":"You\'ve hit your weekly limit \u00b7 resets Dec 9, 3am"}', "usage"),
+                           ('{"type":"result","result":"You\'ve hit your limit \u00b7 resets 7pm"}', "usage"),
+                           ('{"type":"result","result":"You\'ve hit your session limit - resets 7:40pm"}', "usage"),
+                           ('{"type":"result","terminal_reason":"api_error","result":"Connection closed mid-response"}', "transient"),
+                           ('{"type":"result","result":"API Error: Overloaded"}', "transient"),
+                           ('{"type":"result","result":"the test hit your breakpoint; the limit is 5"}', "unknown")):
+            run.result_line = text
+            self.assertEqual(C.failure_kind(run), kind, text)
+        import datetime as dt
+        delay = C.limit_reset_delay(0, "You've hit your 5-hour limit \u00b7 resets 3:20pm (Asia/Saigon)",
+                                    dt.datetime(2026, 12, 5, 13, 54))
+        self.assertEqual(delay, 86 * 60 + 120)
+
+    def test_loop_twins_know_the_same_wall(self):
+        sh = (SCRIPTS / "run-backlog-loop.sh").read_text(encoding="utf-8")
+        ps = (SCRIPTS / "run-backlog-loop-core.ps1").read_text(encoding="utf-8")
+        self.assertIn("hit your ([[:alnum:]_-]+ ){0,3}limit", sh)
+        self.assertEqual(sh.count('grep -Eiq "$USAGE_LIMIT_PATTERN"'), 2)
+        self.assertIn(r"hit your (?:[\w-]+ ){0,3}limit", ps)
+        if shutil.which("bash"):
+            pattern = re.search(r"^USAGE_LIMIT_PATTERN='([^']+)'", sh, re.M).group(1)
+            for text, hit in (("You've hit your 5-hour limit", True), ("You've hit your limit", True),
+                              ("Session limit reached", True), ("Connection closed mid-response", False)):
+                r = subprocess.run(["bash", "-c", 'printf %s "$1" | grep -Eiq "$2"', "_", text, pattern])
+                self.assertEqual(r.returncode == 0, hit, text)
+
+
 class ConfigAndPromptTests(unittest.TestCase):
     def test_config_is_project_owned(self):
         C = load_campaign()

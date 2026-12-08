@@ -570,13 +570,17 @@ QUOTA_403_PATTERN='organization has disabled|oauth_not_allowed_for_organization|
 # Get-ClaudeFailureClass in run-backlog-loop-core.ps1.
 # Pattern matches are case-insensitive, like PowerShell's -match in the .ps1 twin
 # ("Session limit reached" and "session limit" are the same wall).
+# One pattern for both classifiers below (and USAGE_RE in campaign.py, Get-ClaudeFailureClass in the .ps1 core).
+# "You've hit your 5-hour limit" / "... your weekly limit" are the same wall as "session limit".
+USAGE_LIMIT_PATTERN='out of extra usage|usage limit|session limit|hit your ([[:alnum:]_-]+ ){0,3}limit|credit balance|Insufficient credit'
+
 claude_failure_class() {
   local log="$1" result_line
   [ -f "$log" ] || { printf 'unclassified non-zero exit'; return 1; }
   result_line="$(grep '"type":"result"' "$log" | tail -n1)"
   [ -n "$result_line" ] || { printf 'unclassified non-zero exit'; return 1; }
 
-  if printf '%s' "$result_line" | grep -Eiq "out of extra usage|usage limit|session limit|credit balance|Insufficient credit"; then
+  if printf '%s' "$result_line" | grep -Eiq "$USAGE_LIMIT_PATTERN"; then
     printf 'usage/credit exhausted - retrying would burn quota against a wall'; return 1
   fi
   if printf '%s' "$result_line" | grep -Eiq "$QUOTA_403_PATTERN"; then
@@ -600,7 +604,7 @@ claude_failure_kind() {
   local log="$1" result_line
   result_line="$( [ -f "$log" ] && grep '"type":"result"' "$log" | tail -n1 )"
   if [ -z "$result_line" ]; then printf 'unknown'; return; fi
-  if printf '%s' "$result_line" | grep -Eiq "out of extra usage|usage limit|session limit|credit balance|Insufficient credit"; then printf 'usage'; return; fi
+  if printf '%s' "$result_line" | grep -Eiq "$USAGE_LIMIT_PATTERN"; then printf 'usage'; return; fi
   if printf '%s' "$result_line" | grep -Eiq "$QUOTA_403_PATTERN"; then printf 'quota'; return; fi
   if printf '%s' "$result_line" | grep -Eiq 'Invalid authentication credentials|Failed to authenticate'; then printf 'auth'; return; fi
   if printf '%s' "$result_line" | grep -Eiq '"terminal_reason":"api_error"|Overloaded|overloaded_error'; then printf 'transient'; return; fi

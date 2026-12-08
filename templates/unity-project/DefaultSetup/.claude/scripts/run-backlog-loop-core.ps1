@@ -516,7 +516,7 @@ function Get-ClaudeFailureClass {
 
     # Non-retryable classes first: a quota/auth failure may still carry an api_error
     # terminal_reason, and must never be read as a retryable blip.
-    if ($resultText -match "out of extra usage|usage limit|session limit|credit balance|Insufficient credit") {
+    if ($resultText -match "out of extra usage|usage limit|session limit|hit your (?:[\w-]+ ){0,3}limit|credit balance|Insufficient credit") {
         $verdict.Kind = "usage"
         $verdict.Reason = "usage/credit exhausted - retrying now would burn quota against a wall"
         return $verdict

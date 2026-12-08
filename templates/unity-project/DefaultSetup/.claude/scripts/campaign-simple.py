@@ -116,7 +116,7 @@ try:
 except ImportError:  # an install that brought this file without its sibling: main() says so
     L = None
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 IS_WINDOWS, IS_MAC = C.IS_WINDOWS, C.IS_MAC
 
 TIERS = ("XS", "S", "M", "L")
@@ -1149,6 +1149,18 @@ def literal(expect: str) -> str:
     return s
 
 
+def literal_in(text: str, expect: str) -> bool:
+    """The expected literal of a spec is in the test file. A spec writes a boolean as the call prints it
+    (`True` / `False`); C# spells it `true` / `false`, so `Assert.AreEqual(true, …)`, `Assert.IsTrue(…)` and
+    `Is.True` all assert it."""
+    lit = literal(expect)
+    if lit in text:
+        return True
+    if lit.lower() in ("true", "false"):
+        return re.search(r"(?i)\b(?:is)?%s\b" % lit.lower(), text) is not None
+    return False
+
+
 def validate_test_specs(t: dict, where: str, criteria: list) -> list:
     """`tests`: what the executor must assert, derived from the criteria -- so the test pins the spec, not
     whatever the code happens to return."""
@@ -1307,17 +1319,20 @@ def decide(tasks: list, plan: dict | None, ledger: dict | None = None, conf: dic
             adopt = sum(1 for q in due if q.get("conform") == "adopt")
             return "CONFORM", None, (f"adopt: {adopt} req(s) of the existing code to check against the GDD" if adopt
                                      else f"{len(due)} built req(s) to check against the code")
-        stubborn = [q for q in reqs if q.get("status") == "partial" and int(q.get("partial_count") or 0) >= PARTIAL_LIMIT]
-        if stubborn:
-            return "STUCK", None, (f"{len(stubborn)} req(s) still partial after {PARTIAL_LIMIT} tries: "
-                                   + "; ".join(f"{q['tag']} ({C.short(q.get('cause'), 120)})" for q in stubborn[:5]))
-        todo = open_reqs(ledger)
+        # a req still partial after PARTIAL_LIMIT tries is set aside: the rest of the GDD is built first, and the
+        # run stops on it only when nothing else is left to plan (no endless loop, no starved reqs)
+        stubborn = [q for q in reqs if L.is_stubborn(q, PARTIAL_LIMIT)]
+        todo = [q for q in open_reqs(ledger) if not L.is_stubborn(q, PARTIAL_LIMIT)]
         if todo:
             part = sum(1 for q in todo if q.get("status") == "partial")
-            return "PLAN", None, f"{len(todo)} req(s) open ({part} partial)"
+            return "PLAN", None, (f"{len(todo)} req(s) open ({part} partial)"
+                                  + (f"; {len(stubborn)} set aside after {PARTIAL_LIMIT} tries" if stubborn else ""))
         planned = [q for q in reqs if q.get("status") == "planned"]
         if planned:
             return "PLAN", None, f"{len(planned)} planned req(s) without a runnable task"
+        if stubborn:
+            return "STUCK", None, (f"{len(stubborn)} req(s) still partial after {PARTIAL_LIMIT} tries: "
+                                   + "; ".join(f"{q['tag']} ({C.short(q.get('cause'), 120)})" for q in stubborn[:5]))
         if conf.get("enabled", True) and ledger.get("final_clean") != ledger_signature(ledger):
             if int(ledger.get("final_cycles") or 0) >= int(conf.get("maxCycles") or 3):
                 return "STUCK", None, (f"the final conformance pass still finds gaps after "
@@ -2373,7 +2388,7 @@ def test_file_problems(repo: Repo, task: dict, entries: list) -> list:
                 except OSError:
                     pass
             miss = [f"`{s['call']}` == `{s['expect']}`" for s in specs
-                    if literal(s["expect"]) not in text or (callee(s["call"]) and callee(s["call"]) not in text)]
+                    if not literal_in(text, s["expect"]) or (callee(s["call"]) and callee(s["call"]) not in text)]
             if miss:
                 problems.append(f"the task's tests ({', '.join(own)}) do not assert every spec -- missing the expected "
                                 "literal or the name called: " + "; ".join(miss))
@@ -2388,7 +2403,9 @@ FOLLOWUP_RE = re.compile(r"need (?:localize|art|model|owner|audio|sfx)\s*:\s*[^;
 
 def requirement_report(repo: Repo, task: dict, result: dict, ledger: dict, changed: list) -> tuple:
     """({tag: (state, evidence, cause)}, problems). The executor reports every req of the task:
-    done + an existing `path:line` -> built; partial / deferred / no evidence / not reported -> partial.
+    done + an existing `path:line` -> built; partial / deferred / no evidence / not reported -> partial;
+    needs_owner + a `need <kind>: <what>` line -> blocked (everything this session can build is built, the rest
+    needs a tool or a person it does not have: the req waits for that follow-up instead of being planned again).
     No report at all, or a summary that defers work while every req says done -> the attempt is rejected."""
     want = list(task.get("covers") or []) + list(task.get("covers_data") or [])
     reqs = result.get("requirements") if isinstance(result.get("requirements"), dict) else {}
@@ -2407,11 +2424,18 @@ def requirement_report(repo: Repo, task: dict, result: dict, ledger: dict, chang
                 report[tg] = ("partial", ev, f"evidence {ev or '(none)'} is not an existing path:line")
         elif st in ("partial", "deferred"):
             report[tg] = ("partial", ev, f"{st}: {C.short(r.get('why') or 'no reason given', 300)}")
+        elif st == "needs_owner":
+            need = FOLLOWUP_RE.search(f"{r.get('need') or ''}\n{r.get('why') or ''}")
+            if need:
+                report[tg] = ("blocked", ev, C.short(" ".join(need.group(0).split()), 300))
+            else:
+                report[tg] = ("partial", ev, "needs_owner without a `need art|model|localize|owner|audio|sfx: <what>` "
+                                             f"line: {C.short(r.get('why') or 'no reason given', 200)}")
         else:
             report[tg] = ("partial", ev, f"unknown state {st!r}")
     if want and not reqs:
         problems.append(("REQS_UNREPORTED", "the result line has no `requirements` map -- report every req of the task "
-                                            "({\"R…\": {\"state\": \"done|partial|deferred\", \"evidence\": \"path:line\", "
+                                            "({\"R…\": {\"state\": \"done|partial|deferred|needs_owner\", \"evidence\": \"path:line\", "
                                             "\"why\": \"…\"}})"))
     text = f"{result.get('summary') or ''} {result.get('notes') or ''}"
     defer = [x for x in re.split(r"(?<=[.;])\s+", text) if DEFERRAL_RE.search(x) and not ART_RE.search(x)]
@@ -2440,6 +2464,23 @@ def add_followups(ledger: dict, items: list, task_id: str) -> int:
         fus.append({"n": n, "task": task_id, "text": text, "status": "open", "at": C.iso()})
         added += 1
     return added
+
+
+def release_blocked(ledger: dict) -> int:
+    """Reqs that waited for a follow-up (`blocked_on`) whose follow-up is closed now: back to the adopt check
+    (deterministic checks, then a conformance session) -> verified, or partial / pending for the planner."""
+    still = {f.get("text") for f in L.open_followups(ledger)}
+    n = 0
+    for q in L.contract_reqs(ledger):
+        if q.get("status") == "awaiting_owner" and q.get("blocked_on") and q["blocked_on"] not in still:
+            q.update(status="partial", conform="adopt", partial_count=0,
+                     cause=C.short(f"follow-up closed ({q['blocked_on']}) -- check what is there now", 400))
+            q.pop("blocked_on", None)
+            n += 1
+    if n:
+        ledger.pop("adopt_p20", None)
+        ledger["final_clean"] = ""
+    return n
 
 
 def source_index(repo: Repo) -> L.SourceIndex:
@@ -3105,7 +3146,7 @@ class Controller(C.Controller):
         lines = [reason, f"Ledger: {c['verified']} verified · {c['duplicate']} duplicate · {c['na_gdd']} na_gdd"
                  + (f" · {c['built']} built (conformance off)" if c.get("built") else "")]
         if res == L.OUTCOME_OWNER:
-            lines.append(f"Owner items: {c['awaiting_owner']} awaiting_owner (approve / reject Decisions), "
+            lines.append(f"Owner items: {c['awaiting_owner']} awaiting_owner (approve / reject Decisions, or finish the follow-up they wait for), "
                          f"{c['external_dependency']} external_dependency (values to give), {c['owner_deferred']} "
                          f"owner_deferred (ledger.include), {c['deviated']} deviated, "
                          f"{len(L.open_followups(ledger))} follow-up(s), {len(ledger.get('owner_inputs') or [])} empty "
@@ -3221,7 +3262,8 @@ class Controller(C.Controller):
         idx = source_index(self.repo)
         pmap = result.get("param_map") if isinstance(result.get("param_map"), dict) else {}
         on = self.conf()["enabled"]
-        n = {"verified": 0, "model": 0, "wait": 0, "partial": 0, "owner": 0}
+        n = {"verified": 0, "model": 0, "wait": 0, "partial": 0, "owner": 0, "blocked": 0}
+        needs = []
         for tg, (st, ev, cause) in report.items():
             q = tagged.get(tg)
             if q is None:
@@ -3229,6 +3271,13 @@ class Controller(C.Controller):
             q["tasks"] = list(dict.fromkeys((q.get("tasks") or []) + [task["id"]]))
             q["evidence"] = ev
             q.pop("p20_cause", None)
+            if st == "blocked":
+                # the session built what it could; the rest is a follow-up -> an owner item, not planned again
+                q.update(status="awaiting_owner", blocked_on=cause, cause=C.short(f"waits for the follow-up: {cause}", 400))
+                q.pop("conform", None)
+                needs.append(cause)
+                n["blocked"] += 1
+                continue
             if st != "built":
                 mark_partial(q, cause)
                 n["partial"] += 1
@@ -3240,11 +3289,11 @@ class Controller(C.Controller):
                 continue
             verdict, pev, pcause = L.check_req(q, idx, ledger, [L.evidence_path(ev)], pmap)
             n[apply_p20(q, verdict, pev, pcause, self.repo, on)] += 1
-        fus = followups_of(result, task["id"])
+        fus = list(dict.fromkeys(needs + followups_of(result, task["id"])))
         added = add_followups(ledger, fus, task["id"])
         ledger["final_clean"] = ""
         save_ledger(self.repo, ledger)
-        built = sum(n.values()) - n["partial"]
+        built = sum(n.values()) - n["partial"] - n["blocked"]
         bits = [f"Reqs: {built}/{len(report)} built"]
         if n["verified"]:
             bits.append(f"{n['verified']} verified by the deterministic checks")
@@ -3254,6 +3303,8 @@ class Controller(C.Controller):
             bits.append(f"{n['partial']} partial (back to the planner)")
         if n["owner"]:
             bits.append(f"{n['owner']} awaiting the owner (Decision deviates)")
+        if n["blocked"]:
+            bits.append(f"{n['blocked']} waiting for a follow-up (owner item, not planned again)")
         if added:
             bits.append(f"{added} follow-up(s)")
         return " · ".join(bits)
@@ -3490,7 +3541,7 @@ class Controller(C.Controller):
                 save_plan(self.repo, plan)
         first = first_task_number(tasks, self.repo)
         budget = int(p["batchSize"]) * lim["weight"] * 0.8
-        sl = L.plan_slice(ledger, budget)
+        sl = L.plan_slice(ledger, budget, partial_limit=PARTIAL_LIMIT)
         slice_tags = [q["tag"] for q in sl["build"] + sl["data"]]
         C.write_json(slice_path(self.repo), {"round": round_no, "first": first, "tags": slice_tags, "at": C.iso()})
         tests_on = tests_active(self.repo, self.cfg)
@@ -4687,8 +4738,10 @@ def cmd_followups(repo: Repo, ns) -> int:
             if f.get("status") != "closed" and (ns.all or str(f.get("n")) in want):
                 f.update(status="closed", closed_at=C.iso())
                 n += 1
+        back = release_blocked(ledger)
         save_ledger(repo, ledger)
-        print(f"campaign-simple: {n} follow-up(s) closed")
+        print(f"campaign-simple: {n} follow-up(s) closed"
+              + (f"; {back} req(s) that waited for them go back to the conformance check on the next start" if back else ""))
         return 0
     for f in fus:
         if f.get("status") != "closed" or ns.all:

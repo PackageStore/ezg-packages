@@ -49,7 +49,8 @@ checks the evidence in your session log and commits — you never commit.
 - New localization keys: `/add-localize` needs the `ezg` MCP, which is not loaded — reuse an existing key
   where one fits, otherwise write `need localize: <key> = <English> / <Vietnamese>` in `notes` (one entry per
   key, entries separated by `; `) and wire the key as the feature expects. Every `need …` becomes a follow-up
-  the owner closes (the run ends DONE_WITH_OWNER_ITEMS until then) — it is declared, not deferred work.
+  the owner closes (the run ends DONE_WITH_OWNER_ITEMS until then) — it is declared, not deferred work. A req
+  that cannot be finished without it is reported `needs_owner` (Result), not `partial`.
 
 ## Steps
 1. Unity first: `unity_list_instances`. No running Editor whose project path is this checkout → stop
@@ -121,7 +122,11 @@ CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "file
   test counts are read from your log, do not repeat them<!-- /tests -->.
 - `requirements`: EVERY `[R…]` tag of TASK (covers and data): `state` `done` (built as the GDD says —
   `evidence` = `path:line` of the implementing line, which must exist) · `partial` (built in part — `why`
-  says what is missing) · `deferred` (not built — `why` says why). Never call work `done` that your summary
+  says what is missing) · `deferred` (not built — `why` says why) · `needs_owner` (everything a session of
+  this run can build for the req is built, and what is left needs a tool or a person no session here has — an
+  image model, a 3D model, the localization sheet, a store id: `need` = one `need art|model|localize|owner|audio|sfx:
+  <what>` line; the req becomes an owner item that waits for that follow-up and is NOT planned again — use it
+  instead of `partial` when a later session could do no better, never for work you can do). Never call work `done` that your summary
   calls a placeholder, stub or "later": report it `partial` / `deferred` — the controller rejects a result
   that defers work in its summary while every req says done, and a req reported done without a real
   `path:line` counts as partial.

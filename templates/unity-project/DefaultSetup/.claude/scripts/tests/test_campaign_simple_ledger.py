@@ -646,6 +646,39 @@ class LedgerValidation(Tmp):
         e = self.errs(data, slice_tags=[c["tag"]])
         self.assertTrue(any("still not covered" in x for x in e), e)
 
+    def test_slice_takes_lone_data_and_leaves_stubborn_reqs_out(self):
+        def req(i, cls, status, file, **over):
+            q = {"id": f"q{i}", "tag": f"R{i:08d}", "class": cls, "kind": "rule" if cls == L.BUILD else "row",
+                 "status": status, "file": file, "pos": i, "entry": "", "weight": 1.0 if cls == L.BUILD else 0.0}
+            q.update(over)
+            return q
+        led = {"order": ["file:a.md", "file:b.md", "file:c.md"], "reqs": {}}
+        for q in (req(1, L.BUILD, "partial", "a.md", partial_count=4),   # cannot be finished (needs an image tool)
+                  req(2, L.DATA, "partial", "a.md"),                     # rode with it
+                  req(3, L.DATA, "pending", "b.md"),                     # its group has no open build req
+                  req(4, L.DATA, "pending", "b.md"),
+                  req(5, L.BUILD, "pending", "c.md"),
+                  req(6, L.DATA, "pending", "c.md")):
+            led["reqs"][q["id"]] = q
+        tags = lambda sl: sorted(q["tag"] for q in sl["build"] + sl["data"])
+        # before: the two b.md data reqs waited until NO build req was open anywhere -> never, while a.md stayed partial
+        sl = L.plan_slice(led, 100)
+        self.assertEqual(tags(sl), [f"R{i:08d}" for i in (1, 2, 3, 4, 5, 6)])
+        # the req still partial after 4 tries is left out; its data req no longer has a ride, so it comes as lone data
+        sl = L.plan_slice(led, 100, partial_limit=4)
+        self.assertEqual(tags(sl), [f"R{i:08d}" for i in (2, 3, 4, 5, 6)])
+        self.assertEqual([q["tag"] for q in sl["build"]], ["R00000005"])
+        # a full build slice leaves no room for lone data (it comes in a later round); riders always come
+        sl = L.plan_slice(led, 1.0, partial_limit=4)
+        self.assertEqual(tags(sl), ["R00000005", "R00000006"])
+        # nothing but data left: all of it, as before
+        led["reqs"]["q5"]["status"] = "verified"
+        sl = L.plan_slice(led, 100, partial_limit=4)
+        self.assertEqual(tags(sl), [f"R{i:08d}" for i in (2, 3, 4, 6)])
+        self.assertTrue(L.is_stubborn(led["reqs"]["q1"], 4))
+        self.assertFalse(L.is_stubborn(led["reqs"]["q1"], 0))
+        self.assertFalse(L.is_stubborn(led["reqs"]["q2"], 4))
+
     def test_prompt_and_validator_share_the_ceilings(self):
         cfg = cfg_with(**{"plan.maxCriteria": 10, "plan.maxNotes": 30, "plan.maxReqWeightPerTask": 9})
         repo = cs.Repo(self.root)
@@ -697,6 +730,51 @@ class ExecutorReport(Tmp):
         self.assertEqual(rep["R3"][0], "partial")
         self.assertEqual(probs, [])
 
+    def test_needs_owner_waits_for_its_follow_up(self):
+        res = {"summary": "import pipeline ready", "requirements": {
+            "R1": {"state": "needs_owner", "evidence": "A.cs:1", "need": "need art: final guard sheet 5a_guards.png",
+                   "why": "no image model in this session"},
+            "R2": {"state": "needs_owner", "why": "the art is missing"},
+            "R3": {"state": "needs_owner", "why": "interim icons wired; need localize: wall_title = Wall / Tường; then done"}}}
+        rep, probs = cs.requirement_report(self.repo, self.task, res, {}, [])
+        self.assertEqual(rep["R1"], ("blocked", "A.cs:1", "need art: final guard sheet 5a_guards.png"))
+        self.assertEqual(rep["R2"][0], "partial")           # no `need <kind>:` line -> an ordinary partial
+        self.assertIn("needs_owner without", rep["R2"][2])
+        self.assertEqual(rep["R3"][:1] + rep["R3"][2:], ("blocked", "need localize: wall_title = Wall / Tường"))
+        self.assertEqual(probs, [])
+        # the controller: owner item + follow-up, not planned again; closing the follow-up sends it to the adopt check
+        led = {"reqs": {t: {"id": t, "tag": t, "class": L.BUILD, "kind": "rule", "status": "planned", "file": "a.md",
+                            "pos": i, "text": t, "weight": 1.0} for i, t in enumerate(("R1", "R2", "R3"))},
+               "adopt_p20": "x"}
+        git(self.root, "init", "-q")
+        cs.save_ledger(self.repo, led)
+
+        class Ctl:
+            repo = self.repo
+
+            def conf(self):
+                return {"enabled": True, "maxCycles": 3}
+        line = cs.Controller.apply_task_ledger(Ctl(), self.task, rep, res)
+        self.assertIn("2 waiting for a follow-up", line)
+        self.assertIn("2 follow-up(s)", line)
+        led = cs.load_ledger(self.repo)
+        self.assertEqual([led["reqs"][t]["status"] for t in ("R1", "R2", "R3")],
+                         ["awaiting_owner", "partial", "awaiting_owner"])
+        self.assertEqual(led["reqs"]["R1"]["blocked_on"], "need art: final guard sheet 5a_guards.png")
+        self.assertEqual([q["tag"] for q in cs.open_reqs(led)], ["R2"])
+        self.assertEqual(L.outcome(led)[0], None)            # R2 is still work
+        led["reqs"]["R2"]["status"] = "verified"
+        self.assertEqual(L.outcome(led)[0], L.OUTCOME_OWNER)
+        self.assertEqual(cs.release_blocked(led), 0)         # both follow-ups still open
+        next(f for f in led["followups"] if "need art" in f["text"])["status"] = "closed"
+        self.assertEqual(cs.release_blocked(led), 1)
+        q = led["reqs"]["R1"]
+        self.assertEqual((q["status"], q["conform"], q["partial_count"]), ("partial", "adopt", 0))
+        self.assertNotIn("blocked_on", q)
+        self.assertNotIn("adopt_p20", led)
+        self.assertEqual(cs.decide([], None, led, {"enabled": True, "maxCycles": 3})[0], "CONFORM")
+        self.assertEqual(led["reqs"]["R3"]["status"], "awaiting_owner")
+
     def test_unreported_and_undeclared_deferral(self):
         rep, probs = cs.requirement_report(self.repo, self.task, {"summary": "ok"}, {}, [])
         self.assertTrue(all(v[0] == "partial" for v in rep.values()))
@@ -746,6 +824,25 @@ class DecideLedger(Tmp):
         self.led["final_clean"] = ""
         self.led["final_cycles"] = 3
         self.assertEqual(cs.decide([], None, self.led, conf)[0], "STUCK")
+
+    def test_stubborn_req_is_set_aside_until_nothing_else_is_left(self):
+        conf = {"enabled": True, "maxCycles": 3}
+        rules = [q for q in L.contract_reqs(self.led) if q["kind"] == "rule"]
+        stub, other = rules[0], rules[1]
+        self.all_to("verified")
+        stub.update(status="partial", partial_count=cs.PARTIAL_LIMIT, cause="final art not generated")
+        other.update(status="pending")
+        kind, _, reason = cs.decide([], None, self.led, conf)
+        self.assertEqual(kind, "PLAN")                       # was STUCK: one req held every other req up
+        self.assertIn("1 req(s) open", reason)
+        self.assertIn(f"1 set aside after {cs.PARTIAL_LIMIT} tries", reason)
+        other.update(status="verified")
+        kind, _, reason = cs.decide([], None, self.led, conf)
+        self.assertEqual(kind, "STUCK")
+        self.assertIn(f"still partial after {cs.PARTIAL_LIMIT} tries", reason)
+        self.assertIn(stub["tag"], reason)
+        stub.update(partial_count=cs.PARTIAL_LIMIT - 1)
+        self.assertEqual(cs.decide([], None, self.led, conf)[0], "PLAN")
 
     def test_tasks_first(self):
         tasks = [{"id": "T001", "status": "pending", "depends_on": []}]
@@ -823,6 +920,28 @@ class GitPieces(Tmp):
         self.assertEqual(probs, [])
         probs = cs.test_file_problems(self.repo, {"id": "T039", "title": "x", "tests": []}, [("M", rel)])
         self.assertTrue(any("tests of T001" in p for p in probs))
+
+    def test_spec_boolean_literal_matches_the_csharp_spelling(self):
+        t = self.root / "Assets/_Project/Tests/EditMode"
+        t.mkdir(parents=True)
+        rel = "Assets/_Project/Tests/EditMode/T105_ArtTests.cs"
+        task = {"id": "T105", "title": "Art queue", "tests": [
+            {"call": 'Importer.RequestOf("5a.png").Transparent', "expect": "True"},
+            {"call": "Importer.IsOpaque(Target.Fg)", "expect": "False"},
+            {"call": "Importer.Count()", "expect": "9"}]}
+        body = ('Assert.AreEqual(true, Importer.RequestOf("5a.png").Transparent);\n'
+                "Assert.IsFalse(Importer.IsOpaque(Target.Fg));\nAssert.AreEqual(9, Importer.Count());\n")
+        (self.root / rel).write_text(body, encoding="utf-8")
+        self.assertEqual(cs.test_file_problems(self.repo, task, [("A", rel)]), [])
+        (self.root / rel).write_text(body.replace("true, ", "1 == 1, "), encoding="utf-8")
+        probs = cs.test_file_problems(self.repo, task, [("A", rel)])
+        self.assertTrue(any("Transparent` == `True`" in p for p in probs), probs)
+        self.assertFalse(any("IsOpaque" in p for p in probs), probs)
+        for text, lit, ok in (("Assert.IsTrue(x)", "True", True), ("Assert.That(x, Is.True)", "True", True),
+                              ("Assert.AreEqual(true, x)", "True", True), ("var construe = 1;", "True", False),
+                              ("Assert.AreEqual(false, x)", "False", True), ("Assert.AreEqual(63, x)", "63", True),
+                              ("Assert.AreEqual(6, x)", "63", False), ('Assert.AreEqual("True", x)', "'True'", True)):
+            self.assertEqual(cs.literal_in(text, lit), ok, (text, lit))
 
 
 class ExecPrompt(Tmp):

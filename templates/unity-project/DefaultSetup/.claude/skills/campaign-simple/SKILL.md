@@ -63,7 +63,9 @@ Three layers, deterministic wherever possible (`.claude/scripts/campaign_simple_
    approves); a Decision stating other numbers than the req it resolves is rejected; `plan.decisions=ask`
    stops on a deviation in economy / save / backend-IAP-security / core UX (`CampaignSimple/questions.md`).
 3. **Built right.** The executor sees every covered req verbatim and reports each one
-   (`done` + an existing `path:line`, `partial`, `deferred`); a summary that defers work while every req says
+   (`done` + an existing `path:line`, `partial`, `deferred`, or `needs_owner` + a `need …` line: what is left
+   needs a tool / person no lean session has — the req waits for that follow-up as an owner item, is not planned
+   again, and `followups close` sends it back to the conformance check); a summary that defers work while every req says
    done is rejected. Deterministic checks (P20) then verify or lower: params (key + default in code / CSV),
    events (`EventManager` emitted and listened), save fields (a `PlayerDataManager` module with
    `SetupDefaultData` or the data class of a `DataPlayerBaseGeneric<XData>`), analytics (event + every
@@ -75,7 +77,8 @@ Three layers, deterministic wherever possible (`.claude/scripts/campaign_simple_
    `partial` with the cause → planned again. A final pass re-judges what is unverified, evidence that
    changed, anti-goals and every Decision (undeclared deviations → partial); gaps after
    `conformance.maxCycles` passes → stuck. A deterministic `partial` counts once (then the model judges);
-   a req partial 4 times stops the run.
+   a req partial 4 times is set aside — the rest of the GDD is planned and built first — and stops the run
+   only when nothing else is left.
 
 **States** (the only names): working `pending · planned · built · partial · awaiting_owner`; final
 `verified · duplicate · na_gdd · owner_deferred · external_dependency · deviated`; `removed` (gone from
@@ -261,7 +264,7 @@ Ctrl+C, `/campaign-simple stop`), and: do not edit files in this checkout while 
 | every req verified / duplicate / na_gdd → `done` | `start` says nothing to do |
 | only owner items left → `done_with_owner_items` | act on GDD-Coverage.md "Owner items" (config keys above), then `start` |
 | the GDD cannot be extracted (unclassified field / file, a dropped element) → `stuck` | `extract --dry-run`, then fix the GDD or `ledger.exclude` / `ledger.fieldClasses` |
-| conformance still finds gaps after `conformance.maxCycles` final passes, or a req partial 4 times → `stuck` | read GDD-Coverage.md "Still open"; `start` gives a fresh budget |
+| conformance still finds gaps after `conformance.maxCycles` final passes, or only reqs still partial after 4 tries are left → `stuck` | read GDD-Coverage.md "Still open"; `start` gives a fresh budget |
 | parked task(s) block everything left → `stuck` | `/campaign-simple` retries them (fresh budget); `status` shows why each was parked, its work is in `refs/campaign-simple/parked/<id>` |
 | the project does not compile, or its tests fail, without the task's change (baseline) → `stuck` | fix the project, then `/campaign-simple` |
 | no Unity Editor after 3 recoveries → `stuck` | open the project in Unity (Unity MCP plugin), then `/campaign-simple` |
