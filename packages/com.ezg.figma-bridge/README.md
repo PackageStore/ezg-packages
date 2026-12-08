@@ -79,6 +79,15 @@ These are on by default and shape the output:
   document with its whole subtree before anything else runs: no sprite, no server render, no
   GameObject, not in the screen list. An ignored component master leaves its instances in place;
   they import as regular frames with their own children.
+- **Excluded subtrees (0.8.38).** `ExcludedSubtrees` rows (`ScreenPattern` + `NodePath`, `*`/`?`
+  per segment) drop mock art below a screen (a sample board `World`, a scene picture `SceneBg`) the
+  way `[ignore]` does, chosen in the project instead of renamed in Figma; the cached JSON keeps them.
+  `SubtreeExclusions.Preview(file, rows, screensPage)` lists what a row matches.
+- **Blocks (0.8.38).** `BlockExports` rows (`ScreenName` + `NodePath` of GameObject names) save a
+  subtree of an imported screen prefab as its own prefab under `BlockPrefabFolder` (default
+  `<root>/Blocks`), nested components kept as prefab instances, after every import
+  (`ExportBlocksAfterImport`) or from **Export Blocks (no Sync)** / `UnityFigmaBridgeImporter.ExportBlocks()`.
+  A project ships the blocks it places instead of whole screens.
 - **Plain `Image` output.** Every fill is a stock `UnityEngine.UI.Image`; there is no bridge
   image component or shader. A childless node with a stroke, corner radius, gradient, ellipse or
   star is server-rendered once and imported as a sprite sized to its render bounds. A frame with

@@ -21,44 +21,12 @@ namespace UnityFigmaBridge.Editor.Components
 
         public static void ResetProcessedSets() => s_ProcessedSets.Clear();
 
-       /// <summary>
-       /// Remove component placeholders that are used to mark instantiation locations
-       /// </summary>
-       /// <param name="figmaImportProcessData"></param>
-        public static void RemoveAllTemporaryNodeComponents(FigmaImportProcessData figmaImportProcessData)
-       {
-           // Remove from components (nested)
-            foreach (var componentPrefab in figmaImportProcessData.ComponentData.AllComponentPrefabs)
-                RemoveTemporaryNodeComponents(componentPrefab);
-            
-            // Remove from screens
-            foreach (var framePrefab in figmaImportProcessData.ScreenPrefabs.Where(framePrefab => framePrefab!=null))
-            {
-                RemoveTemporaryNodeComponents(framePrefab);
-            }
-            // Remove from pages
-            foreach (var pagePrefab in figmaImportProcessData.PagePrefabs.Where(pagePrefab => pagePrefab!=null))
-            {
-                RemoveTemporaryNodeComponents(pagePrefab);
-            }
-       }
-
         /// <summary>
-        /// Remove all component placeholders from a given prefab object (could be flowScreen or component)
+        /// Remove the temporary node markers from every prefab of the import (<see cref="TemporaryNodeComponents"/>)
         /// </summary>
-        /// <param name="sourcePrefab"></param>
-        private static void RemoveTemporaryNodeComponents(GameObject sourcePrefab)
-        {
-            var assetPath = AssetDatabase.GetAssetPath(sourcePrefab);
-            var prefabContents = PrefabUtility.LoadPrefabContents(assetPath);
-            var allPlaceholderComponents = prefabContents.GetComponentsInChildren<FigmaNodeObject>(true);
-            foreach (var placeholder in allPlaceholderComponents)
-                Object.DestroyImmediate(placeholder);
-            // Save
-            PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
-            // Unload
-            PrefabUtility.UnloadPrefabContents(prefabContents);
-        }
+        /// <param name="figmaImportProcessData"></param>
+        public static void RemoveAllTemporaryNodeComponents(FigmaImportProcessData figmaImportProcessData) =>
+            TemporaryNodeComponents.RemoveAll(figmaImportProcessData);
         
         
         /// <summary>
@@ -76,7 +44,7 @@ namespace UnityFigmaBridge.Editor.Components
             figmaImportProcessData.ComponentData.IncrementComponentNameCount(countKey, 1);
             GameObject componentPrefab;
             using (FigmaImportTimer.Measure("Save component prefabs"))
-                componentPrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(nodeGameObject, prefabAssetPath, InteractionMode.UserAction);
+                componentPrefab = StablePrefabSave.SaveAsPrefabAssetAndConnect(nodeGameObject, prefabAssetPath, InteractionMode.AutomatedAction);
             figmaImportProcessData.ComponentData.RegisterComponentPrefab(node.id, componentPrefab);
 
             if (parentNode is { type: NodeType.COMPONENT_SET } && !s_ProcessedSets.Contains(parentNode.id))
@@ -150,6 +118,7 @@ namespace UnityFigmaBridge.Editor.Components
                 if (targetPrefab==null) continue;
                 EditorUtility.DisplayProgressBar(UnityFigmaBridgeImporter.PROGRESS_BOX_TITLE, $"{progressTitle} {i}/{prefabSet.Count} ", (float)i/prefabSet.Count);
                 InstantiateComponentPrefabs(targetPrefab, figmaImportProcessData);
+                UnityEventRegistry.PruneIfGrown();
             }
         }
         
@@ -250,15 +219,20 @@ namespace UnityFigmaBridge.Editor.Components
                 Object.DestroyImmediate(placeholder.gameObject); // Remove the placeholder
 
             }
-            // Save prefab and all changes
+            // Save prefab and all changes. Nothing placed: the prefab is as it was loaded, and a save would
+            // only import it and every prefab nesting it once more (the removal of temporary components
+            // saves it later anyway)
             try
             {
                 if (modifiedPrefabInstances.Count > 0)
+                {
                     figmaImportProcessData.PrunedInstanceOverrides += PruneRedundantInstanceOverrides(prefabContents);
 
-                // We might have issue with nested elements so need try catch loop
-                // TODO - Check for recurisve nested components
-                PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
+                    // We might have issue with nested elements so need try catch loop
+                    // TODO - Check for recurisve nested components
+                    // The placed instances get their ids of the last import before Unity imports the file
+                    StableSave.Run(assetPath, () => PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath));
+                }
             }
             catch (Exception e)
             {

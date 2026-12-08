@@ -47,7 +47,8 @@ namespace UnityFigmaBridge.Editor.Nodes
                         changed |= Apply((RectTransform)mask.transform, ring);
                     }
                     if (!changed) continue;
-                    PrefabUtility.SaveAsPrefabAsset(contents, assetPath);
+                    // A new ring takes the id it had before the import (StableSave)
+                    Utils.StableSave.Run(assetPath, () => PrefabUtility.SaveAsPrefabAsset(contents, assetPath));
                     prefabsTouched++;
                 }
                 finally

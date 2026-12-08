@@ -250,8 +250,8 @@ namespace UnityFigmaBridge.Editor.Nodes
             Sprite sprite = null;
             var isPattern = false;
             if (firstFill != null && firstFill.type == Paint.PaintType.IMAGE && !string.IsNullOrEmpty(firstFill.imageRef))
-                sprite = AssetDatabase.LoadAssetAtPath<Sprite>(ImageFillFilters.SpritePathFor(
-                    ImageFillCover.SpritePathFor(FigmaPaths.GetPathForImageFill(firstFill.imageRef), firstFill, node), firstFill));
+                sprite = FillSpriteLoad.Load(ImageFillFilters.SpritePathFor(
+                    ImageFillCover.SpritePathFor(FigmaPaths.GetPathForImageFill(firstFill.imageRef), firstFill, node), firstFill), node);
             else if (firstFill != null && firstFill.type == Paint.PaintType.PATTERN)
             {
                 sprite = LoadPatternSourceSprite(firstFill, figmaImportProcessData);

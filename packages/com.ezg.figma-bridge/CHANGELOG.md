@@ -1,5 +1,172 @@
 # Changelog
 
+## [0.8.43] - 2026-12-09
+### Fixed
+- **0.8.42 broke prefabs it rewrote right after the save that connects the built tree.** Rewriting that
+  file inside the asset-editing block made Unity re-sync the scene objects to a prefab whose ids had moved
+  under them: a component lost all its children, rows of a screen moved to its root, instances lost their
+  source prefab or were unpacked, and node markers and placeholders were left on nested objects (8 of 839
+  prefabs after one import; the next import then failed on them). The connecting save is no longer
+  rewritten. An existing prefab is first saved without connecting, through `StableSave`, so the file
+  already holds the stable ids; the connecting save that follows matches every object by name and keeps
+  them. Ids the connecting save still adds are counted and logged once per prefab
+  (`StableSave.ConnectedDrift`). EditorPrefs `UnityFigmaBridge.StableSave.Connected` now turns off this
+  priming save.
+- A rewrite is written only when it changes nothing but ids and document order (`PrefabDocs.SameButIds`);
+  anything else is logged as a `[FigmaBridge][StableSave]` error and the file Unity wrote is kept.
+- Font material presets are no longer created again on every import. A preset whose shader, keywords and
+  properties match the file on disk keeps the file untouched; a changed one is copied into the existing
+  material, which keeps its guid (`MaterialPresetFile`). The 4 presets were the only files besides prefabs
+  that changed between two imports of the same data.
+
+## [0.8.42] - 2026-12-09
+### Fixed
+- **Importing the same Figma data again writes the same prefabs, byte for byte, at every step.** Two
+  imports of the same 8 screens still differed in 132 of 839 prefabs, and every save in between differed
+  too, so 0.8.41 still added about 2 GB to Library/Artifacts per import. Unity draws a random id for every
+  object a save creates and keeps only the ids of the objects it matches by name; the import creates a
+  node marker on every node, a placeholder for every nested component, the instances that replace them,
+  stroke rings after the build, and each of these came back under new ids, with every override another
+  prefab holds on them. Each prefab save of the import now goes through `StableSave`: the save and a
+  rewrite of the file Unity just wrote, in one asset-editing block, so Unity imports only the rewritten
+  file. Component instances take the id their key had before the import, else before the save, else a
+  hash of the prefab guid and the key, level by level so an instance placed inside another one follows it
+  (`InstanceIdKeeper`; instances of one name no longer trade ids). Every other object new in the save
+  takes, by its place in the tree (`ObjectIdKeys`), the id the object there had before the save, else
+  before the import, else a hash (`StableObjectIds`): a stroke ring added after the build gets its old id
+  back. The file is then written in the order Unity writes (`PrefabDocs`; the end-of-import id rewrite left
+  documents in the order of the old ids). Ids Unity kept are not touched. A new prefab is saved as before.
+  EditorPrefs `UnityFigmaBridge.StableSave` (all saves) and `UnityFigmaBridge.StableSave.Connected` (the
+  saves that connect the built tree, whose scene objects follow the rewritten prefab when Unity imports
+  it) turn the rewrite off. The memory line of an import shows how many saves were rewritten.
+- **Node markers are removed component by component, inner components first.** The removal went in
+  document order, so a prefab cleaned before a component it places kept a removed-component entry and a
+  node id override on markers that component no longer had (128 of the 132 prefabs above, about 400
+  dead overrides). Prefabs are now cleaned in the order of their nesting, and overrides whose target no
+  longer exists are dropped (`PrefabUtility.RemoveUnusedOverrides`); a prefab is saved only when a marker
+  or an override went.
+- Image downloads, instance sidecars and axis-intent files are written only when their bytes change, so an
+  unchanged file keeps its time and is not imported again.
+
+## [0.8.41] - 2026-12-09
+### Fixed
+- **Importing the same screens again no longer adds about 2 GB to Library/Artifacts each time.** Unity
+  keys an artifact by what it imports, and every import of a prefab is also a new import of every prefab
+  nesting it. A prefab that places component instances was saved with new random PrefabInstance ids,
+  imported, and imported again once `StableInstanceIds` wrote the old ids back at the end of the Sync, and
+  every save in between (9-slice collapse, stroke rings, temporary components, behaviours) carried the
+  random ids too: none of those artifacts could be met again by the next Sync of the same screens, and
+  reopening the Editor did not remove them (12 -> 14 -> 16 GB for two Syncs of the same 8 screens). The save that places instances now writes the old ids
+  back before Unity imports the file (`StableInstanceIds.SaveKeepingIds`: the save and the rewrite of
+  that one prefab inside an asset-editing block; nested components are placed first and are already
+  imported with their ids), so the prefab is imported once, every later save of it is the same as in
+  the previous Sync, and the rewrite at the end has nothing left for it. A prefab where no instance was
+  placed is not saved by that step, and the removal of temporary components does not save a prefab
+  that has none: each such save only imported the prefab and every prefab nesting it again. The
+  prefabs written are meant to stay byte for byte those of 0.8.40.
+
+## [0.8.40] - 2026-12-08
+### Fixed
+- **An Editor that imports again and again no longer keeps a weak reference to every UnityEvent it ever
+  loaded.** In the Editor, Unity 6000.3 adds a `WeakReference<UnityEventBase>` to the static
+  `UnityEventBase.s_UnityEvents` each time a UnityEvent is deserialized and empties that list only on a
+  play mode change. An import loads and saves each prefab it touches several times, and every save
+  deserializes again the Button / Toggle / ScrollRect events of that prefab and of every prefab nesting
+  it, so an Editor importing in Edit mode kept millions of them: a memory walk after one group of 15
+  screens reached 5.9 million, after the second more than 10 million (the walk's limit), with managed
+  memory used after collection 1.2 GB then 3.1 GB, and every collection walked them all. `UnityEventRegistry`
+  removes the entries whose event is already collected, which changes nothing Unity does with the list:
+  in `ImportMemory.Collect` (end of a Sync, offline steps, post-processors, visual checks; the memory line
+  now shows the list size and how many were pruned) and, once the list has grown by 200 000, between the
+  prefab saves of a Sync (`StablePrefabSave`, placing component instances, removing temporary
+  components). On a Unity version without that list it does nothing.
+
+## [0.8.39] - 2026-12-07
+### Fixed
+- **An image fill on disk that is not a sprite no longer leaves a white box in place of the art.** A png
+  another tool writes into the image fill folder (an offline fetch of missing fills, a copy) keeps the
+  Default texture importer, and a fill whose file is current is never downloaded or imported again, so
+  the node pass loaded no Sprite from it and saved the Image with none: a flat white box. It showed when
+  the owner of a fill moved to a new component whose folder already held that art from such a fetch (a
+  star icon shared with a new banner): every instance of the star turned white. The check of existing
+  sprites now walks the whole image fill folder (fills named by node path sit in sub-folders; it read
+  only the top level) and imports every png that is not a sprite with the settings a download gives it,
+  with a warning listing them. A fill that still gives no Sprite (missing, or not a texture) is warned
+  once per import with the first node that uses it (`FillSpriteLoad`).
+- **Component instances keep their ids across imports, so a partial import no longer loses overrides.**
+  An import saves each component with placeholders and then places its nested components as new
+  instances, so every PrefabInstance got a new random id on every import, and with it every object of
+  that instance. A screen not imported again kept its overrides on the old ids: re-importing one screen
+  (or importing in groups) left another screen showing the component's sample title and card texts.
+  `StableInstanceIds` reads the instances of each prefab before its first save in the import (key: the
+  transform it sits under, its name, its component, its place among siblings of the same kind), and
+  once every prefab is saved writes the old PrefabInstance ids back into the YAML together with every id
+  derived from them (`(instance ^ source) & 0x7FFF...`, at every nesting depth) in all prefabs of the
+  import, then reimports them. All or nothing; a binary prefab is left as saved. Checked on a 794-prefab
+  project: re-saving 379 components without their screens left 76 911 dangling override targets, 7 058
+  after the fix (the 6 930 the project already had before the import).
+- **The Editor gives back the memory of an import.** A long Editor session grew to 10-19 GB importing a
+  280 MB document in a few rounds (one batch process doing the same peaked at 7 GB): each read of the
+  document (offline plan, download import, Sync, every Visual Check) built a tree of gigabytes, and any
+  leftover reference to one node kept a whole tree alive. Now the document is unlinked node by node
+  when a Sync, an offline step (`WriteOfflineDownloadPlan` / `ImportOfflineDownloads` /
+  `RecordOfflineRenders`), the post-processors-only run or a Visual Check is done with it
+  (`ImportMemory.ReleaseDocument`), the import's lookups are dropped (`FigmaImportProcessData.Release`,
+  `HugRowLayout.End`), and the heap is collected with unused assets unloaded at the end of a Sync. The
+  memory line is logged (`UnityFigmaBridgeImporter.LastMemoryReport`), as a warning above 12 GB.
+- Saving screens, components and pages no longer records Undo for each prefab connection
+  (`InteractionMode.AutomatedAction`): hundreds of full-hierarchy Undo records stayed in the Editor
+  after an import, for scene objects the import destroys anyway.
+
+### Added
+- `FigmaVisualCheck.RunAll(paths)` checks several screen prefabs on one read of the document; the
+  window's Visual Check button checks every selected prefab this way.
+- `ImportMemoryWalk.Run()` finds what keeps document data alive after an import: it walks every managed
+  reference from the static fields of the loaded assemblies and from every ScriptableObject /
+  MonoBehaviour the Editor holds, and writes the path from a root to the first nodes, documents, import
+  records and parsed prefab files it reaches, with the most reached types and the size of the strings
+  reached (`Logs/FigmaBridgeMemWalk.txt`). A clean Editor reaches none. With the environment variable
+  `FIGMA_BRIDGE_MEMWALK=1` it runs after every Sync (`UnityFigmaBridgeImporter.LastMemoryWalk`).
+  Measured on a 280 MB document in 15-screen Syncs in one Editor: managed memory still in use after
+  the end-of-Sync collection grew 0.9 -> 1.9 -> 3.0 GB, so something outside the unlinked tree still
+  holds about 1 GB per Sync.
+
+### Changed
+- A Sync collects the heap again once the Editor is idle (`EditorApplication.delayCall`), outside the
+  import's stack frames that the conservative collector scans, and updates `LastMemoryReport`; the
+  scene canvas and prototype controller of the Sync are no longer kept in static fields after it.
+
+## [0.8.38] - 2026-12-04
+### Added
+- **Excluded subtrees.** `ExcludedSubtrees` rows (`ScreenPattern`, `NodePath`; `*` and `?` in every
+  segment, case ignored) drop a subtree below a screen frame from the parsed document as `[ignore]`
+  does, but chosen in the project instead of renamed in Figma: a battle screen's sample board
+  (`World`), a cut-in's battle backdrop (`World`, `SquadHUD`), a home screen's scene picture
+  (`SceneBg`) that the game draws itself no longer bring their image fills, server renders and
+  GameObjects into the project. The import, the offline plan (`WriteOfflineDownloadPlan`), the
+  post-processors and the Visual Check containers all see the same tree; the cached JSON keeps the
+  nodes, so removing a row brings them back on the next offline re-import.
+  `SubtreeExclusions.Preview(file, rows, screensPageName)` lists the matches without removing them.
+- **Blocks: a subtree of a screen as its own prefab.** `BlockExports` rows (`ScreenName`, `NodePath`
+  of GameObject names from the screen root, optional `PrefabName`, `Disabled`) are saved under
+  `BlockPrefabFolder` (default `<root>/Blocks`) after every import when `ExportBlocksAfterImport` is on,
+  or from the window's **Export Blocks (no Sync)** button and `UnityFigmaBridgeImporter.ExportBlocks()`.
+  Nested components stay prefab instances (an instance root exported alone becomes a variant), the
+  block root keeps the RectTransform it had under its parent, and object ids of a block already on
+  disk are kept (`StablePrefabSave`). A node inside a component instance is refused with a reason.
+- **`TextPaddingStaysInParent`** (off by default). The padding `FixedRectAutoSize` adds to an
+  auto-resized text stops at the edge of the nearest frame wider than the text, so a button label
+  no longer gets a box wider than its button (a 344 px label centred in a 426 px container padded
+  1.25 to 430); a text already past that edge in Figma keeps its box, a rotated one is padded as before.
+
+### Fixed
+- **Component instances with the same name keep their object ids on every save.** `StablePrefabSave`
+  told nodes of the same name apart only among plain GameObjects, so two instances placed under
+  two buttons with one name (`Prev/Icon-Arrow` and `Next/Icon-Arrow`, `Prev/Noti` and `Next/Noti`)
+  swapped or renewed their PrefabInstance ids each time the prefab was written (a block exported twice
+  came out different). The root of a component instance placed in the tree is now marked by its path
+  like any owned node; objects inside the instance still belong to the component.
+
 ## [0.8.37] - 2026-12-02
 ### Added
 - **Offline re-import with files fetched outside Unity.** For an Editor that has no Figma token,

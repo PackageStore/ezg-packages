@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -33,25 +34,55 @@ namespace UnityFigmaBridge.Editor.Utils
         /// </summary>
         public static GameObject SaveAsPrefabAssetAndConnect(GameObject root, string assetPath, InteractionMode mode)
         {
+            // Every save deserializes the events of this prefab and of the prefabs nesting it again
+            UnityEventRegistry.PruneIfGrown();
+            // Before anything writes the file: the instance ids it holds are put back after the import
+            StableInstanceIds.Remember(assetPath);
             var duplicateNames = OwnDuplicateNames(root);
             MarkExistingPrefab(assetPath, duplicateNames);
-            if (duplicateNames.Count == 0) return PrefabUtility.SaveAsPrefabAssetAndConnect(root, assetPath, mode);
+            if (duplicateNames.Count == 0)
+            {
+                Prime(root, assetPath);
+                var connected = PrefabUtility.SaveAsPrefabAssetAndConnect(root, assetPath, mode);
+                StableSave.CheckPrimed(assetPath);
+                return connected;
+            }
 
             var renamed = Mark(root, duplicateNames);
             GameObject prefab = null;
             try
             {
+                Prime(root, assetPath);
                 prefab = PrefabUtility.SaveAsPrefabAssetAndConnect(root, assetPath, mode);
             }
             finally
             {
                 foreach (var (node, name) in renamed) node.name = name;
                 // Connected instance: the restored names are its only overrides, so applying writes
-                // them to the prefab without touching an id
+                // them to the prefab without touching an id. Not left to a later save: until then the
+                // instance in the scene would carry name overrides, and a screen or page saved around it
+                // (a component drawn inside a screen) would keep them in its own file
                 if (prefab != null) PrefabUtility.ApplyPrefabInstance(root, InteractionMode.AutomatedAction);
                 else StripMarks(assetPath);
             }
+            StableSave.CheckPrimed(assetPath);
             return prefab;
+        }
+
+        /// <summary>
+        ///     Saves the built tree to the prefab once without connecting it, through <see cref="StableSave"/>,
+        ///     so the objects the tree adds are written and imported under the ids <see cref="StableSave"/>
+        ///     gives them. The connecting save that follows meets the same tree in the prefab and keeps every
+        ///     id. 0.8.42 rewrote the file of the connecting save itself: Unity then rebuilt the scene
+        ///     instance against the rewritten prefab, and a component drawn inside a screen lost its
+        ///     children or had them moved to the screen root. Nothing here holds the prefab's objects, so the
+        ///     rewrite is safe. A new prefab (no file yet) is not primed.
+        /// </summary>
+        private static void Prime(GameObject root, string assetPath)
+        {
+            if (!StableSave.Enabled || !EditorPrefs.GetBool(StableSave.PREF_CONNECTED, true) || !File.Exists(assetPath)) return;
+            StableSave.Run(assetPath, () => PrefabUtility.SaveAsPrefabAsset(root, assetPath));
+            StableSave.NotePrimed(assetPath);
         }
 
         /// <summary>
@@ -109,7 +140,7 @@ namespace UnityFigmaBridge.Editor.Utils
         /// <summary>
         ///     Names used by more than one GameObject the tree owns. The root counts (a component
         ///     <c>PopUp</c> often holds a frame <c>PopUp</c>) but is never renamed. Objects of a nested
-        ///     prefab instance belong to that prefab and are left out.
+        ///     prefab instance belong to that prefab and are left out; the instance root itself counts.
         /// </summary>
         private static HashSet<string> OwnDuplicateNames(GameObject root)
         {
@@ -117,11 +148,20 @@ namespace UnityFigmaBridge.Editor.Utils
             var duplicates = new HashSet<string>();
             foreach (var node in root.GetComponentsInChildren<Transform>(true))
             {
-                if (node != root.transform && PrefabUtility.IsPartOfPrefabInstance(node.gameObject)) continue;
+                if (node != root.transform && !Owned(node)) continue;
                 if (!seen.Add(node.name)) duplicates.Add(node.name);
             }
             return duplicates;
         }
+
+        /// <summary>
+        ///     A node the tree saves itself: a plain GameObject, or the root of a component instance placed
+        ///     in it (its name and its PrefabInstance id live in this prefab: two arrows, two badges called
+        ///     the same under two buttons took each other's instance id on every save). Objects inside an
+        ///     instance belong to that component.
+        /// </summary>
+        private static bool Owned(Transform node) =>
+            !PrefabUtility.IsPartOfPrefabInstance(node.gameObject) || PrefabUtility.IsOutermostPrefabInstanceRoot(node.gameObject);
 
         /// <summary>
         ///     Suffixes every owned node whose name is in <paramref name="names"/> with its path from the
@@ -132,7 +172,7 @@ namespace UnityFigmaBridge.Editor.Utils
             var targets = new List<(Transform node, string name, string path)>();
             foreach (var node in root.GetComponentsInChildren<Transform>(true))
             {
-                if (node == root.transform || PrefabUtility.IsPartOfPrefabInstance(node.gameObject)) continue;
+                if (node == root.transform || !Owned(node)) continue;
                 if (names.Contains(node.name)) targets.Add((node, node.name, PathKey(node, root.transform)));
             }
 

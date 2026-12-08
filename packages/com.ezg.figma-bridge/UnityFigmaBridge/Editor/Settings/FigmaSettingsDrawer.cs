@@ -30,7 +30,7 @@ namespace UnityFigmaBridge.Editor.Settings
             ("Text", new[]
             {
                 "FontOverride", "EnableGoogleFontsDownloads", "TextFitMode",
-                "TextWidthPadding", "TextHeightPadding", "CharacterSpacing"
+                "TextWidthPadding", "TextHeightPadding", "TextPaddingStaysInParent", "CharacterSpacing"
             }),
             ("Sprites", new[]
             {
@@ -41,6 +41,10 @@ namespace UnityFigmaBridge.Editor.Settings
             {
                 "CollapseSliceGrids", "SliceServerRenders", "AddLayoutElements",
                 "EnableAutoLayout", "RelayoutHugRows", "ClipContentAsMask", "ButtonNamePattern"
+            }),
+            ("Exclusions & Blocks", new[]
+            {
+                "ExcludedSubtrees", "BlockExports", "BlockPrefabFolder", "ExportBlocksAfterImport"
             }),
             ("Advanced", new[]
             {
@@ -67,6 +71,7 @@ namespace UnityFigmaBridge.Editor.Settings
                     return Dependency(so, "EnableAutoLayout", p => !p.boolValue);
                 case "TextWidthPadding":
                 case "TextHeightPadding":
+                case "TextPaddingStaysInParent":
                     return Dependency(so, "TextFitMode",
                         p => p.enumValueIndex == (int)TextFitMode.FixedRectAutoSize);
                 case "MobileTextureFormat":

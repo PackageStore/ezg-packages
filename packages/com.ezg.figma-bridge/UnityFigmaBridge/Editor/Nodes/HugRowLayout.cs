@@ -42,6 +42,14 @@ namespace UnityFigmaBridge.Editor.Nodes
             s_Feeds.Clear();
         }
 
+        /// <summary>Ends an import: the tables hold nodes of the document, which must not outlive it.</summary>
+        public static void End()
+        {
+            s_Active = false;
+            s_Manages.Clear();
+            s_Feeds.Clear();
+        }
+
         /// <summary>True when <paramref name="node"/> is a row laid out at runtime.</summary>
         public static bool Manages(Node node)
         {

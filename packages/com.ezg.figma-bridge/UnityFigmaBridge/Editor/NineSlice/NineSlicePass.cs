@@ -46,7 +46,7 @@ namespace UnityFigmaBridge.Editor.NineSlice
                 var result = FigmaNineSlice.Apply(contents, spriteDir, lookup);
                 if (result.collapsed > 0)
                 {
-                    PrefabUtility.SaveAsPrefabAsset(contents, assetPath);
+                    StableSave.Run(assetPath, () => PrefabUtility.SaveAsPrefabAsset(contents, assetPath));
                     prefabsTouched++;
                     totalCollapsed += result.collapsed;
                     totalSprites += result.spritesWritten;

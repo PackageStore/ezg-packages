@@ -30,7 +30,7 @@ namespace UnityFigmaBridge.Editor.Verify
     ///     Figma's render comes from the file the bridge's file-target resolver picks, which can differ
     ///     from the file the prefab was imported from.
     /// </remarks>
-    public static class FigmaVisualCheck
+    public static partial class FigmaVisualCheck
     {
         public const float DefaultPassScore = 0.85f;
 
@@ -99,9 +99,16 @@ namespace UnityFigmaBridge.Editor.Verify
         public static Report Run(string screenPrefabPath, float passScore = DefaultPassScore,
             float textPassScore = DefaultTextPassScore, bool refreshReference = false)
         {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(screenPrefabPath) == null)
+                throw new ArgumentException($"No prefab at '{screenPrefabPath}'");
+            return Run(screenPrefabPath, FindFrame(screenPrefabPath), passScore, textPassScore, refreshReference);
+        }
+
+        /// <summary>Checks the prefab against <paramref name="frame"/>, a frame cut out of the document; the frame is released after.</summary>
+        private static Report Run(string screenPrefabPath, Node frame, float passScore, float textPassScore, bool refreshReference)
+        {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(screenPrefabPath);
             if (prefab == null) throw new ArgumentException($"No prefab at '{screenPrefabPath}'");
-            var frame = FindFrame(screenPrefabPath);
 
             var width = Mathf.RoundToInt(frame.absoluteBoundingBox.width);
             var height = Mathf.RoundToInt(frame.absoluteBoundingBox.height);
@@ -151,6 +158,7 @@ namespace UnityFigmaBridge.Editor.Verify
             report.passed = report.containers.All(c => c.score >= c.passScore);
             WriteLowCrops(report, reference, capture, difference, width, height);
             File.WriteAllText($"{folder}/report.json", JsonUtility.ToJson(report, true));
+            ImportMemory.ReleaseTree(frame);
             return report;
         }
 
@@ -195,9 +203,17 @@ namespace UnityFigmaBridge.Editor.Verify
             var document = FigmaApiUtils.LoadCachedDocument(false);
             if (document == null) throw new InvalidOperationException("No cached Figma document - run Sync Document once");
             var settings = UnityFigmaBridgeSettingsProvider.FindUnityBridgeSettingsAsset();
+            // The prefab has no excluded subtree, so its containers are not scored either
+            SubtreeExclusions.Apply(document, settings, false);
             FigmaPaths.Configure(settings, document.name);
             foreach (var screenNode in FigmaDataUtils.GetScreenNodes(document, settings.ScreensPageName))
-                if (FigmaPaths.GetPathForScreenPrefab(screenNode, 0) == screenPrefabPath) return screenNode;
+                if (FigmaPaths.GetPathForScreenPrefab(screenNode, 0) == screenPrefabPath)
+                {
+                    // Only the frame is read from here on; the rest of the document goes now
+                    ImportMemory.ReleaseDocument(document, screenNode);
+                    return screenNode;
+                }
+            ImportMemory.ReleaseDocument(document);
             throw new InvalidOperationException($"No frame of the cached document writes '{screenPrefabPath}'");
         }
 

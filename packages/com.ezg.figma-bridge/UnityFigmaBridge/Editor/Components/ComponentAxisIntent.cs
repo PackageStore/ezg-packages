@@ -36,7 +36,7 @@ namespace UnityFigmaBridge.Editor.Components
 
             var safeSetName = FigmaPaths.MakeValidFileName(setName.Trim());
             var jsonPath = Path.Combine(componentPrefabFolder, safeSetName, "axis-intent.json");
-            File.WriteAllText(jsonPath, JsonConvert.SerializeObject(intent, Formatting.Indented));
+            Utils.BridgeFiles.WriteTextIfChanged(jsonPath, JsonConvert.SerializeObject(intent, Formatting.Indented));
         }
 
         static ComponentAxisIntent Parse(string setName, string setNodeId, string description,
