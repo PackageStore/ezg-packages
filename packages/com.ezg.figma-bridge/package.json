@@ -13,7 +13,7 @@
   ],
   "license": "MIT",
   "unity": "6000.3",
-  "version": "0.8.41",
+  "version": "0.8.42",
   "type": "library",
   "hideInEditor": false,
   "dependencies": {

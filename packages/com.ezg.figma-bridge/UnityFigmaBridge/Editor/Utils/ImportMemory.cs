@@ -82,7 +82,7 @@ namespace UnityFigmaBridge.Editor.Utils
             var native = Profiler.GetTotalReservedMemoryLong();
             var line = $"[FigmaBridge] Memory {when}: managed used {Mb(mono)} MB (was {Mb(monoBefore)}), " +
                        $"managed heap {Mb(monoHeap)} MB, native reserved {Mb(native)} MB, " +
-                       $"UnityEvent list {UnityEventRegistry.Count} (pruned {pruned})";
+                       $"UnityEvent list {UnityEventRegistry.Count} (pruned {pruned}), stable saves rewritten {StableSave.Rewritten}";
             if (monoHeap + native > WarnBytes)
                 Debug.LogWarning(line + $" - over {Mb(WarnBytes) / 1024} GB: save and restart the Editor before the next import, " +
                                  "or import in a batch process");

@@ -43,7 +43,7 @@ namespace UnityFigmaBridge.Editor.PostProcess
             try
             {
                 var json = JsonConvert.SerializeObject(payload, Formatting.Indented);
-                File.WriteAllText(path, json);
+                Utils.BridgeFiles.WriteTextIfChanged(path, json);
             }
             catch (Exception e)
             {

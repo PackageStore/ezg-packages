@@ -39,6 +39,16 @@ namespace UnityFigmaBridge.Editor.Utils
             StableInstanceIds.Remember(assetPath);
             var duplicateNames = OwnDuplicateNames(root);
             MarkExistingPrefab(assetPath, duplicateNames);
+            GameObject prefab = null;
+            // The save and the names written back are rewritten together before Unity imports them (StableSave)
+            StableSave.Run(assetPath, () => prefab = SaveMarked(root, assetPath, mode, duplicateNames), true);
+            if (prefab == null && PrefabUtility.IsPartOfPrefabInstance(root)) prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
+            return prefab;
+        }
+
+        /// <summary>The save itself: the tree with its repeated names marked, then the Figma names written back.</summary>
+        private static GameObject SaveMarked(GameObject root, string assetPath, InteractionMode mode, HashSet<string> duplicateNames)
+        {
             if (duplicateNames.Count == 0) return PrefabUtility.SaveAsPrefabAssetAndConnect(root, assetPath, mode);
 
             var renamed = Mark(root, duplicateNames);

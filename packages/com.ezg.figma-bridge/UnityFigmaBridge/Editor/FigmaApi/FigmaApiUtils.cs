@@ -505,7 +505,8 @@ namespace UnityFigmaBridge.Editor.FigmaApi
                             downloadedBytes += imageBytes?.Length ?? 0;
                             var directoryPath = Path.GetDirectoryName(downloadItem.FilePath);
                             if (!Directory.Exists(directoryPath)) Directory.CreateDirectory(directoryPath);
-                            File.WriteAllBytes(downloadItem.FilePath, imageBytes);
+                            // Same bytes as on disk: the file keeps its time and is not imported again
+                            Utils.BridgeFiles.WriteBytesIfChanged(downloadItem.FilePath, imageBytes);
                             writtenItems.Add(downloadItem);
                         }
                     }

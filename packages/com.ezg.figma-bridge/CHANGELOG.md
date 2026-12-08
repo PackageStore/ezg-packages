@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.8.42] - 2026-12-09
+### Fixed
+- **Importing the same Figma data again writes the same prefabs, byte for byte, at every step.** Two
+  imports of the same 8 screens still differed in 132 of 839 prefabs, and every save in between differed
+  too, so 0.8.41 still added about 2 GB to Library/Artifacts per import. Unity draws a random id for every
+  object a save creates and keeps only the ids of the objects it matches by name; the import creates a
+  node marker on every node, a placeholder for every nested component, the instances that replace them,
+  stroke rings after the build, and each of these came back under new ids, with every override another
+  prefab holds on them. Each prefab save of the import now goes through `StableSave`: the save and a
+  rewrite of the file Unity just wrote, in one asset-editing block, so Unity imports only the rewritten
+  file. Component instances take the id their key had before the import, else before the save, else a
+  hash of the prefab guid and the key, level by level so an instance placed inside another one follows it
+  (`InstanceIdKeeper`; instances of one name no longer trade ids). Every other object new in the save
+  takes, by its place in the tree (`ObjectIdKeys`), the id the object there had before the save, else
+  before the import, else a hash (`StableObjectIds`): a stroke ring added after the build gets its old id
+  back. The file is then written in the order Unity writes (`PrefabDocs`; the end-of-import id rewrite left
+  documents in the order of the old ids). Ids Unity kept are not touched. A new prefab is saved as before.
+  EditorPrefs `UnityFigmaBridge.StableSave` (all saves) and `UnityFigmaBridge.StableSave.Connected` (the
+  saves that connect the built tree, whose scene objects follow the rewritten prefab when Unity imports
+  it) turn the rewrite off. The memory line of an import shows how many saves were rewritten.
+- **Node markers are removed component by component, inner components first.** The removal went in
+  document order, so a prefab cleaned before a component it places kept a removed-component entry and a
+  node id override on markers that component no longer had (128 of the 132 prefabs above, about 400
+  dead overrides). Prefabs are now cleaned in the order of their nesting, and overrides whose target no
+  longer exists are dropped (`PrefabUtility.RemoveUnusedOverrides`); a prefab is saved only when a marker
+  or an override went.
+- Image downloads, instance sidecars and axis-intent files are written only when their bytes change, so an
+  unchanged file keeps its time and is not imported again.
+
 ## [0.8.41] - 2026-12-09
 ### Fixed
 - **Importing the same screens again no longer adds about 2 GB to Library/Artifacts each time.** Unity
