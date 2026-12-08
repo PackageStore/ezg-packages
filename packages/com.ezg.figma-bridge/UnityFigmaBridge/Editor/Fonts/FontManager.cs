@@ -364,7 +364,8 @@ namespace UnityFigmaBridge.Editor.Fonts
                 TrySetColor(newMaterialPreset, "_UnderlayColor", effect.ShadowColor);
             }
 
-            AssetDatabase.CreateAsset(newMaterialPreset, $"{FigmaPaths.FigmaFontMaterialPresetsFolder}/{materialName}.mat");
+            // Written only when it differs from the preset already in that file
+            newMaterialPreset = MaterialPresetFile.Save(newMaterialPreset, $"{FigmaPaths.FigmaFontMaterialPresetsFolder}/{materialName}.mat");
 
             fontMapEntry.FontmaterialVariations.Add(new FontMaterialVariation
             {

@@ -17,10 +17,11 @@ namespace UnityFigmaBridge.Editor.Utils
     ///     import, so Unity finds every artifact it needs already made instead of adding a new set to
     ///     Library/Artifacts (about 2 GB for 8 screens up to 0.8.41).
     ///
-    ///     A new prefab (no file yet) is saved as before: Unity has to import it once to know it. Two
-    ///     EditorPrefs turn the rewrite off without a new version: <see cref="PREF_ENABLED"/> for every save,
-    ///     <see cref="PREF_CONNECTED"/> only for the saves that connect the built tree to the prefab
-    ///     (<see cref="StablePrefabSave"/>; those objects follow the rewrite when Unity imports it).
+    ///     A new prefab (no file yet) is saved as before: Unity has to import it once to know it. A save
+    ///     that connects the built tree to the prefab is never rewritten (Unity would rebuild the scene
+    ///     instance against the rewritten file); <see cref="StablePrefabSave"/> primes it with an
+    ///     unconnected save through here instead. Two EditorPrefs turn this off without a new version:
+    ///     <see cref="PREF_ENABLED"/> for every save, <see cref="PREF_CONNECTED"/> for the priming save.
     /// </summary>
     public static class StableSave
     {
@@ -34,14 +35,58 @@ namespace UnityFigmaBridge.Editor.Utils
         public static int Rewritten { get; private set; }
 
         /// <summary>
+        ///     Connecting saves after a primed save (<see cref="StablePrefabSave"/>) that still gave some
+        ///     object an id the primed file did not have: those saves are not the same on every import.
+        /// </summary>
+        public static int ConnectedDrift { get; private set; }
+
+        private static readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.HashSet<long>> s_Primed = new();
+
+        /// <summary>Records the object ids of the file a priming save left at <paramref name="assetPath"/>.</summary>
+        internal static void NotePrimed(string assetPath)
+        {
+            try
+            {
+                var text = File.Exists(assetPath) ? File.ReadAllText(assetPath) : null;
+                if (PrefabYaml.IsText(text)) s_Primed[assetPath] = PrefabYaml.Parse(text).Anchors;
+            }
+            catch (Exception)
+            {
+                s_Primed.Remove(assetPath);
+            }
+        }
+
+        /// <summary>After the connecting save: counts and logs the ids it added to the primed file.</summary>
+        internal static void CheckPrimed(string assetPath)
+        {
+            if (!s_Primed.TryGetValue(assetPath, out var primed)) return;
+            s_Primed.Remove(assetPath);
+            try
+            {
+                var text = File.Exists(assetPath) ? File.ReadAllText(assetPath) : null;
+                if (!PrefabYaml.IsText(text)) return;
+                var added = 0;
+                foreach (var id in PrefabYaml.Parse(text).Anchors)
+                    if (!primed.Contains(id)) added++;
+                if (added == 0) return;
+                ConnectedDrift++;
+                Debug.Log($"{LOG_PREFIX} '{assetPath}': the connecting save gave {added} object(s) ids the primed save did not have");
+            }
+            catch (Exception)
+            {
+                // Diagnostic only
+            }
+        }
+
+        /// <summary>
         ///     Runs <paramref name="save"/>, a save of the prefab at <paramref name="assetPath"/>, and
         ///     makes the file it writes independent of Unity's random ids before Unity imports it.
-        ///     <paramref name="connected"/>: the save connects a built tree to the prefab
-        ///     (SaveAsPrefabAssetAndConnect). On any doubt the file stays as Unity saved it.
+        ///     Never for a save that connects a built tree to the prefab. On any doubt the file stays as
+        ///     Unity saved it.
         /// </summary>
-        public static void Run(string assetPath, Action save, bool connected = false)
+        public static void Run(string assetPath, Action save)
         {
-            if (!Enabled || connected && !EditorPrefs.GetBool(PREF_CONNECTED, true) || string.IsNullOrEmpty(assetPath) ||
+            if (!Enabled || string.IsNullOrEmpty(assetPath) ||
                 !assetPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) || !File.Exists(assetPath))
             {
                 save();
@@ -97,6 +142,8 @@ namespace UnityFigmaBridge.Editor.Utils
                 text = StableObjectIds.Rewrite(guid, text, before, importKeys) ?? text;
                 text = PrefabDocs.Sorted(text);
                 if (text == saved) return;
+                if (!PrefabDocs.SameButIds(saved, text))
+                    throw new InvalidOperationException("the rewrite changed more than ids and order (not written)");
 
                 File.WriteAllText(temp, text);
                 File.Replace(temp, assetPath, null);

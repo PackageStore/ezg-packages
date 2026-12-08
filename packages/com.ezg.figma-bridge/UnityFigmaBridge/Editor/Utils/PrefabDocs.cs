@@ -157,6 +157,38 @@ namespace UnityFigmaBridge.Editor.Utils
             list.Add(doc);
         }
 
+        private static readonly System.Text.RegularExpressions.Regex IdToken =
+            new(@"(?<=^--- !u!\d+ &)-?\d+|(?<=\{fileID: )-?\d+", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+        /// <summary>
+        ///     True when <paramref name="a"/> and <paramref name="b"/> hold the same documents once every object
+        ///     id is blanked, in any order, and the same number of distinct ids (no two objects merged into one).
+        ///     The check <see cref="StableSave"/> makes before writing a rewrite.
+        /// </summary>
+        public static bool SameButIds(string a, string b)
+        {
+            List<string> Blank(string text, HashSet<string> ids)
+            {
+                var docs = new List<string>();
+                foreach (var doc in Parse(text).Docs)
+                    docs.Add(IdToken.Replace(doc.Text, m =>
+                    {
+                        ids.Add(m.Value);
+                        return "#";
+                    }));
+                docs.Sort(string.CompareOrdinal);
+                return docs;
+            }
+            var idsA = new HashSet<string>();
+            var idsB = new HashSet<string>();
+            var docsA = Blank(a, idsA);
+            var docsB = Blank(b, idsB);
+            if (docsA.Count != docsB.Count || idsA.Count != idsB.Count) return false;
+            for (var i = 0; i < docsA.Count; i++)
+                if (docsA[i] != docsB[i]) return false;
+            return true;
+        }
+
         /// <summary>The text of a prefab in the order Unity writes it.</summary>
         public static string Sorted(string text)
         {

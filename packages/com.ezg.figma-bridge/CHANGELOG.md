@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.43] - 2026-12-09
+### Fixed
+- **0.8.42 broke prefabs it rewrote right after the save that connects the built tree.** Rewriting that
+  file inside the asset-editing block made Unity re-sync the scene objects to a prefab whose ids had moved
+  under them: a component lost all its children, rows of a screen moved to its root, instances lost their
+  source prefab or were unpacked, and node markers and placeholders were left on nested objects (8 of 839
+  prefabs after one import; the next import then failed on them). The connecting save is no longer
+  rewritten. An existing prefab is first saved without connecting, through `StableSave`, so the file
+  already holds the stable ids; the connecting save that follows matches every object by name and keeps
+  them. Ids the connecting save still adds are counted and logged once per prefab
+  (`StableSave.ConnectedDrift`). EditorPrefs `UnityFigmaBridge.StableSave.Connected` now turns off this
+  priming save.
+- A rewrite is written only when it changes nothing but ids and document order (`PrefabDocs.SameButIds`);
+  anything else is logged as a `[FigmaBridge][StableSave]` error and the file Unity wrote is kept.
+- Font material presets are no longer created again on every import. A preset whose shader, keywords and
+  properties match the file on disk keeps the file untouched; a changed one is copied into the existing
+  material, which keeps its guid (`MaterialPresetFile`). The 4 presets were the only files besides prefabs
+  that changed between two imports of the same data.
+
 ## [0.8.42] - 2026-12-09
 ### Fixed
 - **Importing the same Figma data again writes the same prefabs, byte for byte, at every step.** Two
