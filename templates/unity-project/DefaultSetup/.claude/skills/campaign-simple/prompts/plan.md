@@ -32,6 +32,14 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
     not built at launch.
   - `{"state": "external_dependency", "owner_input": "<the value only the owner can give>"}` — an
     infrastructure value (ad unit id, server URL, store key). The code around it is still built.
+- **Work no session of this run can do.** The build sessions have no image model, no 3D-model library, no
+  localization sheet and no store account. A req whose `<<PARTIAL: …>>` cause is only that ("not generated",
+  "no image tool", `need art|model|localize|owner: …`) is NOT planned as build work again: put it in the
+  `covers` / `covers_data` of ONE small task whose criterion reads `[R…] nothing left to build in this run:
+  report it needs_owner with need art|model|localize|owner: <what, which file>` (the tag / number rules still
+  apply). The executor then reports it `needs_owner`: it becomes an owner item that waits for that follow-up
+  and stops coming back. Never write "report it partial" in a criterion — a partial req returns every round
+  until the run gives up on it.
 - Nothing else: no "overview", "index", "later" or "polish later" — the owner decides scope
   (`ledger.include`), not you. A slice req you cannot fit this round stays for the next round, at most
   {{MAX_ROUNDS}} round(s); the validator then requires it.
