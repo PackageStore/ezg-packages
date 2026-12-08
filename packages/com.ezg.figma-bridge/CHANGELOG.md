@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.41] - 2026-12-09
+### Fixed
+- **Importing the same screens again no longer adds about 2 GB to Library/Artifacts each time.** Unity
+  keys an artifact by what it imports, and every import of a prefab is also a new import of every prefab
+  nesting it. A prefab that places component instances was saved with new random PrefabInstance ids,
+  imported, and imported again once `StableInstanceIds` wrote the old ids back at the end of the Sync, and
+  every save in between (9-slice collapse, stroke rings, temporary components, behaviours) carried the
+  random ids too: none of those artifacts could be met again by the next Sync of the same screens, and
+  reopening the Editor did not remove them (12 -> 14 -> 16 GB for two Syncs of the same 8 screens). The save that places instances now writes the old ids
+  back before Unity imports the file (`StableInstanceIds.SaveKeepingIds`: the save and the rewrite of
+  that one prefab inside an asset-editing block; nested components are placed first and are already
+  imported with their ids), so the prefab is imported once, every later save of it is the same as in
+  the previous Sync, and the rewrite at the end has nothing left for it. A prefab where no instance was
+  placed is not saved by that step, and the removal of temporary components does not save a prefab
+  that has none: each such save only imported the prefab and every prefab nesting it again. The
+  prefabs written are meant to stay byte for byte those of 0.8.40.
+
 ## [0.8.40] - 2026-12-08
 ### Fixed
 - **An Editor that imports again and again no longer keeps a weak reference to every UnityEvent it ever

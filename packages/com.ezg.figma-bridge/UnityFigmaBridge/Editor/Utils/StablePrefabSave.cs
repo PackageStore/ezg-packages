@@ -51,7 +51,9 @@ namespace UnityFigmaBridge.Editor.Utils
             {
                 foreach (var (node, name) in renamed) node.name = name;
                 // Connected instance: the restored names are its only overrides, so applying writes
-                // them to the prefab without touching an id
+                // them to the prefab without touching an id. Not left to a later save: until then the
+                // instance in the scene would carry name overrides, and a screen or page saved around it
+                // (a component drawn inside a screen) would keep them in its own file
                 if (prefab != null) PrefabUtility.ApplyPrefabInstance(root, InteractionMode.AutomatedAction);
                 else StripMarks(assetPath);
             }

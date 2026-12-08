@@ -54,8 +54,9 @@ namespace UnityFigmaBridge.Editor.Components
             var allPlaceholderComponents = prefabContents.GetComponentsInChildren<FigmaNodeObject>(true);
             foreach (var placeholder in allPlaceholderComponents)
                 Object.DestroyImmediate(placeholder);
-            // Save
-            PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
+            // Save only when something was removed: a save that changes nothing still imports the prefab
+            // and every prefab nesting it again
+            if (allPlaceholderComponents.Length > 0) PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
             // Unload
             PrefabUtility.UnloadPrefabContents(prefabContents);
             UnityEventRegistry.PruneIfGrown();
@@ -252,15 +253,20 @@ namespace UnityFigmaBridge.Editor.Components
                 Object.DestroyImmediate(placeholder.gameObject); // Remove the placeholder
 
             }
-            // Save prefab and all changes
+            // Save prefab and all changes. Nothing placed: the prefab is as it was loaded, and a save would
+            // only import it and every prefab nesting it once more (the removal of temporary components
+            // saves it later anyway)
             try
             {
                 if (modifiedPrefabInstances.Count > 0)
+                {
                     figmaImportProcessData.PrunedInstanceOverrides += PruneRedundantInstanceOverrides(prefabContents);
 
-                // We might have issue with nested elements so need try catch loop
-                // TODO - Check for recurisve nested components
-                PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath);
+                    // We might have issue with nested elements so need try catch loop
+                    // TODO - Check for recurisve nested components
+                    // The placed instances get their ids of the last import before Unity imports the file
+                    StableInstanceIds.SaveKeepingIds(assetPath, () => PrefabUtility.SaveAsPrefabAsset(prefabContents, assetPath));
+                }
             }
             catch (Exception e)
             {
