@@ -24,13 +24,13 @@
       "id": "Docs",
       "name": "Docs",
       "description": "Tài liệu tham chiếu cho pipeline AI.",
-      "count": 18
+      "count": 19
     },
     {
       "id": "Rules",
       "name": "Rules",
       "description": "Quy tắc code/kiến trúc Claude phải tuân theo.",
-      "count": 13
+      "count": 14
     },
     {
       "id": "Scripts",
@@ -1085,6 +1085,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/GETTING-STARTED.zip"
     },
     {
+      "id": "Docs/LAUNCH-SETUP",
+      "name": "LAUNCH-SETUP",
+      "category": "Docs",
+      "description": "",
+      "installPath": ".claude/docs/LAUNCH-SETUP.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/docs/LAUNCH-SETUP.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "LAUNCH-SETUP.zip",
+      "sha256": "4a270bb9b1c1bec90563a82f6b9a7f4f2ea9f80a7777e9d8b73e37c1df6d227e",
+      "size": 5129,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/docs/LAUNCH-SETUP.md": "5bc3555eecfc17b3fd9017ed93472851ab853c741f03a91d034ef7413e3d0ab4"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/LAUNCH-SETUP.zip"
+    },
+    {
       "id": "Docs/new-package-guide",
       "name": "new-package-guide",
       "category": "Docs",
@@ -1479,6 +1501,28 @@
         ".claude/rules/game-polish.md": "9f6bc423a663b8987a62804cea0b96f9ff2bf9b32fff82cf3309f9d4db78c840"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/game-polish.zip"
+    },
+    {
+      "id": "Rules/launch-setup",
+      "name": "launch-setup",
+      "category": "Rules",
+      "description": "",
+      "installPath": ".claude/rules/launch-setup.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/launch-setup.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "launch-setup.zip",
+      "sha256": "47a17b65f1a1a9b84b0e6806f4bb32a67d15e2a236c683932ea21cf639bc479b",
+      "size": 770,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/launch-setup.md": "2649ede5e75715e1626516e476e6cb1ee6bf85fc90d808303f88f82d1e184161"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/launch-setup.zip"
     },
     {
       "id": "Rules/model-library",
