@@ -263,6 +263,8 @@ namespace UnityFigmaBridge.Editor.Components
                 {
                     // Apply properties for this node Object (eg characters to text). Not needed if this is a substitution
                     FigmaNodeManager.ApplyUnityComponentPropertiesForNode(nodeObject, node, figmaImportProcessData, parentNode);
+                    // The shadow child is cut to the instance's own corners, as its stroke and fills just were
+                    EffectManager.ApplyInstanceContentShadows(nodeObject, node, figmaImportProcessData);
                 }
                 catch (Exception e)
                 {

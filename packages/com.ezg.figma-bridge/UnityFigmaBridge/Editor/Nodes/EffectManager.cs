@@ -31,7 +31,24 @@ namespace UnityFigmaBridge.Editor.Nodes
             }
         }
 
-        
+        /// <summary>
+        ///     Draws again, for one node inside a placed instance, the drop shadows the component drew as a
+        ///     child Image (<see cref="ContentShadow"/>). That sprite is cut to the node's corner radius, so an
+        ///     instance that overrides the radius kept the component's shadow: a card with radius 61 over a
+        ///     shadow with radius 51 showed the background through a gap at both bottom corners, while the
+        ///     instance's stroke and fills (built again from the instance's own data) followed the override.
+        ///     A shadow cast through UI.Shadow copies the instance's own Image and needs nothing here.
+        /// </summary>
+        public static void ApplyInstanceContentShadows(GameObject nodeGameObject, Node node,
+            FigmaImportProcessData figmaImportProcessData)
+        {
+            if (node.effects == null || node.type == NodeType.TEXT || !ContentShadow.Applies(node)) return;
+            var dropShadowIndex = 0;
+            foreach (var effect in node.effects)
+                if (effect.type == Effect.EffectType.DROP_SHADOW)
+                    ContentShadow.Apply(nodeGameObject, node, effect, dropShadowIndex++, figmaImportProcessData);
+        }
+
         /// <summary>
         /// Applies an individual effect gto a unity node
         /// </summary>

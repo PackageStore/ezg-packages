@@ -68,7 +68,8 @@ namespace UnityFigmaBridge.Editor.Nodes
             shadowObject.SetActive(true);
             var rect = (RectTransform)shadowObject.transform;
             if (existing == null) rect.SetParent(nodeGameObject.transform, false);
-            rect.SetAsFirstSibling();
+            // Already first in a placed instance: a prefab instance's children keep the component's order
+            if (rect.GetSiblingIndex() != 0) rect.SetAsFirstSibling();
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
             rect.pivot = new Vector2(0.5f, 0.5f);
