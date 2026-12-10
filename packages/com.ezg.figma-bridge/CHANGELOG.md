@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.44] - 2026-12-09
+### Fixed
+- **The drop shadow of a card placed as an instance with other corners than its component left the
+  background showing at both bottom corners.** A stroke-only frame filled by its children draws its drop
+  shadow as a `[Shadow]` child (`ContentShadow`), cut to the frame's own rounded box. An instance that
+  overrides the corner radius (a card with radius 61 over a component with radius 51) or is scaled (radius
+  66 → 59.44, offset 8 → 7.21) had its stroke and fills built again from the instance's data, but the
+  shadow child kept the component's sprite: a shadow cut at radius 51 under a card with radius 61 leaves a
+  crescent between the card and its shadow where the screen behind shows through. Placing an instance now
+  draws its content shadows again from the instance-side node (`EffectManager.ApplyInstanceContentShadows`,
+  called from `ComponentManager.ApplyFigmaProperties`); an instance whose shadow matches the component's
+  gets the same sprite (shapes are named by content hash) and the override is pruned as before.
+- `ContentShadow.Apply` no longer reorders a shadow child that is already first, so redrawing it inside a
+  prefab instance does not try to move a child of the instance.
+- Found by a project-side check that now guards it: draw each node holding a `[Shadow]` child on a clear
+  background and measure, at both bottom corners, the clear pixels between the node and its shadow (more
+  than 1 px fails). Before this fix 25 of 252 shadows in one project failed with a 6 px gap; after it none.
+
 ## [0.8.43] - 2026-12-09
 ### Fixed
 - **0.8.42 broke prefabs it rewrote right after the save that connects the built tree.** Rewriting that
