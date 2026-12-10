@@ -14,6 +14,9 @@
   gets the same sprite (shapes are named by content hash) and the override is pruned as before.
 - `ContentShadow.Apply` no longer reorders a shadow child that is already first, so redrawing it inside a
   prefab instance does not try to move a child of the instance.
+- Found by a project-side check that now guards it: draw each node holding a `[Shadow]` child on a clear
+  background and measure, at both bottom corners, the clear pixels between the node and its shadow (more
+  than 1 px fails). Before this fix 25 of 252 shadows in one project failed with a 6 px gap; after it none.
 
 ## [0.8.43] - 2026-12-09
 ### Fixed
