@@ -12,9 +12,17 @@ namespace UnityFigmaBridge.Editor.FigmaApi
     ///     into 299 px (a cloud cut by its card's clip frame drew about 8 % squashed). UGUI clips the
     ///     same way (the mask's or frame's Mask), so a render takes its unclipped box: on an axis where
     ///     the PNG is wider than the bounds, the bounds grow to the PNG's size from the side they were
-    ///     not cut on (the placement whose centre is nearer the node's own box). The node's bounds are
-    ///     corrected in memory before the renders are processed, so the slicer, the placement and the
-    ///     visual check all read the same box.
+    ///     not cut on. The node's bounds are corrected in memory before the renders are processed, so the
+    ///     slicer, the placement and the visual check all read the same box.
+    ///     <para>
+    ///         The side cut is the one lying on the edge of the clip above the node (the frames with
+    ///         <c>clipsContent</c> around it) that the node's own box goes past. A layer wider than the frame clipping it is cut on both
+    ///         sides: its render is then centred on the node's own box. Before, the side kept was the one
+    ///         whose placement had its centre nearer the box, which on a band 1192 wide cut to a 1080
+    ///         screen kept the screen's left edge and moved the band 45 px right of where Figma draws it
+    ///         (the component, cut on one side only, was right). Bounds not on a clip edge (a "Use as
+    ///         mask" sibling) keep that older rule.
+    ///     </para>
     /// </summary>
     public static class ClippedRenderBounds
     {
@@ -25,6 +33,7 @@ namespace UnityFigmaBridge.Editor.FigmaApi
         {
             var scale = serverRenderScale > 0 ? serverRenderScale : 1;
             var corrected = 0;
+            var clips = file?.document != null ? ClipRects(file.document, renderNodes) : new Dictionary<string, Rectangle>();
             foreach (var renderNode in renderNodes)
             {
                 if (renderNode?.SourceNode == null || renderNode.RenderType != ServerRenderType.Substitution) continue;
@@ -38,8 +47,9 @@ namespace UnityFigmaBridge.Editor.FigmaApi
                 var width = pixelWidth / (float)scale;
                 var height = pixelHeight / (float)scale;
                 var grown = false;
-                var x = Unclip(bounds.x, bounds.width, width, box.x, box.width, ref grown);
-                var y = Unclip(bounds.y, bounds.height, height, box.y, box.height, ref grown);
+                clips.TryGetValue(node.id, out var clip);
+                var x = Unclip(bounds.x, bounds.width, width, box.x, box.width, clip?.x, clip?.x + clip?.width, ref grown);
+                var y = Unclip(bounds.y, bounds.height, height, box.y, box.height, clip?.y, clip?.y + clip?.height, ref grown);
                 if (!grown) continue;
                 node.absoluteRenderBounds = new Rectangle
                 {
@@ -106,12 +116,62 @@ namespace UnityFigmaBridge.Editor.FigmaApi
             return renderById.TryGetValue(nodeId.Substring(separator + 1), out var innermost) ? innermost : null;
         }
 
-        /// <summary>The start of one axis of the unclipped box.</summary>
-        private static float Unclip(float start, float length, float renderLength, float boxStart, float boxLength, ref bool grown)
+        /// <summary>
+        ///     The clip each rendered node is drawn under: the intersection of the boxes of the frames
+        ///     with <c>clipsContent</c> above it. A node no frame clips has no entry.
+        /// </summary>
+        private static Dictionary<string, Rectangle> ClipRects(Node root, List<ServerRenderNodeData> renderNodes)
+        {
+            var wanted = new HashSet<string>();
+            foreach (var renderNode in renderNodes)
+                if (renderNode?.SourceNode != null && renderNode.RenderType == ServerRenderType.Substitution)
+                    wanted.Add(renderNode.SourceNode.id);
+            var clips = new Dictionary<string, Rectangle>();
+            var stack = new Stack<(Node node, Rectangle clip)>();
+            stack.Push((root, null));
+            while (stack.Count > 0)
+            {
+                var (node, clip) = stack.Pop();
+                if (clip != null && node.id != null && wanted.Contains(node.id)) clips[node.id] = clip;
+                if (node.children == null) continue;
+                var inner = node.clipsContent && node.absoluteBoundingBox != null ? Intersect(clip, node.absoluteBoundingBox) : clip;
+                foreach (var child in node.children) if (child != null) stack.Push((child, inner));
+            }
+            return clips;
+        }
+
+        private static Rectangle Intersect(Rectangle a, Rectangle b)
+        {
+            if (a == null) return b;
+            var x0 = Mathf.Max(a.x, b.x);
+            var y0 = Mathf.Max(a.y, b.y);
+            return new Rectangle
+            {
+                x = x0,
+                y = y0,
+                width = Mathf.Max(0f, Mathf.Min(a.x + a.width, b.x + b.width) - x0),
+                height = Mathf.Max(0f, Mathf.Min(a.y + a.height, b.y + b.height) - y0)
+            };
+        }
+
+        /// <summary>
+        ///     The start of one axis of the unclipped box. A side lying on the clip's edge, with the node's box
+        ///     going past it, was cut: the render keeps the other side, or is centred on the node's box when
+        ///     both were cut. Otherwise the placement whose centre is nearer the box (a "Use as mask" sibling,
+        ///     a shadow cut where the box itself ends on the clip).
+        /// </summary>
+        private static float Unclip(float start, float length, float renderLength, float boxStart, float boxLength,
+            float? clipStart, float? clipEnd, ref bool grown)
         {
             if (renderLength <= length + Tolerance) return start;
             grown = true;
             var boxCentre = boxStart + boxLength * 0.5f;
+            var cutStart = clipStart.HasValue && Mathf.Abs(start - clipStart.Value) <= Tolerance && boxStart < start - Tolerance;
+            var cutEnd = clipEnd.HasValue && Mathf.Abs(start + length - clipEnd.Value) <= Tolerance &&
+                         boxStart + boxLength > start + length + Tolerance;
+            if (cutStart && cutEnd) return boxCentre - renderLength * 0.5f;
+            if (cutStart) return start + length - renderLength;
+            if (cutEnd) return start;
             var fromStart = start + renderLength * 0.5f;
             var fromEnd = start + length - renderLength * 0.5f;
             return Mathf.Abs(fromStart - boxCentre) <= Mathf.Abs(fromEnd - boxCentre) ? start : start + length - renderLength;

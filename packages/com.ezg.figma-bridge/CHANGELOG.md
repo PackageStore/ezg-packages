@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.45] - 2026-12-10
+### Fixed
+- **A layer wider than the frame clipping it was placed off-centre when an instance gave it its own render.**
+  Figma cuts a node's `absoluteRenderBounds` at the clipping frames above it, and `ClippedRenderBounds` grows
+  the bounds back to the size of the server render from the side that was not cut. Which side was cut was
+  guessed: the placement whose centre was nearer the node's own box. A band 1192 wide, rotated, inside a
+  backdrop instance on a 1080-wide screen is cut on both sides; the guess kept the screen's left edge and the
+  band was imported 45 px right of where Figma draws it (anchored x 509 in the screen, 464.2 in the component,
+  whose band is cut on one side only), so its bottom-left corner left the screen behind showing. The cut side
+  is now the one lying on the edge of the clip above the node (the intersection of the boxes of the frames
+  with `clipsContent` around it) that the node's own box goes past: the render keeps the other side, or is
+  centred on the node's box when both were cut (464.6 for that band). Bounds not on a clip edge (cut by a
+  "Use as mask" sibling, or a shadow cut where the box itself ends on the clip) keep the older rule, so the
+  0.8.28 progress-mask case is unchanged.
+- The Figma document had no override there: the instance's band has the component's transform. Only its
+  render bounds differ, because the screen clips it and the component set clips the component.
+
 ## [0.8.44] - 2026-12-09
 ### Fixed
 - **The drop shadow of a card placed as an instance with other corners than its component left the
