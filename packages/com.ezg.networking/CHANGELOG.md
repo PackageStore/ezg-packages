@@ -2,6 +2,11 @@
 
 All notable changes to **com.ezg.networking** are documented here.
 
+## [0.1.4] - 2026-12-11
+
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.1.2] - 2026-06-18
 
 ### Changed

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
+### Changed
+- `package.json` `license` changed from `MIT` to `SEE LICENSE IN LICENSE.md` (EZG Studio internal license).
+
 ## [0.1.0] - 2026-09-16
 ### Added
 - `SdkOptions.Limits` (`SdkLimits`): `RewardAmountMax` (default 1000), `DifficultyDeltaMax` (default 2), `MaxCustomEvents` (default 10). Values below 1 fall back to the defaults.

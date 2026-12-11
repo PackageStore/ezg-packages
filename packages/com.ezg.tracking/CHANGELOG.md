@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] - 2026-12-11
+
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.3.0] - 2026-10-14
 
 ### Fixed

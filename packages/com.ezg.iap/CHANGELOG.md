@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.6] - 2026-12-11
+
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.3.5] - 2026-11-04
 
 Drop-in update from 0.3.4: no public API was removed or changed. Adds one optional interface (`IIapGrantHandler`). Existing

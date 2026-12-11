@@ -4,6 +4,12 @@ All notable changes to `com.ezg.core` will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-11
+
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+- `Third Party Notices.md`: JumpIn JumpOut - UI Animation with Ease, Safe Area Helper, with their licenses.
+
 ## [0.1.6] - 2026-11-02
 
 ### Fixed

@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.factory",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "displayName": "EZG Factory",
   "description": "Generic factory and cache-factory patterns for enum/string-keyed module registries, plus DataPlayer base classes for PlayerPrefs-backed player data modules with JSON serialization.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

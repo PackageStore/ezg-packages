@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.reddot",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "EZG RedDot",
   "description": "Reusable event-driven red-dot / badge indicator system. BaseRedDot toggles a target GameObject when a TigerForge event key fires, keeping the core free of game-specific data. An Editor menu scaffolds the project-side RedDotId/RedDotBadge classes into a consuming project with pinned GUIDs so reused UI prefabs keep their script references.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

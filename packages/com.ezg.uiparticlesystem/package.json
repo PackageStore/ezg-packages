@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.uiparticlesystem",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "EZG UI Particle System",
   "description": "Renders Unity's built-in Particle Systems inside a uGUI Canvas with correct UI sorting, soft-particle depth masking, mask culling, RectTransform size-following, and an optional distortion shader. URP-compatible.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

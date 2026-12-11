@@ -3,6 +3,16 @@
 Mọi thay đổi đáng chú ý của `com.ezg.autotest`. Định dạng theo [Keep a Changelog](https://keepachangelog.com/),
 đánh số theo [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-11
+
+### Thêm
+
+- `LICENSE.md`: giấy phép nội bộ EZG Studio; trường `license` trong `package.json` là `SEE LICENSE IN LICENSE.md`.
+
+### Thay đổi
+
+- Trường `license` trong `package.json` đổi từ `MIT` sang `SEE LICENSE IN LICENSE.md` (giấy phép nội bộ EZG Studio).
+
 ## [0.2.0] - 2026-10-16
 
 Bớt nhiễu cho repo kế thừa asset / màn cũ chưa dọn, và mở report cho tool QA bên ngoài đọc.

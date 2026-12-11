@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-11
+
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.1.3] - 2026-11-12
 
 Fixed — a module read before `DataPlayer.Init()` no longer wipes the save.

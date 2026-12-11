@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.localize",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "displayName": "EZG Localize",
   "description": "Unity localization runtime and editor workflow: load LanguageData from Resources, create a default LocalizeDownloader config, download Google Sheets CSVs, and generate consumer-owned Resources/LocalizationData assets.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": { "name": "EZG Studio" },
   "keywords": ["localize", "localization", "i18n", "language"],

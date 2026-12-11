@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.2.0] - 2026-08-13
 ### Added
 - **Assembly definition for the bundled GameAnalytics SDK.** Voodoo ships GameAnalytics with no asmdef, so the whole `GameAnalyticsSDK` namespace lands in `Assembly-CSharp-firstpass` — which assembly definitions cannot reference. The result is that no asmdef code (`com.ezg.tracking`, or the game's own assemblies) can call GameAnalytics at all, failing with "type or namespace not found" while the SDK sits right there in the project. `VoodooSdkGaAsmdefPatcher` writes a `GameAnalytics.Scripts` asmdef, mirroring what AppLovin MAX already does for its own vendored scripts, and re-creates it whenever TinySauce is re-imported. The `MaxSdk.Scripts` reference is only added when MAX is actually present.

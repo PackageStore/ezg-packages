@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.2] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [1.0.1] - 2026-10-12
 ### Changed
 - Mục **Localization**: bỏ ô "Service account JSON". Skill add-localize giờ ghi sheet qua EZG MCP (tool

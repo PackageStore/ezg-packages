@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.unmask",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "EZG Unmask",
   "description": "Reverse-mask (unmask) UI component for Unity uGUI. Cuts a visible hole through a parent UI Mask to spotlight a target RectTransform, with edge smoothing, fit-to-target, and a raycast filter so input passes through the unmasked area. Useful for tutorial spotlights and focus overlays.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.1.3] - 2026-07-14
 ### Changed
 - Moved the editor window from `Tools ▸ Power Rename` to `Tools ▸ EZG Technical Art ▸ Power Rename`.

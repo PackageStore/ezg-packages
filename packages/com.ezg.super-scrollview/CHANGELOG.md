@@ -1,3 +1,8 @@
+## [0.1.5] - 2026-12-11
+
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+- `Third Party Notices.md`: UGUI Super ScrollView (v2.4.0), with its license.
+
 ## [0.1.3] - 2026-06-14
 
 - Add missing .meta files for README.md, CHANGELOG.md, package.json to fix Unity "immutable folder" import errors

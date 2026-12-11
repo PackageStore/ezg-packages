@@ -1,3 +1,7 @@
+## [0.5.8] - 2026-12-11
+
+- `package.json` now declares `"license": "MIT"`, matching the upstream `LICENSE` (unchanged).
+
 ## [0.5.6] - 2026-06-14
 
 - Add missing .meta files for README.md, CHANGELOG.md, package.json to fix Unity "immutable folder" import errors

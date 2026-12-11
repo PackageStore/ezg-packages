@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.singleton",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "displayName": "EZG Singleton",
   "description": "Thread-safe MonoBehaviour Singleton<T> and plain SingletonNormal<T> base classes.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

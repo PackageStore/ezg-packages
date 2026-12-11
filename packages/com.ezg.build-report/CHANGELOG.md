@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.3] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+- `Third Party Notices.md`: Build Report Tool (v3.9.6), FuzzyString, MiniJSON, with their licenses.
+
 ## [0.1.1] - 2026-06-21
 ### Fixed
 - Compile error on Unity 6.3 (`CS0619`): `BuildOptions.ShaderLivelinkSupport` was

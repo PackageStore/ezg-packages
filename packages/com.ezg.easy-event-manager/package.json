@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.easy-event-manager",
-  "version": "2.3.2",
+  "version": "2.3.3",
   "displayName": "TigerForge Easy Event Manager",
   "description": "TigerForge EasyEventManager — a lightweight static event bus for Unity. Supports typed data, delayed emit, sender tracking, event groups, and auto-unsubscribe via MonoBehaviour extension.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

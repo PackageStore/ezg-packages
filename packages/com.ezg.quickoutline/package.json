@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.quickoutline",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "EZG Quick Outline",
   "description": "Per-object outline/silhouette effect for 3D meshes. Add the QuickOutline component to any GameObject to render a colored outline using a two-pass mask + fill material, with adjustable color, width, and visibility mode (OutlineAll, OutlineVisible, OutlineHidden, OutlineAndSilhouette, SilhouetteOnly). Based on Chris Nolet's Quick Outline.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": {
     "name": "EZG Studio"

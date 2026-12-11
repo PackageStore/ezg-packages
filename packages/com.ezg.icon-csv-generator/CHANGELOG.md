@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+- `Third Party Notices.md`: Lucide icons, with its license.
+
 ## [0.1.1] - 2026-07-14
 ### Changed
 - Moved menus under **EZG Technical Art**: window is now `Tools ▸ EZG Technical Art ▸ Icon CSV Generator`; settings asset created via `Assets ▸ Create ▸ EZG Technical Art ▸ Icon CSV Generator ▸ Settings`.

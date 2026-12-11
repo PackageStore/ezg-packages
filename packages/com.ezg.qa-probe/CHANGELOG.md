@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.1] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [1.3.0] - 2026-10-16
 ### Added
 - `Resources/EzgQaProbeConfig.json` thêm 5 mục (thiếu = hành vi cũ): `screenBaseTypes` (mảng tên lớp cơ sở màn hình, ngắn hoặc

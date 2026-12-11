@@ -267,6 +267,6 @@ Claude Code only discovers skills under `<projectRoot>/.claude/skills/`,
 item after a package update to refresh the skill; it asks before it overwrites
 an existing folder, and the overwrite discards local edits made there.
 
-## Open Items
+## License
 
-- **LICENSE:** not yet specified. Must be added before public distribution.
+EZG Studio internal license, see `LICENSE.md`.

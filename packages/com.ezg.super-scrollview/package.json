@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.super-scrollview",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "displayName": "EZG Super ScrollView",
   "description": "Super ScrollView module",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "6000.2",
   "author": {
     "name": "EZG Studio"

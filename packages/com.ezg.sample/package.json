@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.sample",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "displayName": "EZG Sample",
   "description": "Smoke-test package for the Easygoing UPM scoped registry pipeline. Safe to delete once the registry is verified end-to-end.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "6000.2",
   "author": { "name": "EZG Studio" },
   "keywords": [ "sample", "smoke-test" ],

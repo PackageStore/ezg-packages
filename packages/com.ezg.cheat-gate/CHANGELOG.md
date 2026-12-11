@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.1.1] - 2026-10-14
 ### Fixed
 - Namespace is now `Ezg.Package.CheatGate` (was `Ezg.CheatGate`): from game code in any `Ezg.*` namespace, `CheatGate.X` resolved to the namespace `Ezg.CheatGate` instead of the class and did not compile. 0.1.0 is deprecated.

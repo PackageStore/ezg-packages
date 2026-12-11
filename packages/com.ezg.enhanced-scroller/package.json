@@ -1,8 +1,9 @@
 {
   "name": "com.ezg.enhanced-scroller",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "EZG Enhanced Scroller",
   "description": "High-performance virtual scroller for Unity UI. Recycles cell views to support massive lists with minimal memory overhead.",
+  "license": "SEE LICENSE IN LICENSE.md",
   "unity": "2022.3",
   "author": { "name": "EZG Studio" },
   "keywords": ["scroller", "ui", "list", "virtual-scroll"]

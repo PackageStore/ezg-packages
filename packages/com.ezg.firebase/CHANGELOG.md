@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-11
+### Added
+- `LICENSE.md`: EZG Studio internal license. `package.json` `license` is `SEE LICENSE IN LICENSE.md`.
+
 ## [0.1.5] - 2026-11-16
 ### Added
 - Define symbols `EZG_FIREBASE_NO_FIRESTORE` / `EZG_FIREBASE_NO_FUNCTIONS`: bỏ `FirebaseFirestoreManager` / `FirebaseFunctionManager` khỏi compile để game không dùng Firestore / Cloud Functions xoá được Firestore / Functions SDK (DLL, thư viện native Android / iOS, Maven dependency) khỏi bản build. Các bước ở README, mục "Bỏ Firestore / Functions khỏi bản build".

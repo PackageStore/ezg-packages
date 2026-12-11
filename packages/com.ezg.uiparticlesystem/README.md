@@ -5,7 +5,8 @@ sorting, soft-particle **depth masking**, **mask culling**, RectTransform
 **size-following**, and an optional **distortion** shader. URP-compatible.
 
 Extracted from the game source folder `Assets/_Project/3rdParty/UIParticleSystem`
-(commercial asset "UI Particle System" by ABcat).
+(commercial Unity Asset Store asset "UI Particle System" by MODev / Marcin Olszewski,
+see `Third Party Notices.md`).
 
 ## Package ↔ source mapping
 
