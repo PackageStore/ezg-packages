@@ -6,6 +6,27 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 ## 2026-12-11
 
+**Changed** — Soát license base: bỏ shader trích xuất từ bản build, bỏ media demo của Facebook SDK, thêm `THIRD_PARTY_NOTICES.md`
+- `ezg.base.visuals` `7c8f4111… → 78722750…` (key `ezg.base.visuals-78722750.unitypackage`): bỏ thư mục
+  `Assets/_Project/Visual/ArtAsset/Shader/` (12 entry: thư mục + 11 shader). 9 shader mang dấu `//DummyShaderTextExporter` của
+  tool trích asset → lấy ra từ một bản build, không rõ quyền dùng. Không prefab / material / scene / code nào trỏ tới (quét GUID
+  trong `ezg.base.visuals`, `ezg.base.features`, Facebook / AppLovin / Play Games, không có `Shader.Find` theo tên); shader thật
+  cùng tên vẫn có ở `com.ezg.tmp-essentials` và `Shared/Shaders/`. 708 entry còn lại giữ nguyên byte + thứ tự, GUID giữ nguyên;
+  mục `ezg.base.*` trong `asset-catalog.json` cố ý giữ bản cũ như các lần trước.
+- `removePaths` thêm `Assets/StreamingAssets`: lúc builder vừa giải nén SDK, thư mục này chỉ chứa `meta.mp4` + `meta-logo.png`
+  (logo Meta) mà `facebook-unity-sdk-18.0.0` dùng cho scene mẫu — scene mẫu đã bị bỏ qua `Assets/FacebookSDK/Examples`, nhưng
+  mọi thứ trong `StreamingAssets` đều vào build. Gói Facebook SDK giữ nguyên byte. Firebase / AssetBundle tự tạo lại thư mục khi cần.
+- `DefaultSetup/THIRD_PARTY_NOTICES.md` (mới, copy vào gốc project): kê thành phần bên thứ ba nằm thẳng trong `Assets/` và
+  package git (license, copyright, đường dẫn), font OFL, art Asset Store, nguyên văn MIT + OFL, và mục **Open items** còn chặn
+  trạng thái "sạch license": chưa xác nhận hoá đơn Layer Lab + Epic Toon FX, 3 nguồn chưa rõ (Simple Toon, MissingReferencesHunter,
+  3 SFX), điều khoản ghi công của `com.anklebreaker.unity-mcp`, Commons Clause của `com.olegknyazev.softmask`, thư viện native
+  rlottie vào build Android/iOS (cần credit FreeType), license theo đầu người.
+- **Project đang chạy:** xoá `Assets/_Project/Visual/ArtAsset/Shader/` (+ `Shader.meta`) và `Assets/StreamingAssets/meta.mp4`,
+  `meta-logo.png` (+ `.meta`; xoá cả `StreamingAssets` nếu thư mục trống), copy `THIRD_PARTY_NOTICES.md` về gốc repo rồi sửa theo game.
+- Kiểm: trên project dựng từ template hôm nay (Unity 6000.3.16f1), trước / sau khi xoá: 0 lỗi compile, 0 lỗi console, 0 missing
+  reference (quét toàn bộ Assets), 29/29 material còn shader, `TextMeshPro/*` và `UI/Additive` vẫn resolve. Gói mới so với gói cũ:
+  đúng 12 entry bị bỏ, phần còn lại trùng byte. Chưa chạy lại cả builder từ đầu.
+
 **Changed** — Base sạch: bỏ Odin Inspector, DOTween Pro, Ultimate Editor Enhancer khỏi project mới
 - `unity-template.json` bỏ `DOTweenPro_1.0.381_core_1.2.825`, `Odin Inspector 4.0.1.3`, `Ultimate Editor Enhancer`; thêm
   `DOTween_1.2.825.unitypackage` (DOTween free, Artistic License: đúng 25 entry `Plugins/Demigiant` + `DOTween/` tách từ gói Pro cũ,

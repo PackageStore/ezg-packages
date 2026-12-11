@@ -231,8 +231,8 @@
       },
       {
         "fileName": "ezg.base.visuals.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals-7c8f4111.unitypackage",
-        "sha256": "7c8f4111e9e05f80dc52305d78e087a2bf544ab0f73e084115494f16410280d9"
+        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals-78722750.unitypackage",
+        "sha256": "78722750c1204d88efaf2ac91475705e20110912c5c13ee59150b4ee60011cf1"
       }
     ]
   },
@@ -251,7 +251,8 @@
   "removePaths": [
     "Assets/FacebookSDK/Examples",
     "Assets/Plugins/tvOS",
-    "Assets/GooglePlayPlugins/com.google.play.assetdelivery/Samples"
+    "Assets/GooglePlayPlugins/com.google.play.assetdelivery/Samples",
+    "Assets/StreamingAssets"
   ],
   "embedPackages": []
 }
