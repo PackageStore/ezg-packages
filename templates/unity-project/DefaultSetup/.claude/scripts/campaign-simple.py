@@ -200,10 +200,22 @@ NOTICE_TEXT = {
                   "gates decide whether the task is retried or parked (planning: whether the round is planned again)."),
     "EDITOR_RECOVERY": (None, "No Unity Editor answered for this checkout: campaign-simple waited for it or "
                               "(re)started it (restart-unity) and reruns the task - not counted as an attempt."),
+    "UNITY_RAM_RESTART": (None, "This project's Unity Editor held at least the RAM limit (BACKLOG_UNITY_RAM_LIMIT_GB, "
+                                "default 10 GB), so campaign-simple restarted it before the next task. It has NOT stopped."),
+    "UNITY_RAM_RESTART_FAILED": (None, "The Editor was over the RAM limit but restart-unity could not restart it "
+                                       "(reason below). Campaign-simple goes on; a task that finds no Editor "
+                                       "(re)starts it."),
+    "UNITY_RAM_RESTART_SKIPPED": (None, "The Editor holds at least the RAM limit but was not restarted (reason below). "
+                                        "Sent once per run; campaign-simple goes on."),
+    "UNITY_RAM_GUARD_TIMEOUT": (None, "The Unity RAM guard did not finish in time and was stopped. Campaign-simple "
+                                      "goes on with the task."),
 }
 # Controller events that become a Discord notice by themselves (the shared runtime raises them).
 AUTO_NOTIFY = {"API_RETRY": "API_RETRY", "RUN_FAILED": "CLI_ERROR", "EDITOR_WAIT": "EDITOR_RECOVERY",
                "EDITOR_RESTART": "EDITOR_RECOVERY"}
+# unity-ram-guard exit code -> notice (0 = nothing to do, 1 = could not measure: logged only).
+RAM_GUARD_EVENTS = {3: "UNITY_RAM_RESTART", 4: "UNITY_RAM_RESTART", 2: "UNITY_RAM_RESTART_FAILED",
+                    5: "UNITY_RAM_RESTART_SKIPPED", 124: "UNITY_RAM_GUARD_TIMEOUT"}
 
 # Skills that orchestrate or ship work, or need an MCP server / desktop tool a lean session does not load
 # (Figma, Blender, the ezg MCP) -- not knowledge an executor needs (the index lists the rest).
@@ -3627,6 +3639,7 @@ class Controller(C.Controller):
         task = next(t for t in tasks if t.get("id") == task_id)
         label = f"{task_id} {task.get('title', '')}".strip()
         self.set_context(label, "task")
+        self.ram_guard()
         resumed = task.get("status") == "running"
         if "pre_dirty" not in task:  # P19: what was dirty before the task stays out of its commit
             task["pre_dirty"] = dirty_snapshot(self.repo)
@@ -3970,6 +3983,36 @@ class Controller(C.Controller):
         return ref
 
     # -- Unity -------------------------------------------------------------
+    def ram_guard(self) -> None:
+        """Unity RAM guard before every task session (unity-ram-guard.sh / .ps1, as the backlog loop runs it):
+        restarts a bloated Editor through the restart-unity skill's script. Never stops the run."""
+        script = self.repo.scripts / ("unity-ram-guard.ps1" if IS_WINDOWS else "unity-ram-guard.sh")
+        if not script.exists():
+            return
+        cmd = (["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)] if IS_WINDOWS
+               else ["bash", str(script)])
+        try:
+            r = subprocess.run(cmd, cwd=str(self.repo.root), capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=1200)
+            code, out = r.returncode, r.stdout or ""
+        except subprocess.TimeoutExpired:
+            code, out = 124, "unity-ram-guard: did not finish within 20 min -- stopped"
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.say(f"  unity-ram-guard: {exc}")
+            return
+        event = RAM_GUARD_EVENTS.get(code)
+        if not event:
+            return
+        for line in out.splitlines()[-6:]:
+            if line.strip():
+                self.say("  " + line.strip())
+        if event == "UNITY_RAM_RESTART_SKIPPED":  # same cause before every task: tell the dev once per run
+            if self.state.get("ram_skip_notified"):
+                return
+            self.state.set(ram_skip_notified=True)
+        summary = "\n".join(l.split("unity-ram-guard: ", 1)[1] for l in out.splitlines() if "unity-ram-guard: " in l)
+        self.notify(event, summary or C.short(out, 600))
+
     def editor_recovery(self, n: int) -> None:
         running = editor_running(self.repo)
         if n == 1 and running:

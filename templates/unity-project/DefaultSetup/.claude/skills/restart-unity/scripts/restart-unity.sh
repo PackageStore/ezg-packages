@@ -63,22 +63,29 @@ echo "project: $PROJECT"
 
 #region Tìm process Editor đang mở project này
 # Khớp executable Unity (macOS .app/Contents/MacOS/Unity, Linux .../Editor/Unity) có
-# -projectPath <PROJECT> (Hub truyền "-projectpath" chữ thường; so không phân biệt hoa thường).
+# -projectPath <PROJECT> (Hub truyền "-projectpath" chữ thường). Path phải trùng đúng project — Editor của
+# project lồng bên trong (vd worktree ở <PROJECT>/.claude/worktrees/x) không tính; macOS so không phân biệt
+# hoa thường (APFS mặc định vậy), Linux so phân biệt.
 # Sau tên executable phải là " -<tham số>" hoặc hết dòng — "…/Contents/MacOS/Unity Hub -projectPath …" (Unity
 # Hub vừa mở project) không phải Editor.
 #   $1 = all → mọi process trên project (Editor GUI + AssetImportWorker + build -batchmode đang giữ lock)
 #   $1 = gui → chỉ Editor GUI (không có -batchmode)
+CASE_INSENSITIVE=0
+[ "$(uname -s)" = "Darwin" ] && CASE_INSENSITIVE=1
 find_editor_pids() {
-  ps -axo pid=,command= 2>/dev/null | awk -v root="$PROJECT" -v mode="${1:-all}" '
-    BEGIN { r = tolower(root); sub(/\/+$/, "", r) }
+  ps -axo pid=,command= 2>/dev/null | awk -v root="$PROJECT" -v mode="${1:-all}" -v ci="$CASE_INSENSITIVE" '
+    BEGIN { r = root; sub(/\/+$/, "", r); if (ci) r = tolower(r) }
     {
       pid = $1; line = $0; sub(/^[ \t]*[0-9]+[ \t]+/, "", line); l = tolower(line)
       if (l !~ /(\/contents\/macos\/unity|\/editor\/unity)( -| *$)/) next
       if (mode == "gui" && l ~ / -batchmode( |$)/) next
-      p = index(l, "-projectpath " r)
+      p = index(l, "-projectpath ")
       if (p == 0) next
-      c = substr(l, p + length("-projectpath " r), 1)
-      if (c == "" || c == " " || c == "/") print pid
+      rest = substr(line, p + length("-projectpath ")); sub(/^ +/, "", rest)
+      if (ci) rest = tolower(rest)
+      if (substr(rest, 1, length(r)) != r) next
+      tail = substr(rest, length(r) + 1); sub(/^\/+/, "", tail)
+      if (tail == "" || substr(tail, 1, 1) == " ") print pid
     }'
 }
 

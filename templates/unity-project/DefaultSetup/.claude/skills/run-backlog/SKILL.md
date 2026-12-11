@@ -120,10 +120,10 @@ Pipeline orchestration:
 [3]   START    → backlog-ops start: todo → in-progress + BACKLOG.md bullet move
 [4]   CONTEXT  → read CLAUDE.md + .claude/rules/* + task file + relevant code
 [5]   IMPLEMENT→ write code, git add + 3-tier compile check (STEP 5b) (DO NOT commit yet)
-[6]   REVIEW   → deterministic preflight, then spawn code-reviewer + (performance-reviewer IF perf-sensitive) + (security-auditor IF sensitive) in parallel; auto-fix max 2 rounds
-[7]   VERIFY   → spawn qa-verifier (M/L); auto-fix max 2 rounds if failed; final preflight
+[6]   REVIEW   → deterministic preflight, then spawn code-reviewer + (performance-reviewer IF perf-sensitive) + (security-auditor IF sensitive) + qa-verifier (M/L) in ONE parallel block; auto-fix max 2 rounds
+[7]   VERIFY   → read the qa-verifier verdict (re-spawn it only when the diff changed after 6d); auto-fix max 2 rounds if failed; final preflight
 [7.5] SMOKE    → runtime smoke gate (M/L, orchestrator-side, Unity MCP): play mode + console assert + screenshot; auto-skips if Editor absent
-[8]   DONE     → backlog-ops done: in-progress → done + bullet removal (task is now ship-pending), write summary with all gate verdicts
+[8]   DONE     → gate receipts (gate-receipts.py verify), then backlog-ops done: in-progress → done + bullet removal (task is now ship-pending), write summary with all gate verdicts
 [9]   SHIP     → backlog-ops lint, then push-in-session style: reset index → stage ONLY this task's files → `<prefix> Tag: <subject>` → record the staged tree (checkpoint --step commit) → commit + push to $WORK_BRANCH (DO NOT create a PR), then backlog-ops shipped
 [10]  REPORT   → summarize for user, including manual verification steps
 ```
@@ -170,12 +170,16 @@ lives in another checkout/branch): same shape, same stop. `start` / `resume` exi
 message (it ends in `manual intervention required`) and stop. The operator override is
 `backlog-ops.py lock status` / `lock break --yes [--task NNN]`, never yours to run.
 
-**Checkpoints** — journal each finished step so a resumed run knows how far the dead one got
-(advisory: a resumed run re-runs every gate anyway). Call exactly these, in order, and
-only for the task you own:
+**Checkpoints** — journal each finished step so a resumed run knows how far the dead one got.
+Each entry also records the staged tree, its HEAD and the hash of the gate inputs (definitions +
+this task's spec) it was judged against: a resumed attempt may **reuse** `compile` / `preflight` /
+`review` / `qa` verdicts while all of them are unchanged and nothing unstaged or untracked lies
+beside the staged diff ([`ref-resume.md`](ref-resume.md), 1d); `smoke` always re-runs.
+Call exactly these, in order, and only for the task you own:
 
 | When | Command |
 |---|---|
+| resumed run — gate listed in `resume`'s `reusable_gates` | `backlog-ops.py checkpoint <NNN> --step <gate> --reused` (right after `resume`, before any `git add` or edit; refused once the tree moved → run that gate) |
 | end of STEP 5 (implementation complete, before 5a) | `backlog-ops.py checkpoint <NNN> --step implemented` |
 | end of STEP 5b | `… --step compile --result <pass\|skipped>` |
 | STEP 6 passed (preflight + reviewers) | `… --step preflight --result pass` then `… --step review --result <pass\|warn>` |
@@ -214,6 +218,26 @@ delete that file (with `git_running: true` another git command is live — wait,
 delete); `merge_in_progress` / `rebase_in_progress` / `cherry_pick_in_progress` → abort it
 (`git merge --abort` / `git rebase --abort` / `git cherry-pick --abort`) only when it was left
 by this pipeline (STEP 2b merge); otherwise stop with `manual intervention required`.
+
+**Unity RAM guard — hand-run only.** When `BACKLOG_LOOP_TOKEN` is unset (no loop controller —
+the controller already runs the guard before every session), `$AGENT_MODE` is `current` and
+`pick` returned a task, run it once, in the foreground, before anything touches the Editor
+(tool timeout 600000 ms):
+
+```bash
+bash .claude/scripts/unity-ram-guard.sh --boot-wait 480                                        # macOS / Linux
+powershell -ExecutionPolicy Bypass -File .claude/scripts/unity-ram-guard.ps1 -BootWaitSec 480   # Windows
+```
+
+It restarts this project's Editor through the `restart-unity` skill's script (`--no-launch`: forced
+kill, no save; then `--open-only`: reopen with `-ignoreCompilerErrors`) when it holds at least
+`BACKLOG_UNITY_RAM_LIMIT_GB` (default 10) GB, then waits for the new Editor's MCP bridge. Every exit
+code means *continue*: 0 nothing to do · 3 restarted and up · 4 restarted, not confirmed up · 2
+restart failed (Editor still the old one, or killed and not back) · 5 skipped (Editor younger than
+20 min, an IDE or another project's Unity under it, not the Unity version of `ProjectVersion.txt`…) ·
+1 could not measure.
+A missing Editor is then handled by the 1b probe / 5b tiers exactly as usual — never a block,
+never a stop.
 
 Then read **exactly one** identified task file (at `path`). DO NOT read other task files.
 
@@ -454,6 +478,48 @@ For any tier that runs and finds errors, enter the fix loop before trying the ne
 
 ---
 
+**Tier 2 / Tier 3 — baseline first: the gate judges the diff, not the checkout.** When Tier 2
+or Tier 3 reports `error CS` lines, run the same tier once more **without the diff** (current
+mode only — worktree mode never reaches 5b), exactly in these steps. `refs/stash` is shared by
+every worktree of the clone, so the entry is always found by its own message, never taken as
+`stash@{0}`:
+
+1. Keep the `error CS` lines of the run with the diff.
+2. Set the work aside under a message nobody else uses, then find its entry:
+   ```bash
+   MSG="run-backlog-baseline-<NNN>-$(date +%Y%m%d%H%M%S)"
+   git stash push --include-untracked -m "$MSG"
+   git stash list --format='%gd %gs' | grep -F -- "$MSG"     # exactly one line: stash@{n} …
+   ```
+   No such line → nothing was set aside (the work is still in place — check `git status`): stop
+   with `COMPILE_BLOCKED — compile baseline: git stash push failed (<its message>); the task's work is untouched. Manual intervention required.`
+3. Run the same tier again and keep its `error CS` lines now (Tier 3's log is under the
+   git-ignored `.claude/tmp/`, so step 4 leaves it in place).
+4. Park — never discard — whatever is in the work tree now: Unity batch mode rewrites tracked
+   files (`.meta`, `ProjectSettings/`, `packages-lock.json`) and a pop over such a file fails,
+   and anything else saved meanwhile (a scene saved in an open Editor) must not be lost either.
+   When `git status --porcelain --untracked-files=all | grep -v '/$'` prints anything (a line
+   ending in `/` is a nested repository such as a `.claude/worktrees/<name>` worktree, which
+   git stash leaves in place):
+   `LEFT="run-backlog-baseline-leftover-<NNN>-$(date +%Y%m%d%H%M%S)"` then
+   `git stash push --include-untracked -m "$LEFT"` (ignored files — `Library/`, `Temp/`,
+   `.claude/tmp/` — stay where they are). That status command must now print nothing.
+5. Restore exactly the task's entry, with the staged work staged again: look its `stash@{n}` up
+   again by `$MSG` (step 4 and other worktrees shift the numbers), then
+   `git stash pop --index stash@{n}`. It must exit 0 and `$MSG` must be gone from
+   `git stash list`. Otherwise stop at once — no further gate on a wrong tree, never
+   `git stash drop` — and output exactly:
+   `COMPILE_BLOCKED — compile baseline could not restore the task's work: it is kept in git stash entry "<MSG>" (now stash@{<n>}). To restore: park what the work tree holds (git stash push --include-untracked -m run-backlog-baseline-leftover-<NNN>-<time>), then git stash pop --index stash@{<n>} — look <n> up again by that message first (git stash list). Manual intervention required.`
+   A leftover entry was parked → name it in the DONE summary and add the manual verify step
+   `[ ] Inspect git stash entry "<LEFT>" (what the compile baseline wrote, or a file saved meanwhile): git stash show -p --include-untracked <its stash@{n}> — keep what is yours, then drop it`.
+6. Compare. Errors that are also there without the diff (missing UPM packages / `Library/`, an
+   SDK the checkout does not have) mean the checkout cannot compile on its own: **SKIP** with the note
+   `compile-check: skipped (baseline does not compile: <N> errors without the diff — <first cause>)`
+   and add `[ ] Compile in the Unity Editor` to the manual verify steps. Only errors the diff adds
+   enter the fix loop (once only baseline errors remain, the outcome is that skip; the fix loop
+   reuses this baseline, it does not stash again). Never report `COMPILE_BLOCKED` for errors
+   that predate the diff.
+
 **Tier 2 — dotnet build (~10–40 s)**
 
 ```powershell
@@ -487,13 +553,15 @@ Get-Content $logFile | Select-String "error CS"
 - **No `error CS` lines in log** → proceed to STEP 6.
 - **`error CS` lines found** → enter fix loop. If COMPILE_BLOCKED → stop.
 - **Unity.exe not found / process fails for non-compile reason** → SKIP.
+- **No `Packages/manifest.json`** (the checkout is not a full Unity project) → SKIP: batch mode
+  cannot resolve the project's packages, so every error it prints is a baseline error.
 
 ---
 
 **SKIP** (only when all 3 tiers cannot run):
 Note `compile-check: skipped (all 3 methods unavailable)` in the DONE summary Quality gates section. Proceed to STEP 6.
 
-> **Rule:** Skip only when the compile check *cannot run*. `COMPILE_BLOCKED` only when the check *runs and finds errors* that survive 2 fix rounds.
+> **Rule:** Skip only when the compile check *cannot run* — or, Tier 2/3, when the checkout does not compile even without the diff (baseline rule above). `COMPILE_BLOCKED` only when the check *runs and finds errors the diff added* that survive 2 fix rounds.
 
 ---
 
@@ -520,7 +588,7 @@ On exit `2` (no staged diff) — find out which case it is before giving up:
 1. **Already satisfied?** The work may already be in `HEAD` (an earlier task or commit did it).
    Spawn `qa-verifier` (any tier) with the task spec and the note "NO DIFF — verify every
    completion criterion against the CURRENT code at HEAD". `pass`/`warn` → close it as
-   already satisfied: STEP 8 (`done`, summary `**Fix Summary:** Already satisfied at
+   already satisfied: STEP 8 (8.0 receipts with `--no-diff`, `done`, summary `**Fix Summary:** Already satisfied at
    <HEAD short sha> — no change needed` + the qa verdict and criteria evidence), skip the
    STEP 9 commit, then `python3 .claude/scripts/backlog-ops.py shipped <NNN> --commit
    "$(git rev-parse --short HEAD)" --push skipped --note already-satisfied`, and report
@@ -644,7 +712,11 @@ Agent({
 
 **Tier M / L — full pipeline**
 
-Always spawn the **`code-reviewer`** subagent (model: opus, default). In the **same message** (parallel tool-use block), also spawn **`performance-reviewer`** if `$PERF_SENSITIVE = true`, and **`security-auditor`** if `$SENSITIVE = true`. All spawned reviewers run in parallel.
+Always spawn the **`code-reviewer`** subagent (model: opus, default). In the **same message** (parallel tool-use block), also spawn **`performance-reviewer`** if `$PERF_SENSITIVE = true`, **`security-auditor`** if `$SENSITIVE = true`, and — always — **`qa-verifier`**: STEP 7's gate, spawned here so it runs alongside the reviewers instead of after them (its prompt body is in 7a). All spawned agents run in parallel.
+
+The qa-verifier needs nothing the reviewers return: its inputs are the task spec, the 6a+6b preflight packet, the staged diff and — for a task that ran `ui-visual-reviewer` (`/new-ui` Phase C / D, `/refactor-ui`) — those verdicts, which STEP 5.0 produced before this step. It judges the diff **as it is now**: when the diff changes after this spawn (a reviewer fix round, a Phase D revert), its verdict is void — 6e says when it is re-spawned.
+
+**Resumed run that recorded only one of `review` / `qa` as `--reused` (1d):** `review` reused → spawn the **qa-verifier on its own** here (no reviewer); 7b reads it. `qa` reused → spawn the reviewers only, **no** qa-verifier: its carried-over verdict stands unless a fix round changes the diff — that voids it like any 6d qa verdict (6e), and 7a re-spawns it on the final diff. Any edit after a reuse voids the reused verdicts from that point on ([`ref-resume.md`](ref-resume.md) 1d step 4).
 
 **Code Reviewer:**
 ```
@@ -670,6 +742,15 @@ Agent({
   description: "Security audit backlog task",
   subagent_type: "security-auditor",
   prompt: <<see below>>
+})
+```
+
+**QA Verifier** (always at M/L, same message):
+```
+Agent({
+  description: "Verify backlog implementation",
+  subagent_type: "qa-verifier",
+  prompt: <<7a prompt body>>
 })
 ```
 
@@ -707,16 +788,17 @@ Per-reviewer prompt body (applies to S / M / L tiers):
 | `performance-reviewer` | `SCOPED_DIFF` of `*.cs` only — skip prefab/scene/asset/CSV/`.md` files (no perf signal there). If only non-`.cs` files changed, you should not have spawned it (see STEP 6c-bis). |
 | `security-auditor` | `SCOPED_DIFF` of the sensitive files that set `$SENSITIVE` + any `*.cs` that grants/spends value or writes to the backend — skip prefab/scene/art diffs. |
 
-**NOTE (M/L only):** Spawn all selected reviewers (code-reviewer + performance-reviewer if `$PERF_SENSITIVE` + security-auditor if `$SENSITIVE`) in **one tool-use block** (multiple Agent calls in the same response) to run them in parallel. DO NOT run them sequentially.
+**NOTE (M/L only):** Spawn all selected gates (code-reviewer + performance-reviewer if `$PERF_SENSITIVE` + security-auditor if `$SENSITIVE` + qa-verifier) in **one tool-use block** (multiple Agent calls in the same response) to run them in parallel. DO NOT run them sequentially.
 
 **Tool-efficiency tracking:** Record each reviewer's `tool_method` field from its verdict JSON (e.g. `code-reviewer: codegraph, perf-reviewer: grep-fallback`) for the DONE summary (STEP 8). If `CODEGRAPH_UP=true` but any reviewer returns `tool_method="grep-fallback"` **without** reporting a CodeGraph tool error, re-spawn that reviewer once with the extra instruction: *"CodeGraph is available. Re-run structural lookups with CodeGraph; use Grep only for literal text scans."* Treat the second verdict as authoritative.
 
 ### 6e. Read verdicts and decide
 
-Once all reviewers return, parse the JSON.
+Once every spawned agent returns, parse the JSON. Reviewers answer `pass` / `warn` / `block`;
+the qa-verifier (M/L) answers `pass` / `warn` / `fail`.
 
-- **All are `pass` or `warn`** → proceed to STEP 7 (Verify).
-- **Any is `block`** (code-reviewer, performance-reviewer, or security-auditor) → enter the **auto-fix loop**:
+- **All reviewers `pass` or `warn`** → proceed to STEP 7 (Verify). At M/L the qa verdict from 6d stands — 7b reads it, no second spawn.
+- **Any reviewer `block`** (code-reviewer, performance-reviewer, or security-auditor) → enter the **auto-fix loop** below. At M/L the qa verdict is **void** (the diff changes): once the reviewers pass, re-spawn the qa-verifier on the final diff (7a). If it had already returned `fail`, fold its `missed_criteria` into the same fix round so one re-spawn covers both.
 
 **Auto-fix loop (max 2 rounds):**
 
@@ -762,7 +844,13 @@ Once all reviewers return, parse the JSON.
 
 **Purpose:** Confirm that the code has resolved EVERY item in the "Completion criteria", not just passed convention checks.
 
-### 7a. Spawn qa-verifier subagent
+### 7a. qa-verifier — first spawn is in 6d, alongside the reviewers
+
+M/L: the qa-verifier was already spawned in 6d's parallel block with the body below — or, on a
+resumed run, its verdict was carried over with `--reused` (1d; then 6d did not spawn it).
+**Spawn it again here only when 6e voided its verdict** (the diff changed after 6d: a reviewer
+fix round, a Phase D revert) — same body, on the final staged diff. A reused verdict is voided
+the same way.
 
 ```
 Agent({
@@ -781,7 +869,7 @@ Prompt body:
 > <paste full content of backlog/in-progress/<NNN-TIER-slug>.md>
 > ```
 >
-> PREFLIGHT (trimmed packet — `findings[]` + `summary` after all review-fix rounds; if empty, `preflight: clean (no findings)`):
+> PREFLIGHT (trimmed packet — `findings[]` + `summary` of the latest snapshot: 6a+6b's in the 6d spawn, after all review-fix rounds on a re-spawn; if empty, `preflight: clean (no findings)`):
 > ```
 > <PREFLIGHT_PACKET>
 > ```
@@ -896,6 +984,33 @@ Make **two** updates. Neither is part of the STEP 9 commit — the backlog lives
 machine. That makes STEP 10's report the user's ONLY delivery of the manual verify
 steps; do not shorten it on the assumption they can read the file later.
 
+0. **Gate receipts first** — a gate counts only when its subagent really ran; your own summary
+   of a verdict is not evidence. Claude Code's `SubagentStop` hook (`.claude/settings.json` →
+   `gate-receipts.py hook`) wrote a receipt for every subagent under
+   `<git-common-dir>/backlog/runs/receipts/`. Before `done`:
+
+   ```bash
+   python3 .claude/scripts/gate-receipts.py verify --task <NNN> --tier <TIER> [--gates performance-reviewer,security-auditor,ui-visual-reviewer] [--no-diff]
+   ```
+
+   `--gates` = the conditional reviewers you actually spawned in this attempt; `--no-diff` = a
+   close as already satisfied (STEP 6a exit 2 — only the qa-verifier ran). Only this attempt's
+   receipts count, plus — for a `review` / `qa` gate `resume` let you reuse (1d) — those of the
+   attempt that really ran it.
+   - exit 0 → continue. Also the answer outside Claude Code: Codex / Gemini have no receipt
+     hooks (`enforced: false`), so their gates count exactly as they did before.
+   - exit 5 → a gate was not really run in this attempt (`missing`): run it now (its normal
+     STEP 6 / 7 spawn and verdict handling); still missing after that → `REVIEW_BLOCKED` (do
+     not mark DONE).
+   - exit 6 (`RECEIPT_HOOKS_INACTIVE`: the hooks are not in this project's settings — a
+     settings.json that predates them — or did not run in this session; `RECEIPT_CHECK_FAILED`:
+     the check itself broke) → no receipt could exist, so the legacy rule applies for this
+     attempt: a gate counts on the verdict of the subagent you actually spawned in this session
+     (its Agent result) — or, for a gate recorded `--reused`, the verdict `resume` carried over —
+     never on your own judgement; the loop runner still checks the spawn in its stream-json log. Add one line to
+     the DONE summary: `receipts: hooks inactive — <reason>` (`/update-ai`, then a new session,
+     brings them). Do not edit `.claude/settings.json` mid-task.
+
 1. **Run the deterministic transition** — ONE call moves in-progress → done AND removes the IN PROGRESS bullet (restoring `- (none)` when empty), then self-lints. It never adds a DONE bullet — `$BACKLOG_ROOT/done/` is the source of truth:
 
    ```bash
@@ -915,7 +1030,7 @@ steps; do not shorten it on the assumption they can read the file later.
    **Fix Summary:** 1–3 sentences summarizing what changed and why.
 
    **Quality gates:**
-   - Compile check: <pass|skipped (worktree mode — no Editor, no .sln)|skipped (all 3 methods unavailable)>
+   - Compile check: <pass|skipped (worktree mode — no Editor, no .sln)|skipped (all 3 methods unavailable)|skipped (baseline does not compile: <N> errors without the diff — <first cause>)>
    - Code review: <pass|warn|skipped (XS tier)> (rounds used: 1|2) [tool: codegraph|grep-fallback|n/a]
    - Performance review: <pass|warn|skipped (not perf-sensitive)|skipped (XS tier)> (rounds used if spawned) [tool: codegraph|grep-fallback|n/a]
    - Security review: <pass|warn|skipped — no sensitive files> (rounds used if spawned) [tool: codegraph|grep-fallback|n/a]
@@ -1202,7 +1317,7 @@ gameplay verification. In current mode drop that line (STEP 5b already compiled)
 - **Subagents are stateless across invocations.** Each spawn receives a fresh prompt with the diff and task spec. Do not assume they remember previous rounds.
 - **Preflight is a deterministic guard, not a replacement for reviewers.** Only auto-fix findings with `confidence=definite`; findings with `confidence=contextual` must go into the reviewer/qa prompt.
 - **Delta diff is only used for fix rounds.** The initial review and final QA/preflight must still have the full staged context to avoid missing side effects.
-- **Spawn reviewers in parallel** when more than one of code-reviewer / performance-reviewer / security-auditor is needed — one tool-use block, multiple Agent calls. DO NOT run sequentially (waste of time).
+- **Spawn gates in parallel** — one tool-use block, multiple Agent calls: every reviewer the diff needs (code-reviewer / performance-reviewer / security-auditor) plus, for M/L, the qa-verifier (6d). DO NOT run them sequentially (waste of time). A qa-verifier re-spawn (7a) happens only after the diff changed (6e).
 - **Batch independent lookups for the whole run, not only STEP 4.** Fix rounds and debugging repeat the exploration pattern: when you need several reads / greps / CodeGraph lookups whose inputs you already know, send them as parallel calls in one message (rule in STEP 4c).
 - **Never end the turn to wait.** The loop runs `claude -p`: the end of your turn is the end of the iteration — a background job's completion (Bash `run_in_background`, `Monitor`, a background Agent) cannot reliably wake it again, and the task is stranded in `in-progress/` (seen in practice: an iteration that ended with "Waiting for the Editor recompile to finish." → silent end). Every wait — recompile, asset import, bundle build, play-mode boot, reviewer — happens in the foreground: Bash `sleep ≤10` between `unity_editor_state` / file polls (chain several calls for long waits), Agent calls with `run_in_background: false`. The turn ends only with the STEP 10 report or a stop token. The controller answers a silent end with a recovery iteration (`SILENT_END`, 1f); with `-NoSelfHeal` it resumes once (`SILENT_RETRY`) and then stops (`SILENT_FAIL`).
 - **Autonomous decision policy.** Inside a loop iteration nobody is there to answer, so a decision is never a reason to stop or to end with a question:

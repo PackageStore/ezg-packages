@@ -385,7 +385,7 @@
       <text class="sv-gtitle" x="506" y="508">◆ REVIEW</text>
       <text class="sv-fix" x="806" y="505" text-anchor="end">↻ ×2</text>
       <text class="sv-gsub" x="506" y="527">preflight script bắt lỗi tất định trước, miễn phí</text>
-      <text class="sv-gsub" x="506" y="543">rồi code + perf? + security? — spawn song song</text>
+      <text class="sv-gsub" x="506" y="543">rồi code + perf? + security? + qa (M/L) — song song</text>
       <path class="sv-exit" d="M820 498 H852" marker-end="url(#mR)"/>
       <path class="sv-exit" d="M820 524 H852" marker-end="url(#mR)"/>
       <path class="sv-exit" d="M820 550 H852" marker-end="url(#mR)"/>
@@ -664,7 +664,7 @@ python3 .claude/scripts/project_profile.py sourceRoot <span class="c"># một ke
         <h3><span class="n">1</span>PICK <span class="chip script">backlog-ops.py pick</span></h3>
         <ul>
           <li>Lấy task <b>đầu</b> hàng TODO — không chọn lọc, không ưu tiên. Thứ tự ưu tiên: task <b>ship-pending</b> (đã DONE nhưng run chết trước khi commit → commit nó trước, để task sau không <code>git add -A</code> cuốn mất) → task <code>in-progress</code> dở dang → TODO.</li>
-          <li><b>Resume không mù:</b> <code>backlog-ops.py resume NNN</code> nhận lại claim của run đã chết (hết quota, crash, watchdog) và in <code>partial_work</code> — file đổi từ lúc <code>start</code>, tách khỏi dirt có sẵn — cùng checkpoint journal. Agent đọc diff dở rồi làm <b>tiếp</b>, không làm lại từ đầu; mọi cổng chạy lại.</li>
+          <li><b>Resume không mù:</b> <code>backlog-ops.py resume NNN</code> nhận lại claim của run đã chết (hết quota, crash, watchdog) và in <code>partial_work</code> — file đổi từ lúc <code>start</code>, tách khỏi dirt có sẵn — cùng checkpoint journal. Agent đọc diff dở rồi làm <b>tiếp</b>, không làm lại từ đầu. Cổng đã pass trên <b>đúng</b> diff đang stage + HEAD + định nghĩa gate hiện tại (reviewer, override, _GUARDRAILS, PolishRules, profile, rules) thì dùng lại (<code>checkpoint --reused</code>, script tự kiểm); còn lại chạy lại, smoke luôn chạy lại.</li>
           <li><b>Một consumer / clone:</b> loop giữ lease (iteration mang <code>BACKLOG_LOOP_TOKEN</code>); task mang claim của process agent đang làm. <code>/run-backlog</code> chạy tay khi loop sống → <b>LOOP_BUSY</b>; session khác đụng task đang có chủ → <b>TASK_BUSY</b> — exit 4, không đổi gì.</li>
           <li>Exit 2 = hàng rỗng → ghi <b>PAUSED</b>, loop dừng. Exit 3 = chưa <code>init</code> → init rồi pick lại.</li>
           <li>Task có <code>**Requires:** unity-editor</code> → probe Editor, retry ~4 lần/20s (một lần im lặng có thể chỉ là domain-reload). Editor chết: còn task headless khác → <code>defer</code> task này xuống cuối hàng và <b>loop chạy tiếp</b>; mọi task đều cần Editor → <b>EDITOR_REQUIRED</b>, dừng.</li>
@@ -693,6 +693,7 @@ python3 .claude/scripts/project_profile.py sourceRoot <span class="c"># một ke
         <ul>
           <li>3 tier, <b>dừng ở tier đầu tiên chạy được</b>: Unity MCP (instant) → <code>dotnet build</code> (~10–40s) → Unity batchmode (~60–180s).</li>
           <li>Còn lỗi sau 2 round sửa → <b>COMPILE_BLOCKED</b>.</li>
+          <li><b>Baseline trước</b> (tier 2/3): có <code>error CS</code> → chạy lại tier đó khi không có diff (stash). Lỗi vẫn còn (thiếu package / Library / SDK) = checkout tự nó không build được → <b>skip có ghi chú</b> + bước kiểm tay "Compile in the Unity Editor"; chỉ lỗi do diff thêm vào mới vào vòng sửa — lỗi có sẵn không bao giờ thành COMPILE_BLOCKED.</li>
         </ul>
       </div>
 
@@ -700,7 +701,7 @@ python3 .claude/scripts/project_profile.py sourceRoot <span class="c"># một ke
         <h3><span class="n">CỔNG 2</span>REVIEW <span class="chip script">preflight</span> <span class="chip agent">code</span> <span class="chip agent">perf?</span> <span class="chip agent">security?</span> <span class="chip plain">↻ ×2</span></h3>
         <ul>
           <li><b>Preflight tất định chạy trước</b> (miễn phí, bắt <code>DateTime.Now</code>, coroutine mới, <code>PlayerPrefs</code>, direct Supabase write, credential…): diff rỗng → <b>NO_CHANGES</b>; critical không sửa nổi → <b>PREFLIGHT_BLOCKED</b>.</li>
-          <li>Rồi spawn reviewer <b>song song, theo tier</b> (xem tab Tra cứu): code-reviewer luôn (trừ XS) · performance-reviewer nếu diff chạm hot-path (Update/Instantiate/LINQ/pool/LoopListView2) · security-auditor nếu <b>$SENSITIVE</b> (Backend*/Purchase*/IAP*/Auth*/Leaderboard*/AntiCheat*, credential, ghi currency qua RewardManager — save tiến độ thuần <b>không</b> tính).</li>
+          <li>Rồi spawn reviewer <b>song song, theo tier</b> (M/L: qa-verifier của cổng 3 spawn <b>cùng block</b>; xem tab Tra cứu): code-reviewer luôn (trừ XS) · performance-reviewer nếu diff chạm hot-path (Update/Instantiate/LINQ/pool/LoopListView2) · security-auditor nếu <b>$SENSITIVE</b> (Backend*/Purchase*/IAP*/Auth*/Leaderboard*/AntiCheat*, credential, ghi currency qua RewardManager — save tiến độ thuần <b>không</b> tính).</li>
           <li>Reviewer chặn → tự sửa ×2 → còn chặn = <b>REVIEW_BLOCKED</b>.</li>
         </ul>
       </div>
@@ -709,6 +710,7 @@ python3 .claude/scripts/project_profile.py sourceRoot <span class="c"># một ke
         <h3><span class="n">CỔNG 3</span>VERIFY <span class="chip agent">qa-verifier</span> <span class="chip plain">chỉ M/L · ↻ ×2</span></h3>
         <ul>
           <li>Đối chiếu <b>từng dòng "Tiêu chí hoàn thành"</b> trong spec với diff — đúng convention chưa đủ, phải đúng yêu cầu; không tiêu chí nào được lặng lẽ bỏ qua. Xuất <code>manual_verify_steps</code> cho dev.</li>
+          <li>Spawn ngay ở cổng 2, song song với reviewer — input của nó (spec, preflight, diff, verdict <code>ui-visual-reviewer</code> từ STEP 5.0) không chờ reviewer nào. Reviewer chặn rồi sửa làm đổi diff → verdict qa bỏ, spawn lại trên diff cuối.</li>
           <li>Fail sau 2 round → <b>VERIFY_BLOCKED</b>. Cuối bước: preflight chốt lần cuối. XS/S bỏ cổng này (manual-verify lấy thẳng từ spec).</li>
         </ul>
       </div>
@@ -725,6 +727,7 @@ python3 .claude/scripts/project_profile.py sourceRoot <span class="c"># một ke
       <div class="card">
         <h3><span class="n">8–10</span>DONE → SHIP → REPORT <span class="chip script">backlog-ops.py done · lint</span></h3>
         <ul>
+          <li><b>Receipt trước:</b> <code>gate-receipts.py verify</code> — mỗi cổng bắt buộc phải có receipt do hook <code>SubagentStop</code> (<code>.claude/settings.json</code>) ghi vào <code>.git/backlog/runs/receipts/</code>; lời tự khai của orchestrator không tính. Thiếu → chạy cổng đó, vẫn thiếu → <b>REVIEW_BLOCKED</b>. Hook chưa chạy trong phiên (settings cũ, phiên mở trước khi có hook) → luật cũ + một dòng ghi chú. Codex/Gemini không có hook → không kiểm.</li>
           <li><b>DONE:</b> script chuyển in-progress → done; orchestrator viết summary: fix summary, verdict từng cổng, mode, manual_verify_steps <b>y nguyên</b>.</li>
           <li><b>SHIP:</b> style <code>/push-in-session</code> (chỉ file của task, <code>&lt;prefix&gt; Tag: &lt;subject&gt;</code>, <b>không trailer</b>) → ngay trước <code>git commit</code> ghi tree đã stage (<code>checkpoint NNN --step commit --tree</code>) → commit + <code>git push</code> thẳng nhánh làm việc, rồi <code>backlog-ops.py shipped NNN --commit &lt;sha&gt;</code> đóng claim. Run chết giữa commit và <code>shipped</code> → lần sau nhận ra commit qua tree, không commit lại. <b>Không tạo PR</b>. Backlog nằm trong <code>.git/</code> nên không dính commit.</li>
           <li><b>REPORT:</b> bản giao <b>duy nhất</b> cho dev (DONE summary không theo commit): file đã đổi, commit, verdict + số round mỗi cổng, và <b>MANUAL VERIFY REMINDER</b> đánh số — worktree mode thì bước 1 luôn là <code>/compile-check</code>.</li>

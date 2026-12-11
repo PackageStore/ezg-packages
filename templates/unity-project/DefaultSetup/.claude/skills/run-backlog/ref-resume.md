@@ -48,7 +48,14 @@ Never resume blind — the previous attempt usually left real work behind.
    - `commits_since_start` — commits that landed after `start` (a STEP 2b merge, the dev's
      own commits). Read them before assuming the base is unchanged.
    - `checkpoints` / `last_checkpoint` + `guidance` — how far the dead attempt got.
-3. Inspect the partial work BEFORE writing anything: `git diff -- <paths>`,
+3. First `git stash list --format='%gd %gs' | grep -F 'run-backlog-baseline-<NNN>-'`: an entry
+   means an attempt stopped inside the STEP 5b compile baseline with the work set aside —
+   restore it exactly as 5b steps 4–5 do, without judging what the work tree holds now: park
+   all of it in a `run-backlog-baseline-leftover-<NNN>-<time>` entry (when 5b step 4's status
+   command prints anything), then pop the task's entry, found by its message, with
+   `--index`; name the leftover entry in the DONE summary + manual verify steps (5b step 5).
+   Then run `resume` again so `partial_work` shows the work.
+   Inspect the partial work BEFORE writing anything: `git diff -- <paths>`,
    `git diff --cached -- <paths>`, and read each untracked file. Then follow `guidance`:
    - nothing survived → a fresh start from STEP 4;
    - no `implemented` checkpoint → **continue** the implementation from the partial diff
@@ -56,8 +63,40 @@ Never resume blind — the previous attempt usually left real work behind.
      never revert it or re-implement from scratch;
    - `implemented` or later → the implementation was complete: re-check it against the
      completion criteria, then continue at STEP 5a.
-4. **Every gate from STEP 5b on runs again** — a dead attempt's verdicts are not trusted
-   (the diff may have changed after them). Checkpoints are re-recorded as you go.
+4. **Gates: reuse what `resume` proved, re-run the rest.** Every `checkpoint` entry carries
+   the staged tree, its HEAD and a hash of the gate inputs it was judged against (the
+   reviewer agents + their project overrides, `_GUARDRAILS.md`, PolishRules, the project
+   profile, `.claude/rules/*.md`, the preflight, and this task's spec — its file without the
+   `## Block report` / `## Resume notes` / `## Autonomous decisions` / `## Parked` sections a
+   run appends). `resume` compares them
+   with the tree as it is now and returns `reusable_gates` (a subset of `compile`, `preflight`,
+   `review`, `qa`; `smoke` is never in it — it observes the live Editor — and neither is a
+   `compile` that was only skipped). Nothing is reusable while the work tree holds unstaged
+   edits or untracked files beyond the dirt the task started with (`reuse_blocked` names
+   them): the staged diff the gates judged is then not what STEP 9 would commit. In a loop
+   iteration, a `review` / `qa` whose attempt left no iteration log is not listed either (the
+   loop's receipt check reads that log):
+   - **Record each listed gate immediately**, before any `git add` or edit:
+     `python3 .claude/scripts/backlog-ops.py checkpoint <NNN> --step <gate> --reused`. The
+     script re-checks the tree and refuses (exit 1) if anything moved — then that gate
+     simply runs again. Never argue with a refusal and never pass `--reused` for a gate the
+     list did not name.
+   - A reused `review` / `qa` keeps its fix-round count (the verdict carried over is the one
+     that passed) and its subagents are not spawned again; the receipt checks (STEP 8.0, the
+     loop runner) follow it back to the attempt that really spawned them
+     (`backlog-ops.py receipts`), so nothing is "claimed".
+   - Only one of the two reused (M/L): `review` reused, `qa` not → at 6d spawn the
+     **qa-verifier on its own** (no reviewer — their verdict carried over); 7b reads it.
+     `qa` reused, `review` not → 6d spawns the reviewers only, **not** the qa-verifier: the
+     carried-over qa verdict stands unless a review fix round changes the diff, which voids it
+     (next bullet) — then 7a re-spawns it on the final diff, as after any 6e fix round.
+   - Everything NOT listed — and always `smoke` — runs again from STEP 5b onward in order; a
+     dead attempt's unlisted verdicts are not trusted (the diff may have changed after them).
+     Checkpoints are re-recorded as you go.
+   - Reuse holds only for the work `resume` saw. When you edit it afterwards (a 1f fix, a fix
+     round of a gate that runs again), every reused gate after that point in the order
+     compile → preflight → review → qa runs again: a 1f fix made before the gates voids them
+     all, and a reused `qa` is void exactly like a 6d qa verdict whose diff changed (STEP 6e).
 5. The DONE summary records `**Attempts:** <attempt> (resumed from <last checkpoint or "start">)`.
 6. A dead attempt may have left the Editor busy: before any Unity work, poll `unity_editor_state`
    and stop play mode if it is still playing (a run that died mid-smoke leaves it on).
@@ -87,7 +126,9 @@ the attempt (`AGENT_RECOVERY_ATTEMPT=<n>/<max>`).
    | `WATCHDOG_KILL` / `SILENT_END` / `ITERATION_FAILED` | The run hung or ended its turn early. Same task, smaller steps: no background waits, foreground polls only, checkpoint (1e) before `AGENT_ITERATION_DEADLINE`. If a single step (a bake, a bot session, a bundle build) cannot fit, run it in slices across checkpoints. |
    | `BASE_MERGE_CONFLICT` (worktree) | Resolve the conflicts on the agent branch (keep both sides' intent; the base wins on files the task does not touch), commit the merge, continue. |
 3. **Every gate gets a fresh budget** in this iteration (2 fix rounds each) and runs again in
-   full — the dead attempt's verdicts are not trusted.
+   full — the dead attempt's verdicts are not trusted, except those `resume` proved still hold
+   (1d step 4: same diff, HEAD and gate inputs, nothing unstaged beside it — void once you edit
+   the work before them).
 4. **Never weaken a gate to get past it.** No deleting or loosening completion criteria,
    tests, preflight rules or reviewer definitions; no skipping a mandatory reviewer; no
    `--no-verify`; no `#pragma warning disable` to silence a finding. A recovery that

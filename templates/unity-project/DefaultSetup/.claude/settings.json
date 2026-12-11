@@ -26,6 +26,48 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/.claude/scripts/gate-receipts.py\" hook 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/scripts/backlog-backup.py\" hook 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/.claude/scripts/backlog-backup.py\" hook 2>/dev/null || py \"$CLAUDE_PROJECT_DIR/.claude/scripts/backlog-backup.py\" hook 2>/dev/null || true",
+            "timeout": 60
+          }
+        ]
       }
     ]
   }

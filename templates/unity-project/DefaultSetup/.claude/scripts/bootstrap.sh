@@ -56,7 +56,7 @@ if [ -z "$PY" ]; then
 fi
 
 # --- 1. link view -----------------------------------------------------------
-note "[1/7] Link view"
+note "[1/8] Link view"
 sync_script=""
 for candidate in "$SCRIPT_DIR"/sync-to-*.sh; do
   [ -f "$candidate" ] && { sync_script="$candidate"; break; }   # first match wins
@@ -73,7 +73,7 @@ note ""
 # `git init`-ed yet cannot have one. A project generated from the base template is
 # exactly that case, and initialising is the only sensible answer — an empty repo
 # with no commits and no remote is trivially undone (`rm -rf .git`).
-note "[2/7] Git repository"
+note "[2/8] Git repository"
 if git rev-parse --git-dir >/dev/null 2>&1; then
   note "  OK  already a git repository"
 else
@@ -83,11 +83,19 @@ fi
 note ""
 
 # --- 3. backlog -------------------------------------------------------------
-note "[3/7] Backlog"
+note "[3/8] Backlog"
 if [ -n "$PY" ] && git rev-parse --git-dir >/dev/null 2>&1; then
   "$PY" "$SCRIPT_DIR/backlog-ops.py" init >/dev/null || fail "backlog-ops.py init failed"
   BACKLOG_ROOT="$(git rev-parse --git-common-dir)/backlog"
   note "  OK  $BACKLOG_ROOT"
+  # Off-machine copy: the backlog is never committed, so a dead disk would take it along. The Stop
+  # hook shipped in .claude/settings.json runs backlog-backup.py after every Claude Code turn and
+  # pushes a changed backlog to backlog/<dev> on origin. Check only — settings.json belongs to the
+  # base and is never written here; on an empty backlog it also says when the remote already holds
+  # this developer's one (new machine -> `backlog-backup.py restore`). Never fatal.
+  if [ -f "$SCRIPT_DIR/backlog-backup.py" ]; then
+    "$PY" "$SCRIPT_DIR/backlog-backup.py" install --check </dev/null 2>&1 | sed 's/^/  /'
+  fi
 else
   fail "skipped (needs python3 + a git repository)"
 fi
@@ -99,7 +107,7 @@ note ""
 # the developer should produce and review deliberately. Neither case is fatal —
 # a project without UI prefabs is a perfectly good state, and bootstrap that
 # reports INCOMPLETE for it would train everyone to ignore the exit code.
-note "[4/7] UI kit"
+note "[4/8] UI kit"
 KIT_STATE=""
 if [ -n "$PY" ]; then
   KIT_STATE="$("$PY" "$SCRIPT_DIR/ui-kit-sync.py" --check 2>/dev/null \
@@ -125,7 +133,7 @@ note ""
 # never shipped by the template — only ArtStyle.template.md is, so a template update
 # can never overwrite a filled-in style guide. Copy the frame when the project has
 # none; an unfilled one is a next-step note, not a failure.
-note "[5/7] Art style"
+note "[5/8] Art style"
 DOCS_DIR="$(cd "$SCRIPT_DIR/../docs" 2>/dev/null && pwd)"
 ART_STATE=""
 if [ -n "$DOCS_DIR" ] && [ -f "$DOCS_DIR/ArtStyle.md" ]; then
@@ -149,7 +157,7 @@ note ""
 # ships only QaProfile.template.md, so a template update can never overwrite it. Copy the
 # frame when the project has none; the real values come from
 # `qadevice.py profile init` (it scans the repo), which is a next-step note, not a failure.
-note "[6/7] QA profile"
+note "[6/8] QA profile"
 QA_STATE=""
 if [ -n "$DOCS_DIR" ] && [ -f "$DOCS_DIR/QaProfile.md" ]; then
   if grep -q '^\*\*Status:\*\* template' "$DOCS_DIR/QaProfile.md"; then
@@ -177,7 +185,7 @@ note ""
 # docs/CLAUDE_PROJECT.template.md is. Copy the frame to the repo root when there is
 # none, so the import always resolves; an unfilled one is a next-step note, not a
 # failure. An existing file is never touched.
-note "[7/7] Project instructions"
+note "[7/8] Project instructions"
 PROJ_DOC="$REPO_ROOT/CLAUDE_PROJECT.md"
 PROJ_STATE=""
 if [ -f "$PROJ_DOC" ]; then
@@ -192,6 +200,58 @@ elif [ -n "$DOCS_DIR" ] && [ -f "$DOCS_DIR/CLAUDE_PROJECT.template.md" ]; then
     || fail "could not create CLAUDE_PROJECT.md"
 else
   note "  --  no CLAUDE_PROJECT.template.md in this setup — skipped"
+fi
+note ""
+
+# --- 8. Code index ----------------------------------------------------------
+# CodeGraph is optional-but-load-bearing: agents query it first and fall back to
+# Grep/Read without it, so a missing index costs tokens and precision, never
+# correctness. Its db (.codegraph/) is gitignored, so every machine builds its own:
+# `init` the first time, `sync` after that. Never fatal, and never able to stall
+# bootstrap — this also runs unattended inside the template build (no terminal):
+# the CLI gets no stdin, and its whole process tree is stopped after
+# CODEGRAPH_TIMEOUT_S. Installing the CLI stays with codegraph-doctor.sh --fix.
+note "[8/8] Code index (CodeGraph)"
+CODEGRAPH_TIMEOUT_S=300
+# The runner is the same Python in bootstrap.ps1: exit code of the command, 124 = stopped.
+run_bounded() {
+  "$PY" - "$@" <<'PYEOF'
+import os, signal, subprocess, sys
+limit, cmd = float(sys.argv[1]), sys.argv[2:]
+nt = os.name == 'nt'
+try:
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=not nt)
+except OSError:
+    sys.exit(127)
+try:
+    sys.exit(p.wait(timeout=limit))
+except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+    if nt:
+        subprocess.call(['taskkill', '/F', '/T', '/PID', str(p.pid)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+    sys.exit(124 if isinstance(exc, subprocess.TimeoutExpired) else 130)
+PYEOF
+}
+if ! command -v codegraph >/dev/null 2>&1; then
+  note "  --  codegraph not on PATH — agents run in Grep/Read fallback (install: bash .claude/scripts/codegraph-doctor.sh --fix)"
+elif [ -z "$PY" ]; then
+  note "  --  skipped (needs python3 to run codegraph with a time limit)"
+else
+  if [ -f "$REPO_ROOT/.codegraph/codegraph.db" ]; then
+    CG_VERB="sync"; note "  OK  index present — refreshing it (codegraph sync)"
+  else
+    CG_VERB="init"; note "  NEW building the index (codegraph init, one-off)"
+  fi
+  run_bounded "$CODEGRAPH_TIMEOUT_S" "$(command -v codegraph)" "$CG_VERB"
+  case $? in
+    0)   ;;
+    124) note "  WARN codegraph $CG_VERB still running after ${CODEGRAPH_TIMEOUT_S}s — stopped; run it by hand" ;;
+    *)   note "  WARN codegraph $CG_VERB failed — run it by hand to see why" ;;
+  esac
 fi
 note ""
 

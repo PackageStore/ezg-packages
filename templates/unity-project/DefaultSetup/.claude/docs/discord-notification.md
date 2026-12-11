@@ -90,7 +90,8 @@ Committed `abc1234` to `main`, pushed - next: …          ← commit + trạng 
 - Thông báo không ping ai (`allowed_mentions` rỗng), kể cả khi log có `@everyone`.
 - Danh sách sự kiện + màu/biểu tượng: khối `case` trong `notify.sh` (twin `switch` trong `notify.ps1`) —
   `TASK_COMPLETED`, `BACKLOG_EMPTY`, các `*_BLOCKED`, `TASK_RECOVERING`, `TASK_PARKED`, `PARKED_ONLY`,
-  `LIMIT_WAIT`, `BUSY_WAIT`, `EDITOR_RECOVERY`, `API_RETRY`, `SILENT_RETRY`, `TASK_CHECKPOINTED`,
+  `LIMIT_WAIT`, `BUSY_WAIT`, `EDITOR_RECOVERY`, `UNITY_RAM_RESTART` / `UNITY_RAM_RESTART_FAILED` /
+  `UNITY_RAM_RESTART_SKIPPED` / `UNITY_RAM_GUARD_TIMEOUT` (Unity RAM guard), `API_RETRY`, `SILENT_RETRY`, `TASK_CHECKPOINTED`,
   `CHECKPOINT_LIMIT`, `GATE_RECEIPT_MISSING`, `AUDIT_DONE`, `MANUAL_INTERVENTION`, `CLI_ERROR`…
 - `/campaign` và `/campaign-simple` (§ Campaign của [backlog-system.md](backlog-system.md)) gửi thêm
   `CAMPAIGN_STARTED`, `CAMPAIGN_PHASE_PLANNED`, `CAMPAIGN_PHASE_DONE`, `CAMPAIGN_WAITING`, `CAMPAIGN_STUCK`,

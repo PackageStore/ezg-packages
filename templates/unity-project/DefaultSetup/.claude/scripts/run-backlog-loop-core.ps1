@@ -22,6 +22,18 @@
 #   run-backlog-loop-codex.ps1   -> Codex wrapper  (reasoning effort = high)
 #   run-backlog-loop-gemini.ps1  -> Gemini wrapper (default model + thinking-by-tier)
 #   direct:  run-backlog-loop-core.ps1 -Provider claude|codex|gemini
+#
+# Environment:
+#   BACKLOG_UNITY_RAM_LIMIT_GB - Current mode only: before every agent session the
+#     loop runs unity-ram-guard.ps1, which restarts this project's Unity Editor
+#     (the /restart-unity skill's restart-unity.ps1: -NoLaunch = forced kill, no save,
+#     then -OpenOnly = reopen with -ignoreCompilerErrors) when the Editor and its own
+#     processes hold at least this many GB of private memory, then
+#     waits for the new Editor's Unity MCP bridge. Unset or empty = 10, 0 = off,
+#     decimals allowed, anything else = a warning and 10. Every wrapper above
+#     inherits it. Example:
+#       $env:BACKLOG_UNITY_RAM_LIMIT_GB = "12"; .\run-backlog-loop-claude.ps1
+#     Mirrors run-backlog-loop.sh.
 
 [CmdletBinding()]
 param(
@@ -54,6 +66,14 @@ param(
     # own consecutive budget (backoff 30s doubling), then the loop stops. Mirrors
     # --max-quota-retries in run-backlog-loop.sh.
     [int]$MaxQuotaRetries = 5,
+    # "OAuth session expired and could not be refreshed" is NOT bad credentials
+    # either: every claude process on the machine shares one OAuth login, and when
+    # its access token expires the first process to refresh it rotates the refresh
+    # token - a process refreshing at the same moment is left holding the old one
+    # and dies. A fresh process reads the refreshed login and runs on with no
+    # re-login. Retried with its own consecutive budget (30s, 60s ...), then the
+    # loop stops. Mirrors --max-auth-refresh-retries in run-backlog-loop.sh.
+    [int]$MaxAuthRefreshRetries = 2,
 
     # --- Self-heal (default ON) ------------------------------------------------
     # A blocked (COMPILE/PREFLIGHT/REVIEW/VERIFY/RUNTIME_BLOCKED, NO_CHANGES,
@@ -274,6 +294,10 @@ $env:AGENT_WORKDIR = $WorkDir
 # Windows cp1252 console codec that crashes AFTER the mutation, so a transition
 # looks failed when it happened. UTF-8 mode for every Python this loop starts.
 $env:PYTHONUTF8 = "1"
+# Which CLI runs the iterations: gate-receipts.py verify checks receipts for Claude Code
+# only (Codex / Gemini have no receipt hooks), even when this loop was started from a
+# Claude Code session whose environment it inherited.
+$env:BACKLOG_AGENT_PROVIDER = $Provider
 
 # Current mode shares the checkout with the developer. The agent stages with
 # `git add -A` for review, so anything uncommitted at this moment lands in the first
@@ -484,18 +508,26 @@ function Get-CheckpointLine {
 #   terminal_reason=api_error  "Connection closed mid-response"   transport break -> retry
 #   result="API Error: Overloaded"                                529             -> retry
 #   result="Failed to authenticate. API Error: 401 ..."                           -> STOP
+#   result="Failed to authenticate: OAuth session expired and could not be refreshed"
+#          lost the shared-login refresh race to another claude process
+#          -> retry with a fresh process (own budget)
 #   result="You're out of extra usage - resets <time>"                            -> STOP
 #   result="Your organization has disabled Claude subscription access ..." (403
 #          oauth_not_allowed_for_organization) org quota ran dry -> retry (own budget)
 #
-# Only the first two are worth another attempt. Retrying an exhausted quota burns
+# Only the first two are worth an open-ended retry. Retrying an exhausted quota burns
 # what is left against a wall, and retrying bad credentials cannot fix them - both
-# must keep the original break behaviour. Keep in lockstep with
-# claude_failure_class() in run-backlog-loop.sh.
+# must keep the original break behaviour. The OAuth refresh race and the org quota
+# get a small budget of their own. Keep in lockstep with claude_failure_class() in
+# run-backlog-loop.sh.
 function Get-ClaudeFailureClass {
     param([string]$LogPath)
 
-    # Kind: usage (wait for the reset) | quota (retry, own budget) | auth (stop) |
+    # Same words as AUTH_REFRESH_PATTERN in run-backlog-loop.sh.
+    $authRefreshPattern = "OAuth session expired|OAuth token has expired"
+
+    # Kind: usage (wait for the reset) | quota (retry, own budget) |
+    # auth_refresh (retry with a fresh process, own budget) | auth (stop) |
     # transient (retry) | unknown.
     $verdict = @{ Transient = $false; Kind = "unknown"; Reason = "unclassified non-zero exit"; ResultText = "" }
     $logContent = Get-Content $LogPath -Raw -ErrorAction SilentlyContinue
@@ -525,6 +557,12 @@ function Get-ClaudeFailureClass {
         [string]$resultObj.api_error_code -eq "oauth_not_allowed_for_organization") {
         $verdict.Kind = "quota"
         $verdict.Reason = "org quota exhausted - organization has disabled Claude subscription access (403)"
+        return $verdict
+    }
+    # Before the generic auth match: this one also reads "Failed to authenticate".
+    if ($resultText -match $authRefreshPattern) {
+        $verdict.Kind = "auth_refresh"
+        $verdict.Reason = "OAuth session expired and could not be refreshed - another claude process refreshed the shared login first"
         return $verdict
     }
     if ($resultText -match "Invalid authentication credentials|Failed to authenticate") {
@@ -940,6 +978,106 @@ function Invoke-EditorRecovery {
     $stateFile = Join-Path $BacklogRoot "state"
     if (Test-Path -LiteralPath $stateFile) { Remove-Item -LiteralPath $stateFile -ErrorAction SilentlyContinue }
     return $true
+}
+
+# Unity RAM guard (Current mode): before every agent session, unity-ram-guard.ps1
+# measures this project's Editor (private memory of the Editor and its own child processes) and, at
+# or above BACKLOG_UNITY_RAM_LIMIT_GB (default 10), restarts it with the /restart-unity
+# skill's restart-unity.ps1 and waits for the new Editor's MCP bridge, so the task
+# starts on a fresh Editor. It never stops the loop: whatever the guard reports, the
+# task starts (the skill's Editor probes cope with a missing Editor as they always
+# did). Worktree mode never touches the dev's own Editor. Mirrors unity_ram_guard in
+# run-backlog-loop.sh.
+$UnityRamGuardScript = Join-Path $PSScriptRoot "unity-ram-guard.ps1"
+# The guard bounds itself (boot wait 600s, 60s per process query); this is the outer
+# net for anything under it that hangs anyway, so the loop can never stall here.
+$UnityRamGuardTimeoutSec = 1200
+$script:unityRamGuardSkipNotified = $false
+
+# The whole text of a file another process is still writing ("" when unreadable).
+function Read-SharedText {
+    param([string]$Path)
+    try {
+        $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try { return (New-Object System.IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Dispose() }
+    } catch { return "" }
+}
+
+# Logs the guard's lines past $Shown as they arrive (a half-written last line waits
+# for the next call unless -Final); returns how many lines are now shown.
+function Write-UnityRamGuardLines {
+    param([string]$Path, [int]$Shown, [System.Collections.ArrayList]$Lines, [switch]$Final)
+    $parts = @((Read-SharedText $Path) -split "\r?\n")
+    $complete = if ($Final) { $parts.Count } else { $parts.Count - 1 }
+    for ($i = $Shown; $i -lt $complete; $i++) {
+        $line = ([string]$parts[$i]).TrimEnd()
+        if (-not $line.Trim()) { continue }
+        $color = if ($line -match 'WARNING|SKIPPED|FAILED|could not') { "Yellow" } else { "Gray" }
+        Write-Log $line $color
+        [void]$Lines.Add($line)
+    }
+    return [Math]::Max($Shown, $complete)
+}
+
+function Invoke-UnityRamGuard {
+    param([string]$TaskTitle, [string]$TaskUrl, [string]$Progress)
+    if ($Mode -ne "Current" -or -not (Test-Path -LiteralPath $UnityRamGuardScript)) { return }
+    # In %TEMP%, not $LogDir: -RedirectStandardOutput reads its path as a wildcard, so a "[" or "]" in the
+    # repo path would fail every run.
+    $outFile = Join-Path ([System.IO.Path]::GetTempPath()) ("unity-ram-guard-{0}-{1}.out" -f $PID, (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $errFile = "$outFile.err"
+    $lines = New-Object System.Collections.ArrayList
+    $code = 1
+    try {
+        $proc = Start-Process powershell.exe -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$UnityRamGuardScript`"") `
+            -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        $null = $proc.Handle   # PS 5.1: keeps ExitCode readable once the process is gone
+        $deadline = (Get-Date).AddSeconds($UnityRamGuardTimeoutSec)
+        $shown = 0
+        while (-not $proc.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $shown = Write-UnityRamGuardLines -Path $outFile -Shown $shown -Lines $lines
+        }
+        if ($proc.HasExited) {
+            $proc.WaitForExit()
+            $code = $proc.ExitCode
+        } else {
+            & taskkill /F /T /PID $proc.Id 2>$null | Out-Null
+            $code = 124
+        }
+        $shown = Write-UnityRamGuardLines -Path $outFile -Shown $shown -Lines $lines -Final
+        foreach ($errLine in ((Read-SharedText $errFile) -split "\r?\n")) {
+            if ($errLine.Trim()) { Write-Log "unity-ram-guard (stderr): $($errLine.TrimEnd())" "Yellow" }
+        }
+        if ($code -eq 124) {
+            $msg = "unity-ram-guard: TIMED OUT after ${UnityRamGuardTimeoutSec}s - stopped it; the task starts anyway"
+            Write-Log $msg "Yellow"
+            [void]$lines.Add($msg)
+        }
+    } catch {
+        $msg = "unity-ram-guard: could not run ($($_.Exception.Message))"
+        Write-Log $msg "Yellow"
+        [void]$lines.Add($msg)
+    } finally {
+        Remove-Item -LiteralPath $outFile, $errFile -ErrorAction SilentlyContinue
+    }
+    $summary = (@($lines | Where-Object { $_ -match '^unity-ram-guard: ' } | ForEach-Object { $_ -replace '^unity-ram-guard: ', '' })) -join "`n"
+    switch ($code) {
+        0 { }
+        3 { Send-Notify -EventType "UNITY_RAM_RESTART" -Task $TaskTitle -Url $TaskUrl -Details $summary -Progress $Progress }
+        4 { Send-Notify -EventType "UNITY_RAM_RESTART" -Task $TaskTitle -Url $TaskUrl -Details $summary -Progress $Progress }
+        2 { Send-Notify -EventType "UNITY_RAM_RESTART_FAILED" -Task $TaskTitle -Url $TaskUrl -Details $summary -Progress $Progress }
+        5 {
+            Write-Log "Unity RAM guard: restart skipped - the task starts anyway" "Yellow"
+            # Same cause before every task: tell the dev once per loop run, not every time.
+            if (-not $script:unityRamGuardSkipNotified) {
+                $script:unityRamGuardSkipNotified = $true
+                Send-Notify -EventType "UNITY_RAM_RESTART_SKIPPED" -Task $TaskTitle -Url $TaskUrl -Details $summary -Progress $Progress
+            }
+        }
+        124 { Send-Notify -EventType "UNITY_RAM_GUARD_TIMEOUT" -Task $TaskTitle -Url $TaskUrl -Details $summary -Progress $Progress }
+        default { Write-Log "Unity RAM guard: exit $code - the task starts anyway" "Yellow" }
+    }
 }
 
 # TODO bullets not parked in this run (what the loop can still try).
@@ -1615,6 +1753,9 @@ function Invoke-AgentInvocation {
     }
 
     $scriptTemplate = @'
+# Print mode kills background subagents (reviewers) after 600s and exits clean with
+# the task still in-progress; wait for them instead - the inactivity watchdog guards hangs.
+$env:CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0'
 $helper = @"
 using System;
 using System.Runtime.InteropServices;
@@ -2187,6 +2328,16 @@ Write-Log "=== Backlog Loop Started ===" "Cyan"
 Write-Log "Provider:        $Provider" "Gray"
 Write-Log "Repo:            $RepoRoot" "Gray"
 Write-Log "Max iterations:  $MaxIterations" "Gray"
+# The guard's effective limit, once, so a typo in BACKLOG_UNITY_RAM_LIMIT_GB shows
+# before the first task instead of silently meaning the default.
+if ($Mode -ne "Current") {
+    Write-Log "Unity RAM guard: off in Worktree mode (the only live Editor is the dev's own)" "Gray"
+} elseif (Test-Path -LiteralPath $UnityRamGuardScript) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $UnityRamGuardScript -Config 2>&1 |
+        ForEach-Object { if (([string]$_).Trim()) { Write-Log ([string]$_).TrimEnd() "Gray" } }
+} else {
+    Write-Log "Unity RAM guard: unity-ram-guard.ps1 missing - the Editor is never restarted for its memory" "Yellow"
+}
 Write-Log "Log dir:         $LogDir" "Gray"
 Write-Log "Summary log:     $summaryLog" "Gray"
 if ($AutoThinkingByTier) {
@@ -2332,6 +2483,7 @@ $completedIterations = 0
 $stopReason = "MaxIterations reached"
 $transientApiRetries = 0   # consecutive transient API blips; reset by any completed iteration
 $quotaRetries = 0          # consecutive org-quota 403s; reset by any completed iteration
+$authRefreshRetries = 0    # consecutive lost OAuth refresh races; reset by any completed iteration
 $checkpointStreak = 0      # consecutive TASK_CHECKPOINTED iterations of $checkpointTask
 $checkpointTask = ""
 # -NoSelfHeal only: one automatic resume per task after a silent end (clean exit,
@@ -2501,6 +2653,12 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
         $PromptAppendix = $PromptAppendix + "`n" + (Get-SkillRefsBlock -Pick $pick -IsRecovery $isRecovery -OutFile $refsFile)
     }
 
+    # Unity RAM guard: restart a bloated Editor before this agent session (see
+    # Invoke-UnityRamGuard). After pick, so a loop about to stop never restarts the
+    # Editor; before New-AgentInvocation, so the iteration's deadline counts from after
+    # the restart.
+    Invoke-UnityRamGuard -TaskTitle $notifyInfo.Title -TaskUrl $notifyInfo.Url -Progress $taskProgress
+
     $invocation = New-AgentInvocation `
         -ProviderName $Provider `
         -RepoRootPath $WorkDir `
@@ -2514,9 +2672,14 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
 
     $iterLog = Join-Path $LogDir "iter-$Provider-$timestamp-$($iter.ToString('000')).log"
     Write-Log "Starting $Provider (iter log: $iterLog)" "Gray"
+    # This attempt's log, journaled by backlog-ops start/resume (inherited through
+    # Start-Process): a later attempt that reuses this one's gate verdicts points the
+    # receipt check back at it.
+    $env:BACKLOG_ITER_LOG = $iterLog
 
     $iterStart = Get-Date
     $exitCode = Invoke-AgentInvocation -Invocation $invocation -LogPath $iterLog -WindowTitle (Format-WindowTitle $notifyInfo.Title)
+    Remove-Item Env:\BACKLOG_ITER_LOG -ErrorAction SilentlyContinue
     $iterDuration = (Get-Date) - $iterStart
     $completedIterations = $iter
     $durationText = $iterDuration.ToString('hh\:mm\:ss')
@@ -2596,6 +2759,24 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
             $payload = Get-IterationTokenPayload -LogFile $iterLog
             Send-Notify -EventType "CLI_ERROR" -Task $notifyInfo.Title -Url $notifyInfo.Url -Details $stopReason -Tokens $payload.Tokens -Progress $taskProgress -Duration $durationText -Breakdown $payload.Breakdown -PerModel $payload.PerModel -Cumulative $payload.Cumulative
             break
+        } elseif ($failureClass -and $failureClass.Kind -eq "auth_refresh" -and $authRefreshRetries -lt $MaxAuthRefreshRetries) {
+            # Lost the shared-login refresh race: the next claude process reads the login
+            # the winner just wrote. Same task, own budget - self-heal must not burn
+            # recoveries/parks on a task whose work is intact (resume picks it up).
+            $authRefreshRetries++
+            $backoffSec = 30 * $authRefreshRetries
+            $retryMsg = "OAuth refresh race on iteration $iter ($($failureClass.Reason)). Retry $authRefreshRetries/$MaxAuthRefreshRetries with a fresh process in ${backoffSec}s."
+            Write-Log $retryMsg "Yellow"
+            Send-Notify -EventType "API_RETRY" -Task $notifyInfo.Title -Url $notifyInfo.Url -Details $retryMsg -Progress $taskProgress -Duration $durationText
+            Start-Sleep -Seconds $backoffSec
+            $pendingRecovery = $consumedRecovery
+            continue
+        } elseif ($failureClass -and $failureClass.Kind -eq "auth_refresh") {
+            $stopReason = "$Provider stopped after $authRefreshRetries retries: $($failureClass.Reason) - the login itself is gone: run claude once and /login, then restart the loop (exit code: $exitCode). See $iterLog"
+            Write-Log $stopReason "Red"
+            $payload = Get-IterationTokenPayload -LogFile $iterLog
+            Send-Notify -EventType "CLI_ERROR" -Task $notifyInfo.Title -Url $notifyInfo.Url -Details $stopReason -Tokens $payload.Tokens -Progress $taskProgress -Duration $durationText -Breakdown $payload.Breakdown -PerModel $payload.PerModel -Cumulative $payload.Cumulative
+            break
         } elseif ($failureClass -and $failureClass.Transient -and $transientApiRetries -lt $MaxTransientApiRetries) {
             $transientApiRetries++
             # 30s, 60s, 120s ... capped at 15 min - a dropped stream usually clears on
@@ -2648,6 +2829,7 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
     # lifetime ones. The retry paths above use `continue` and deliberately skip this.
     $transientApiRetries = 0
     $quotaRetries = 0
+    $authRefreshRetries = 0
     $usageWaitedSec = 0
 
     # Post-hoc audit iteration: its outcome is reported, never gated on - the task
@@ -2792,7 +2974,21 @@ for ($iter = 1; $iter -le $MaxIterations; $iter++) {
             # Match plain tool_use JSON ("subagent_type":"x") and the escaped
             # partial-message delta form (\"subagent_type\":\"x\").
             $receiptPattern = '("|\\")subagent_type("|\\")\s*:\s*("|\\")' + [regex]::Escape($agentName)
-            if (-not (Select-String -Path $iterLog -Pattern $receiptPattern -Quiet -ErrorAction SilentlyContinue)) { $missing += $agentName }
+            if (Select-String -Path $iterLog -Pattern $receiptPattern -Quiet -ErrorAction SilentlyContinue) { continue }
+            # A resumed iteration may have REUSED a dead attempt's verdict instead of
+            # spawning the reviewer again (backlog-ops `checkpoint --reused`, skill 1d -
+            # only while the staged diff, its HEAD and the gate definitions are
+            # byte-identical, on the script's say-so). The receipt then lives in the log of
+            # the attempt that really spawned it: `receipts` names that log, and the same
+            # pattern must match there. Anything else stays missing. Mirrors reused_receipt_ok.
+            if ($taskNnn) {
+                $reusedGate = if ($agentName -eq "code-reviewer") { "review" } else { "qa" }
+                $reusedLookup = Invoke-BacklogOps @("receipts", $taskNnn, "--step", $reusedGate)
+                $reusedLog = ""
+                if ($reusedLookup.Code -eq 0 -and $reusedLookup.Json -and $reusedLookup.Json.reused -eq $true -and $reusedLookup.Json.log) { $reusedLog = [string]$reusedLookup.Json.log }
+                if ($reusedLog -and (Test-Path -LiteralPath $reusedLog) -and (Select-String -LiteralPath $reusedLog -Pattern $receiptPattern -Quiet -ErrorAction SilentlyContinue)) { continue }
+            }
+            $missing += $agentName
         }
         if ($missing.Count -gt 0) {
             $payload = Get-IterationTokenPayload -LogFile $iterLog

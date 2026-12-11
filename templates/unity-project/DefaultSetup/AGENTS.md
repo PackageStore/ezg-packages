@@ -64,7 +64,8 @@ Phần riêng của project (chi tiết: rule `base-ownership`):
 - **Subagent** `.claude/agents/<tên>.md`: khi skill bảo spawn subagent `<tên>` — phiên có tool tạo subagent
   (vd `spawn_agent`) thì giao cho subagent, lấy nội dung file agent làm chỉ dẫn kèm đúng prompt skill mô tả;
   không có thì tự làm ngay trong phiên: đọc file agent, áp đúng tiêu chí chặn của nó, trả kết quả / verdict
-  đúng format skill chờ. Không bao giờ coi một gate (review, security, QA) là đã qua khi chưa thực sự chạy nó.
+  đúng format skill chờ. Không bao giờ coi một gate (review, security, QA) là đã qua khi chưa thực sự chạy nó
+  (gate mà `resume` cho dùng lại qua `checkpoint --reused` đã chạy thật ở attempt trước).
 - Tên model trong skill / agent (`opus`, `sonnet`, `haiku`, `model:` ở frontmatter) là của Claude: bỏ qua,
   dùng model của phiên Codex.
 

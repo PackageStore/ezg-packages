@@ -61,6 +61,10 @@
 #   --max-quota-retries <n>  Retries of the org-quota 403 ("organization has disabled Claude
 #                            subscription access", oauth_not_allowed_for_organization) before
 #                            stopping, backoff 30s doubling (default: 5).
+#   --max-auth-refresh-retries <n>  Retries, each with a fresh claude process, of "OAuth session
+#                            expired and could not be refreshed" (another claude process
+#                            refreshed the shared login first) before stopping, backoff
+#                            30s, 60s ... (default: 2).
 #   --busy-wait-minutes <n>  How long to wait for another live session that owns the task
 #                            (TASK_BUSY) before stopping (default: 180).
 #   --max-editor-recoveries <n>  EDITOR_REQUIRED (current mode): Unity Editor (re)starts via
@@ -85,6 +89,17 @@
 #                                       no Editor attached. Merge the branch and run
 #                                       /compile-check yourself afterwards.
 #   -h | --help              Show this help.
+#
+# Environment:
+#   BACKLOG_UNITY_RAM_LIMIT_GB  Current mode only: before every agent session the loop runs
+#                            unity-ram-guard.sh, which restarts this project's Unity Editor
+#                            (the /restart-unity skill's restart-unity.sh: --no-launch = kill -9, no
+#                            save, then --open-only = reopen with -ignoreCompilerErrors) when the
+#                            Editor and its own processes hold at least this many GB of resident memory,
+#                            then waits for the new Editor's Unity MCP bridge. Unset or
+#                            empty = 10, 0 = off, decimals allowed, anything else = a
+#                            warning and 10.
+#                            Example: BACKLOG_UNITY_RAM_LIMIT_GB=12 .claude/scripts/run-backlog-loop.sh
 
 set -u
 
@@ -210,6 +225,14 @@ TRANSIENT_API_RETRIES=0
 # budget (backoff 30s doubling); still refused after that = really disabled -> stop.
 MAX_QUOTA_RETRIES=5
 QUOTA_RETRIES=0
+# "OAuth session expired and could not be refreshed" is NOT bad credentials either:
+# every claude process on the machine shares one OAuth login, and when its access
+# token expires the first process to refresh it rotates the refresh token — a process
+# refreshing at the same moment is left holding the old one and dies. A fresh process
+# reads the refreshed login and runs on with no re-login. Retried with its own
+# consecutive budget (30s, 60s ...); still failing = the login itself is gone -> stop.
+MAX_AUTH_REFRESH_RETRIES=2
+AUTH_REFRESH_RETRIES=0
 # Self-heal (see the header). bash 3.2 (stock macOS) has no associative arrays, so
 # the per-task maps are newline-separated "key<TAB>value" strings (kv_get / kv_set).
 SELF_HEAL=1
@@ -293,6 +316,7 @@ while [ $# -gt 0 ]; do
     --recovery-effort)  RECOVERY_EFFORT="${2:-}"; shift 2 ;;
     --max-usage-wait-minutes) MAX_USAGE_WAIT_MINUTES="${2:-}"; shift 2 ;;
     --max-quota-retries) MAX_QUOTA_RETRIES="${2:-}"; shift 2 ;;
+    --max-auth-refresh-retries) MAX_AUTH_REFRESH_RETRIES="${2:-}"; shift 2 ;;
     --busy-wait-minutes) BUSY_WAIT_MINUTES="${2:-}"; shift 2 ;;
     --max-editor-recoveries) MAX_EDITOR_RECOVERIES="${2:-}"; shift 2 ;;
     --thinking-tokens)
@@ -382,6 +406,8 @@ export AGENT_WORKDIR="$WORK_DIR"
 # backlog-ops.py prints task titles (often Vietnamese): keep every Python this loop
 # starts in UTF-8 mode so a non-UTF-8 locale can never crash it mid-transition.
 export PYTHONUTF8=1
+# Which CLI runs the iterations: gate-receipts.py verify checks receipts for Claude Code only.
+export BACKLOG_AGENT_PROVIDER=claude
 echo "Mode:        $MODE (work branch: $AGENT_BRANCH)"
 echo "Backlog:     $BACKLOG_ROOT"
 
@@ -495,9 +521,22 @@ release_lease() {
   python3 "$OPS" lock release --token "$BACKLOG_LOOP_TOKEN" >/dev/null 2>&1 || true
 }
 trap release_lease EXIT
+# The Unity RAM guard runs as a background job (see unity_ram_guard), and a background
+# job of a non-interactive shell ignores Ctrl-C: stop it with the controller, or it
+# could still restart the Editor after the loop is gone.
+UNITY_RAM_GUARD_PID=""
+UNITY_RAM_GUARD_OUT=""
+stop_unity_ram_guard() {
+  if [ -n "${UNITY_RAM_GUARD_PID:-}" ]; then
+    pkill -TERM -P "$UNITY_RAM_GUARD_PID" 2>/dev/null
+    kill -TERM "$UNITY_RAM_GUARD_PID" 2>/dev/null
+  fi
+  [ -n "${UNITY_RAM_GUARD_OUT:-}" ] && rm -f "$UNITY_RAM_GUARD_OUT"
+  return 0
+}
 # A task window that is still running keeps its own claim (its claude process owns
 # it), so stopping the controller never lets a new loop start on top of that task.
-trap 'echo; echo "Interrupted — loop lease released. A task window still running finishes its task and keeps its claim until then."; exit 130' INT TERM HUP
+trap 'stop_unity_ram_guard; echo; echo "Interrupted — loop lease released. A task window still running finishes its task and keeps its claim until then."; exit 130' INT TERM HUP
 echo "Lease:       held (pid $$) — a second loop or a hand-run /run-backlog on this clone gets LOOP_BUSY"
 
 # --- per-task prompt ------------------------------------------------------------
@@ -552,6 +591,8 @@ is_checkpointed() {
 }
 
 QUOTA_403_PATTERN='organization has disabled|oauth_not_allowed_for_organization|oauth_org_not_allowed'
+# Same words as $authRefreshPattern in Get-ClaudeFailureClass (run-backlog-loop-core.ps1).
+AUTH_REFRESH_PATTERN='OAuth session expired|OAuth token has expired'
 
 # Classify a non-zero claude iteration: transient (retry) vs fatal (stop now).
 # Grounded in the failure classes actually seen in logs/backlog-loop/:
@@ -559,13 +600,17 @@ QUOTA_403_PATTERN='organization has disabled|oauth_not_allowed_for_organization|
 #   terminal_reason=api_error  "Connection closed mid-response"   transport break -> retry
 #   result="API Error: Overloaded"                                529             -> retry
 #   result="Failed to authenticate. API Error: 401 ..."                           -> STOP
+#   result="Failed to authenticate: OAuth session expired and could not be refreshed"
+#          lost the shared-login refresh race to another claude process
+#          -> retry with a fresh process (own budget)
 #   result="You're out of extra usage - resets <time>"                            -> STOP
 #   result="Your organization has disabled Claude subscription access ..." (403
 #          oauth_not_allowed_for_organization) org quota ran dry -> retry (own budget)
 #
 # Retrying an exhausted quota burns what is left against a wall, and retrying bad
 # credentials cannot fix them, so the fatal classes are matched FIRST (they can
-# still carry an api_error terminal_reason). Prints the class reason on stdout and
+# still carry an api_error terminal_reason); the OAuth refresh race and the org
+# quota get a small budget of their own. Prints the class reason on stdout and
 # returns 0 only when the failure is transient. Keep in lockstep with
 # Get-ClaudeFailureClass in run-backlog-loop-core.ps1.
 # Pattern matches are case-insensitive, like PowerShell's -match in the .ps1 twin
@@ -586,6 +631,10 @@ claude_failure_class() {
   if printf '%s' "$result_line" | grep -Eiq "$QUOTA_403_PATTERN"; then
     printf 'org quota exhausted - organization has disabled Claude subscription access (403)'; return 1
   fi
+  # Before the generic auth match: this one also reads "Failed to authenticate".
+  if printf '%s' "$result_line" | grep -Eiq "$AUTH_REFRESH_PATTERN"; then
+    printf 'OAuth session expired and could not be refreshed - another claude process refreshed the shared login first'; return 1
+  fi
   if printf '%s' "$result_line" | grep -Eiq 'Invalid authentication credentials|Failed to authenticate'; then
     printf 'authentication failure - a retry cannot fix credentials'; return 1
   fi
@@ -598,14 +647,16 @@ claude_failure_class() {
   printf 'unclassified non-zero exit'; return 1
 }
 
-# usage | quota | auth | transient | unknown — the same classes as claude_failure_class,
-# as a word (that function runs in a $(...) subshell, so it cannot set a variable).
+# usage | quota | auth_refresh | auth | transient | unknown — the same classes as
+# claude_failure_class, as a word (that function runs in a $(...) subshell, so it
+# cannot set a variable).
 claude_failure_kind() {
   local log="$1" result_line
   result_line="$( [ -f "$log" ] && grep '"type":"result"' "$log" | tail -n1 )"
   if [ -z "$result_line" ]; then printf 'unknown'; return; fi
   if printf '%s' "$result_line" | grep -Eiq "$USAGE_LIMIT_PATTERN"; then printf 'usage'; return; fi
   if printf '%s' "$result_line" | grep -Eiq "$QUOTA_403_PATTERN"; then printf 'quota'; return; fi
+  if printf '%s' "$result_line" | grep -Eiq "$AUTH_REFRESH_PATTERN"; then printf 'auth_refresh'; return; fi
   if printf '%s' "$result_line" | grep -Eiq 'Invalid authentication credentials|Failed to authenticate'; then printf 'auth'; return; fi
   if printf '%s' "$result_line" | grep -Eiq '"terminal_reason":"api_error"|Overloaded|overloaded_error'; then printf 'transient'; return; fi
   printf 'unknown'
@@ -841,6 +892,72 @@ editor_recovery() {
   return 0
 }
 
+# Unity RAM guard (current mode): before every agent session, unity-ram-guard.sh
+# measures this project's Editor (resident memory of the Editor and its own child processes) and, at
+# or above BACKLOG_UNITY_RAM_LIMIT_GB (default 10), restarts it with the /restart-unity
+# skill's restart-unity.sh and waits for the new Editor's MCP bridge, so the task starts
+# on a fresh Editor. It never stops the loop: whatever the guard reports, the task starts
+# (the skill's Editor probes cope with a missing Editor as they always did). Worktree
+# mode never touches the dev's own Editor. Twin of Invoke-UnityRamGuard in
+# run-backlog-loop-core.ps1.
+UNITY_RAM_GUARD="$SCRIPT_DIR/unity-ram-guard.sh"
+# The guard bounds itself (boot wait 600s); this is the outer net for anything under
+# it that hangs anyway, so the loop can never stall here.
+UNITY_RAM_GUARD_TIMEOUT_SEC=1200
+UNITY_RAM_GUARD_SKIP_NOTIFIED=0
+unity_ram_guard() {
+  local out_file rc=0 deadline shown=0 total pid summary
+  [ "$MODE" = "current" ] && [ -f "$UNITY_RAM_GUARD" ] || return 0
+  out_file="$LOG_DIR_ABS/unity-ram-guard-$(date +%Y%m%d-%H%M%S).out"
+  UNITY_RAM_GUARD_OUT="$out_file"
+  bash "$UNITY_RAM_GUARD" > "$out_file" 2>&1 &
+  pid=$!
+  UNITY_RAM_GUARD_PID="$pid"   # for the INT/TERM trap
+  deadline=$(( $(date +%s) + UNITY_RAM_GUARD_TIMEOUT_SEC ))
+  # Stream its lines as they come: a restart + boot wait can take minutes.
+  while kill -0 "$pid" 2>/dev/null && [ "$(date +%s)" -lt "$deadline" ]; do
+    sleep 2
+    total="$(wc -l < "$out_file" | tr -d '[:space:]')"
+    if [ "${total:-0}" -gt "$shown" ]; then
+      sed -n "$((shown + 1)),${total}p" "$out_file" | sed '/^[[:space:]]*$/d; s/^/  /'
+      shown="$total"
+    fi
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    rc=124
+    echo "unity-ram-guard: TIMED OUT after ${UNITY_RAM_GUARD_TIMEOUT_SEC}s - stopped it; the task starts anyway" >> "$out_file"
+  else
+    wait "$pid"
+    rc=$?
+  fi
+  UNITY_RAM_GUARD_PID=""
+  tail -n +"$((shown + 1))" "$out_file" | sed '/^[[:space:]]*$/d; s/^/  /'
+  summary="$(sed -n 's/^unity-ram-guard: //p' "$out_file")"
+  rm -f "$out_file"
+  UNITY_RAM_GUARD_OUT=""
+  case "$rc" in
+    0) ;;
+    3|4) notify --event "UNITY_RAM_RESTART" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+           --details "$summary" --progress "$TASK_PROGRESS_NOTIF" ;;
+    2) notify --event "UNITY_RAM_RESTART_FAILED" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+           --details "$summary" --progress "$TASK_PROGRESS_NOTIF" ;;
+    5) echo "  Unity RAM guard: restart skipped - the task starts anyway"
+       # Same cause before every task: tell the dev once per loop run, not every time.
+       if [ "$UNITY_RAM_GUARD_SKIP_NOTIFIED" -eq 0 ]; then
+         UNITY_RAM_GUARD_SKIP_NOTIFIED=1
+         notify --event "UNITY_RAM_RESTART_SKIPPED" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+           --details "$summary" --progress "$TASK_PROGRESS_NOTIF"
+       fi ;;
+    124) notify --event "UNITY_RAM_GUARD_TIMEOUT" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+           --details "$summary" --progress "$TASK_PROGRESS_NOTIF" ;;
+    *) echo "  Unity RAM guard: exit $rc - the task starts anyway" ;;
+  esac
+  return 0
+}
+
 # TODO bullets not parked in this run.
 unparked_todo_count() {
   local n=0 f
@@ -932,21 +1049,37 @@ has_agent_spawn() {
   grep -Eq '("|\\")subagent_type("|\\")[[:space:]]*:[[:space:]]*("|\\")'"$name" "$log" 2>/dev/null
 }
 
+# A resumed iteration may have REUSED a dead attempt's verdict instead of spawning
+# the reviewer again (backlog-ops `checkpoint --reused`, skill 1d — only while the
+# staged diff, its HEAD and the gate definitions are byte-identical, and only on the
+# script's say-so). The receipt then lives in the iteration log of the attempt that
+# really spawned it: `backlog-ops.py receipts` names that log, and the same grep
+# must succeed there. Anything else stays missing.
+reused_receipt_ok() {  # <nnn> <agent name>
+  local nnn="$1" name="$2" gate="" json="" log=""
+  [ -n "$nnn" ] || return 1
+  case "$name" in code-reviewer) gate="review" ;; qa-verifier) gate="qa" ;; *) return 1 ;; esac
+  json="$(cd "$WORK_DIR" && python3 "$OPS" receipts "$nnn" --step "$gate" 2>/dev/null)" || return 1
+  [ "$(json_field "$json" reused)" = "True" ] || return 1
+  log="$(json_field "$json" log)"
+  [ -n "$log" ] && [ -f "$log" ] && has_agent_spawn "$log" "$name"
+}
+
 # Receipts required per tier (run-backlog SKILL.md STEP 6d/7):
 #   XS → none · S → code-reviewer · M/L → code-reviewer + qa-verifier.
 # performance-reviewer/security-auditor are conditional on $PERF_SENSITIVE /
 # $SENSITIVE (computed inside the iteration) so they cannot be required here.
-missing_gate_receipts() {
-  local log="$1" tier="$2" missing=""
+missing_gate_receipts() {  # <iteration log> <tier> [<nnn>]
+  local log="$1" tier="$2" nnn="${3:-}" missing="" required="" name=""
   case "$tier" in
-    S)
-      has_agent_spawn "$log" "code-reviewer" || missing="code-reviewer"
-      ;;
-    M|L)
-      has_agent_spawn "$log" "code-reviewer" || missing="code-reviewer"
-      has_agent_spawn "$log" "qa-verifier" || missing="${missing:+$missing }qa-verifier"
-      ;;
+    S)   required="code-reviewer" ;;
+    M|L) required="code-reviewer qa-verifier" ;;
   esac
+  for name in $required; do
+    has_agent_spawn "$log" "$name" && continue
+    reused_receipt_ok "$nnn" "$name" && continue
+    missing="${missing:+$missing }$name"
+  done
   printf '%s' "$missing"
 }
 
@@ -1040,6 +1173,15 @@ else
 fi
 echo "  Window mode:     $([ "$INLINE" -eq 1 ] && echo 'inline (this window)' || echo 'new window per task')"
 echo "  Max iterations:  $MAX_ITERATIONS"
+# The guard's effective limit, once, so a typo in BACKLOG_UNITY_RAM_LIMIT_GB shows
+# before the first task instead of silently meaning the default.
+if [ "$MODE" != "current" ]; then
+  echo "  Unity RAM guard: off in worktree mode (the only live Editor is the dev's own)"
+elif [ -f "$UNITY_RAM_GUARD" ]; then
+  bash "$UNITY_RAM_GUARD" --config 2>&1 | sed '/^[[:space:]]*$/d; s/^/  /'
+else
+  echo "  Unity RAM guard: unity-ram-guard.sh missing - the Editor is never restarted for its memory"
+fi
 echo "  Checkpoints:     max $MAX_CHECKPOINTS consecutive TASK_CHECKPOINTED per task; deadline = start + ${TASK_HARD_TIMEOUT_SEC}s - ${CHECKPOINT_MARGIN_SEC}s"
 echo "  Base branch:     $LOOP_BASE_BRANCH (captured at loop start)"
 echo "  Log dir:         $LOG_DIR_ABS"
@@ -1290,7 +1432,14 @@ export AGENT_MODE=$(printf '%q' "$MODE")
 export AGENT_BACKLOG_ROOT=$(printf '%q' "$BACKLOG_ROOT")
 export AGENT_WORKDIR=$(printf '%q' "$WORK_DIR")
 export BACKLOG_LOOP_TOKEN=$(printf '%q' "$BACKLOG_LOOP_TOKEN")
+# This attempt's log, journaled by backlog-ops start/resume: a later attempt that
+# reuses this one's gate verdicts points the receipt check back at it.
+export BACKLOG_ITER_LOG=$(printf '%q' "$log")
+export BACKLOG_AGENT_PROVIDER=claude
 export PYTHONUTF8=1
+# Print mode kills background subagents (reviewers) after 600s and exits clean with
+# the task still in-progress; wait for them instead — the inactivity watchdog guards hangs.
+export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 export AGENT_RECOVERY_BRIEF=$(printf '%q' "${ITER_RECOVERY_BRIEF:-}")
 [ -n "\$AGENT_RECOVERY_BRIEF" ] || unset AGENT_RECOVERY_BRIEF
 export MAX_THINKING_TOKENS=$(printf '%q' "${SELECTED_THINKING_TOKENS:-}")
@@ -1493,6 +1642,11 @@ while [ "$i" -lt "$MAX_ITERATIONS" ]; do
     echo "  Profile: model=${SELECTED_MODEL:-<CLI default>} effort=${SELECTED_EFFORT:-<CLI default>} thinking=${SELECTED_THINKING_TOKENS:-off}"
   fi
 
+  # Unity RAM guard: restart a bloated Editor before this agent session (see
+  # unity_ram_guard). After pick, so a loop about to stop never restarts the Editor;
+  # before ITER_START, so the iteration's deadline counts from after the restart.
+  unity_ram_guard
+
   ts="$(date +%Y%m%d-%H%M%S)"
   base="$LOG_DIR_ABS/iter-$i-$ts"
   log_file="$base.log"
@@ -1534,6 +1688,9 @@ $refs_text" ;;
     # Same-window execution: no window to name, so retitle THIS one per task and
     # hand it back to the controller title when the loop ends.
     set_window_title "$(format_window_title "$TASK_TITLE_NOTIF")"
+    # Same as the runner: let print mode wait for background subagents (reviewers).
+    export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+    export BACKLOG_ITER_LOG="$log_file"
     if [ "${SELECTED_THINKING_TOKENS:-0}" -gt 0 ] 2>/dev/null; then
       export MAX_THINKING_TOKENS="$SELECTED_THINKING_TOKENS"
     else
@@ -1672,6 +1829,30 @@ $refs_text" ;;
       break
     fi
 
+    # Lost the shared-login refresh race: the next claude process reads the login the
+    # winner just wrote. Same task, own budget — self-heal must not burn recoveries/parks
+    # on a task whose work is intact (resume picks it up).
+    if [ "$fail_kind" = "auth_refresh" ]; then
+      if [ "$AUTH_REFRESH_RETRIES" -lt "$MAX_AUTH_REFRESH_RETRIES" ]; then
+        AUTH_REFRESH_RETRIES=$((AUTH_REFRESH_RETRIES + 1))
+        backoff=$((30 * AUTH_REFRESH_RETRIES))
+        retry_msg="OAuth refresh race on iteration $i ($fail_reason). Retry $AUTH_REFRESH_RETRIES/$MAX_AUTH_REFRESH_RETRIES with a fresh process in ${backoff}s."
+        echo "  $retry_msg"
+        notify --event "API_RETRY" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+          --details "$retry_msg" --progress "$TASK_PROGRESS_NOTIF" --duration "$ITER_DURATION"
+        sleep "$backoff"
+        PENDING_RECOVERY_TASK="$CONSUMED_RECOVERY_TASK"
+        continue
+      fi
+      STOP_REASON="claude stopped after $AUTH_REFRESH_RETRIES retries: $fail_reason - the login itself is gone: run claude once and /login, then restart the loop (exit $exit_code, iteration $i, see $log_file)"
+      collect_iteration_report "$log_file"
+      notify --event "CLI_ERROR" --task "$TASK_TITLE_NOTIF" --url "$TASK_URL_NOTIF" \
+        --tokens "$REPORT_SUMMARY" --per-model "$REPORT_PER_MODEL" \
+        --breakdown "$REPORT_BREAKDOWN" --cumulative "$REPORT_CUMULATIVE" \
+        --details "$STOP_REASON" --progress "$TASK_PROGRESS_NOTIF" --duration "$ITER_DURATION"
+      break
+    fi
+
     if [ "$fail_transient" -eq 1 ] && [ "$TRANSIENT_API_RETRIES" -lt "$MAX_TRANSIENT_API_RETRIES" ]; then
       TRANSIENT_API_RETRIES=$((TRANSIENT_API_RETRIES + 1))
       # 30s, 60s, 120s ... capped at 15 min - a dropped stream usually clears on the
@@ -1736,6 +1917,7 @@ $refs_text" ;;
   # MAX_TRANSIENT_API_RETRIES counts CONSECUTIVE blips, not lifetime ones.
   TRANSIENT_API_RETRIES=0
   QUOTA_RETRIES=0
+  AUTH_REFRESH_RETRIES=0
   USAGE_WAITED_SEC=0
 
   # Post-hoc audit iteration: its outcome is reported, never gated on — the task is
@@ -1916,7 +2098,7 @@ $refs_text" ;;
   # mandatory reviewer spawns in the stream-json log ("gates ran" must never
   # be only the model's own claim).
   if [ -n "$TASK_TIER_NOTIF" ] && task_reached_done "$TASK_BASE_NOTIF"; then
-    missing_receipts="$(missing_gate_receipts "$log_file" "$TASK_TIER_NOTIF")"
+    missing_receipts="$(missing_gate_receipts "$log_file" "$TASK_TIER_NOTIF" "$TASK_NNN")"
     # A task closed as "already satisfied" (no diff -> no commit) has nothing for a
     # code reviewer to read; its qa-verifier receipt still counts.
     # The commit message carries no trailer (push-in-session style): backlog-ops finds

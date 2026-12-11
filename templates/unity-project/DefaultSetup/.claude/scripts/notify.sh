@@ -149,6 +149,22 @@ case "$EVENT_TYPE" in
     TITLE="🛠️ Self-Heal - Unity Editor (Re)started"
     DESCRIPTION="Every remaining task needs a live Unity Editor and none answered. The loop (re)started this project's Editor and resumes."
     COLOR=$COLOR_WARNING ;;
+  UNITY_RAM_RESTART)
+    TITLE="🔄 Unity Editor Restarted (RAM limit)"
+    DESCRIPTION="This project's Unity Editor held at least BACKLOG_UNITY_RAM_LIMIT_GB (default 10 GB) of memory, so the loop restarted it with /restart-unity before the next task. The loop has NOT stopped."
+    COLOR=$COLOR_WARNING ;;
+  UNITY_RAM_RESTART_FAILED)
+    TITLE="🟠 Unity Editor RAM Restart Failed"
+    DESCRIPTION="The Editor was over the RAM limit but /restart-unity could not restart it (reason below): it still runs, or it was killed and did not come back. The loop continues; tasks that need the Editor go through the usual EDITOR_REQUIRED recovery."
+    COLOR=$COLOR_WARNING ;;
+  UNITY_RAM_RESTART_SKIPPED)
+    TITLE="🟠 Unity Editor Over RAM Limit - Restart Skipped"
+    DESCRIPTION="The Editor holds at least the RAM limit but was not restarted (reason below). Sent once per loop run; the loop continues."
+    COLOR=$COLOR_WARNING ;;
+  UNITY_RAM_GUARD_TIMEOUT)
+    TITLE="🟠 Unity RAM Guard Timed Out"
+    DESCRIPTION="The Unity RAM guard did not finish in time and was stopped. The loop continues with the task."
+    COLOR=$COLOR_WARNING ;;
   GATE_RECEIPT_MISSING)
     TITLE="🟠 Reviewer Receipt Missing"
     DESCRIPTION="A task reached DONE without a mandatory reviewer spawn in its log. With self-heal, a post-hoc audit iteration runs the missing reviewer(s) next."

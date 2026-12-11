@@ -42,8 +42,9 @@ powershell -ExecutionPolicy Bypass -File .claude/scripts/bootstrap.ps1     # Win
 ```
 
 Script này idempotent — chạy lại luôn an toàn. Nó tạo link view, `git init` nếu repo chưa có,
-`backlog-ops.py init`, sinh UI kit nếu project chưa có, rồi tạo `.claude/docs/ArtStyle.md`, `.claude/docs/QaProfile.md`
-và `CLAUDE_PROJECT.md` từ khung nếu thiếu (không bao giờ ghi đè bản đã có). Hồ sơ QA (`QaProfile.md` +
+`backlog-ops.py init` (kèm kiểm tra hook sao lưu backlog), sinh UI kit nếu project chưa có, tạo `.claude/docs/ArtStyle.md`,
+`.claude/docs/QaProfile.md` và `CLAUDE_PROJECT.md` từ khung nếu thiếu (không bao giờ ghi đè bản đã có), rồi build index
+CodeGraph khi CLI `codegraph` có trên PATH. Hồ sơ QA (`QaProfile.md` +
 `.claude/project-profile.json["qa"]` + `.claude/docs/qa/charters/`) là của project — skill `/auto-test-device` đọc
 nó thay vì ghi cứng quy ước; điền lần đầu bằng `python3 .claude/skills/auto-test-device/scripts/qadevice.py profile init`.
 Chi tiết + việc còn phải làm tay (tinh chỉnh `.claude/project-profile.json` cho khớp layout/threat surface, tạo remote
@@ -250,10 +251,13 @@ sửa script backlog.
 Invariant — áp cho MỌI phiên, kể cả việc làm tay:
 - Backlog nằm ngoài worktree, ở `$(git rev-parse --git-common-dir)/backlog` (tức `.git/backlog`) —
   bookkeeping riêng từng dev: **không bao giờ** `git add` / `git mv` / commit file trong đó.
+- Backlog tự sao lưu lên nhánh `backlog/<dev>` của `origin` sau mỗi lượt (Stop hook → `.claude/scripts/backlog-backup.py`;
+  không có `origin` thì không làm gì). Máy mới / mất clone: `python3 .claude/scripts/backlog-backup.py restore`.
+  Không merge / checkout nhánh `backlog/*`.
 - Mọi chuyển trạng thái của task trong queue (todo / in-progress / done) và mọi sửa `BACKLOG.md` chỉ đi qua
   `python3 .claude/scripts/backlog-ops.py` (`lint`, `pick`, `start`, `done`, `promote`, …) — không hand-edit index.
 - Trước và sau khi sửa script backlog (`backlog-ops.py`, `backlog-preflight.*`, loop controller,
-  `run-backlog-refs.py`) hay skill `run-backlog`: chạy `python3 -m unittest discover -s .claude/scripts/tests`.
+  `run-backlog-refs.py`, `gate-receipts.py`, `backlog-backup.py`, `unity-ram-guard.*`) hay skill `run-backlog`: chạy `python3 -m unittest discover -s .claude/scripts/tests`.
 - `.claude/` là nguồn chuẩn; `.agents/` chỉ là link view trỏ về nó — chỉ sửa trong `.claude/`.
 
 ---

@@ -20,7 +20,7 @@
       "description": "Khung CLAUDE_PROJECT.md — chỉ dẫn riêng của project (game, gameplay bucket, hệ thống/quy ước riêng) mà CLAUDE.md import. bootstrap copy thành CLAUDE_PROJECT.md ở root repo khi chưa có — file đó project tự điền và commit, Feature Hub không bao giờ ghi đè, không bao giờ đẩy lên server. Cài kèm Config/CLAUDE.md + Scripts/bootstrap.sh."
     },
     "Config/settings.json": {
-      "description": "Cấu hình Claude Code dùng chung của project: MCP server mặc định (unity, codegraph, gitlab) + hook bảo vệ file base (PreToolUse guard, SessionStart liệt kê override) — hook gọi Skills/update-ai, cài kèm. Project được thêm hook/permission riêng: cập nhật bằng /update-ai (gộp JSON, giữ phần của project). Feature Hub chỉ ghi đè khi project chưa sửa file."
+      "description": "Cấu hình Claude Code dùng chung của project: MCP server mặc định (unity, codegraph, gitlab) + hook bảo vệ file base (PreToolUse guard, SessionStart liệt kê override — gọi Skills/update-ai) + hook receipt của gate backlog (SessionStart / SubagentStart / SubagentStop → Scripts/gate-receipts.py) + Stop hook sao lưu backlog lên nhánh backlog/<dev> (Scripts/backlog-backup.py). Cài kèm các script đó; thiếu script thì hook tương ứng im lặng bỏ qua. Project được thêm hook/permission riêng: cập nhật bằng /update-ai (gộp JSON, giữ phần của project). Feature Hub chỉ ghi đè khi project chưa sửa file."
     },
     "Config/.mcp.json": {
       "description": "Khai báo MCP server cho project. Project có giá trị riêng (GITLAB_PROJECT_ID, server thêm): cập nhật bằng /update-ai (gộp JSON, giữ phần của project). Feature Hub chỉ ghi đè khi project chưa sửa file."

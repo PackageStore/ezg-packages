@@ -177,6 +177,7 @@ from them); titles and sentences say what campaign-simple does (`notify.sh --tit
 | `TASK_RECOVERING` / `TASK_PARKED` | a gate rejected an attempt / the budget is spent | gate names + error brief, next attempt or parked ref + tasks waiting on it |
 | `LIMIT_WAIT` / `CAMPAIGN_WAITING`, `API_RETRY`, `CLI_ERROR` | usage limit (task / planning), API retry, failed session | the runtime's reason |
 | `EDITOR_RECOVERY` | Editor wait / (re)start through the `restart-unity` skill's script | the reason |
+| `UNITY_RAM_*` | RAM guard before a task (`unity-ram-guard.sh` / `.ps1`, limit `BACKLOG_UNITY_RAM_LIMIT_GB`, default 10 GB; restart = `restart-unity` `--no-launch`, then `--open-only` with `-ignoreCompilerErrors`): restart / fail / skip (once per run) / timeout | the guard's summary |
 
 Every session notice also carries the loop's report: tokens (in / out / cache / turns), per-model cost,
 per-tool time + tokens, duration, the session log, position (`Task 5/40`) and the running total.
@@ -273,8 +274,8 @@ Ctrl+C, `/campaign-simple stop`), and: do not edit files in this checkout while 
 | `stop`, closed window, power cut | `/campaign-simple` resumes; the task in flight continues from the working tree |
 
 Waited out, never a stop: usage limits, org-quota 403s, API blips, a busy / restarting Unity Editor
-(`.claude/skills/restart-unity/scripts/restart-unity.*` — `--open-only` when no Editor runs, kill + reopen
-when it runs but does not answer — before giving up).
+(RAM guard before every task, then `.claude/skills/restart-unity/scripts/restart-unity.*` — `--open-only`
+when no Editor runs, kill + reopen when it runs but does not answer — before giving up).
 
 ## Notes
 

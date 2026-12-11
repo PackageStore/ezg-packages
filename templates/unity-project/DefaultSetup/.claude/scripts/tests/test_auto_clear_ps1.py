@@ -137,13 +137,15 @@ class AutoClearPs1Tests(unittest.TestCase):
         self.install()
         copy = self.state / "auto-clear.ps1"
         newer = re.sub(r"(?m)^# auto-clear-version: \d+", "# auto-clear-version: 99", SCRIPT.read_text(encoding="ascii"))
-        copy.write_text(newer, encoding="ascii", newline="")
+        with open(copy, "w", encoding="ascii", newline="") as fh:  # Path.write_text(newline=) is Python 3.10+
+            fh.write(newer)
         code, out = self.run_ps("install")
         self.assertEqual(code, 0, out)
         self.assertIn("KEPT_NEWER", out)
         code, out = self.run_ps("retry-arm", "--max", "0")
         self.assertEqual(code, 0, out)
-        self.assertEqual(copy.read_text(encoding="ascii", newline=""), newer)
+        with open(copy, encoding="ascii", newline="") as fh:
+            self.assertEqual(fh.read(), newer)
         self.assertIn("keep hook copy v99", self.log())
 
     def test_install_and_arm_replace_an_older_hook_copy(self):

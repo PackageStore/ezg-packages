@@ -39,6 +39,13 @@ powershell -ExecutionPolicy Bypass -File .claude/skills/restart-unity/scripts/re
 | `dry-run` | `--dry-run` | `-DryRun` | in PID sẽ kill + Editor sẽ mở, không đụng gì |
 | `<path>` | `--project <path>` | `-Project <path>` | project khác cwd |
 
+Backlog loop (và `/campaign-simple`) cũng tự chạy script này trước một task, khi Editor giữ ít nhất
+`BACKLOG_UNITY_RAM_LIMIT_GB` (mặc định 10) GB — Unity RAM guard (`.claude/scripts/unity-ram-guard.ps1` /
+`unity-ram-guard.sh`, mô tả ở `.claude/docs/backlog-system.md`): `--status` để chắc script thấy đúng Editor
+vừa đo, rồi `--no-launch` (kill) và `--open-only` (mở lại kèm `-ignoreCompilerErrors`, không kẹt dialog Safe
+Mode), đều kèm `--project` / `-Project`. Đổi tên cờ hay các dòng status `RUNNING … pids=[…]` / `KILLED` /
+`OPENED pid=` / `ALREADY_RUNNING pid=` thì sửa guard theo.
+
 Script làm:
 1. Dò project root (thư mục có `ProjectSettings/ProjectVersion.txt`, từ cwd đi lên).
 2. Tìm mọi process Unity có `-projectPath` = project đó (Editor GUI + `AssetImportWorker*` + build

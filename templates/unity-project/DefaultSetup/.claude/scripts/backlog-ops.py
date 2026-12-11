@@ -53,7 +53,15 @@ Concurrency + resume (see "Concurrency & resume" below and run-backlog STEP 1):
                               run left behind (partial files, checkpoints).
   checkpoint <NNN> --step S   Journal a finished pipeline step (S in
                               implemented|compile|preflight|review|qa|smoke),
-                              optional --result R --note N.
+                              optional --result R --note N. Each entry records
+                              the staged tree, HEAD and the hash of the gate
+                              inputs (definitions + the task's spec) it was judged
+                              against. `--reused` re-records a gate that `resume`
+                              listed as reusable (same tree, HEAD and inputs, and
+                              nothing unstaged or untracked beyond the dirt the
+                              task started with) instead of running it again;
+                              refused once any of that changed. Smoke is never
+                              reusable.
   checkpoint <NNN> --step commit --tree T
                               STEP 9e, right before `git commit`: record the staged
                               tree (`git write-tree`) on the ship-pending claim — how
@@ -61,6 +69,12 @@ Concurrency + resume (see "Concurrency & resume" below and run-backlog STEP 1):
                               have committed already (no trailer in the message).
   task-commit <NNN>           Read-only: the commit that carries a task (shipped
                               record, else its recorded tree), or null.
+  receipts <NNN> [--step S]   Read-only: where each gate verdict of a (possibly
+                              resumed) run came from — reviewer, reused?, the
+                              attempt that really ran it, that attempt's session
+                              and iteration log (BACKLOG_ITER_LOG at start/resume)
+                              — plus the current attempt. The loop's gate-receipt
+                              check and gate-receipts.py read it.
   shipped <NNN> --commit SHA  Close a DONE task's run once its commit exists
                               (--push pushed|no-remote|failed|skipped).
   lock acquire --pid P ...    Take the single loop lease (loop controllers only).
@@ -78,6 +92,7 @@ partial work lives in another checkout/branch).
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -86,6 +101,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
@@ -468,6 +484,38 @@ RUNNER_RE = re.compile(
     r"|(?:" + _PS0 + r"iter-[a-z]+-\d{8}-\d{6}-\d{3}\.log\.run\.ps1\b)",
     re.IGNORECASE)
 CHECKPOINT_STEPS = ("implemented", "compile", "preflight", "review", "qa", "smoke")
+# Gates whose verdict depends only on the staged diff + the gate definitions: a resumed
+# attempt may reuse them while both are unchanged. Smoke observes the live Editor, so it
+# always re-runs.
+REUSABLE_GATES = ("compile", "preflight", "review", "qa")
+# What the preflight and the reviewers / qa-verifier judge by: their definitions, a project
+# override of one (read first, wins), the guardrail catalogue, PolishRules (the [POLISH]
+# rows), the project profile (sensitive globs, polish thresholds) and .claude/rules/*.md
+# (loaded into every reviewer). A missing file hashes as missing, so adding one changes it.
+GATE_INPUT_PATHS = (
+    ".claude/agents/code-reviewer.md",
+    ".claude/agents/performance-reviewer.md",
+    ".claude/agents/security-auditor.md",
+    ".claude/agents/qa-verifier.md",
+    ".claude/project/overrides/agents/code-reviewer.md",
+    ".claude/project/overrides/agents/performance-reviewer.md",
+    ".claude/project/overrides/agents/security-auditor.md",
+    ".claude/project/overrides/agents/qa-verifier.md",
+    ".claude/backlog-templates/_GUARDRAILS.md",
+    ".claude/project/overrides/backlog-templates/_GUARDRAILS.md",
+    ".claude/docs/PolishRules.md",
+    ".claude/project/overrides/docs/PolishRules.md",
+    ".claude/project-profile.json",
+    ".claude/scripts/backlog-preflight.py",
+    ".claude/scripts/project_profile.py",
+)
+GATE_INPUT_GLOBS = (".claude/rules/*.md",)
+# A passing verdict carries over. A compile that was only skipped (no Editor, no dotnet)
+# runs again: the tools may be back.
+REUSABLE_RESULTS = {"compile": ("pass",), "preflight": ("pass", "warn", "skipped"),
+                    "review": ("pass", "warn", "skipped"), "qa": ("pass", "warn", "skipped")}
+# Gate -> the subagent whose spawn the loop runner requires as a receipt.
+GATE_REVIEWER = {"review": "code-reviewer", "qa": "qa-verifier"}
 # STEP 9e, on the ship-pending claim: the staged tree the commit will carry (ship fence).
 COMMIT_STEP = "commit"
 PUSH_STATES = ("pushed", "no-remote", "failed", "skipped")
@@ -945,8 +993,11 @@ def dirty_snapshot():
     """{repo-relative path: content hash | 'deleted'} for every staged,
     unstaged or untracked change — None when git cannot answer. Hashing is
     raw bytes (--no-filters): an LFS clean filter per file would be slow and
-    the hash only has to be self-consistent."""
-    r = _git_cp("status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty")
+    the hash only has to be self-consistent. --no-optional-locks: status never writes
+    its index refresh back, so it never holds index.lock against a concurrent git
+    command (same output either way)."""
+    r = _git_cp("--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all",
+                "--ignore-submodules=dirty")
     if r is None or r.returncode != 0:
         return None
     entries = r.stdout.decode("utf-8", "surrogateescape").split("\0")
@@ -1039,8 +1090,15 @@ def archive_run(nnn: str, rec: dict, end: str):
 
 
 def attempt_entry(n: int, caller: Caller) -> dict:
+    # `log` = this attempt's iteration log (the loop controllers export BACKLOG_ITER_LOG),
+    # `session` = its Claude Code session: a later attempt that reuses this one's gate
+    # verdicts points the receipt checks (loop log grep, gate-receipts.py) back at them.
+    name = str((caller.agent or {}).get("name") or "")
     return {"n": n, "process": caller.agent, "agent_source": caller.agent_source,
-            "loop": bool(caller.token) or caller.in_loop, "started_at": now_iso()}
+            "loop": bool(caller.token) or caller.in_loop, "started_at": now_iso(),
+            "log": os.environ.get("BACKLOG_ITER_LOG") or None,
+            "session": None if name.startswith(("codex", "gemini"))
+            else (os.environ.get("CLAUDE_CODE_SESSION_ID") or None)}
 
 
 def owner_entry(caller: Caller) -> dict:
@@ -1139,6 +1197,161 @@ def enforce_owner(nnn: str, rec, caller: Caller, action: str):
     return None
 
 
+def staged_tree():
+    """`git write-tree` of the index, run on a private COPY of it (GIT_INDEX_FILE):
+    write-tree may rewrite the index it reads (cache-tree), and taking the real
+    index.lock here would make a concurrent git command (the dev's, an IDE's) fail.
+    None on any error (unmerged index, no index yet) — nothing is reusable then."""
+    out = _git_out("rev-parse", "--git-path", "index")
+    if not out:
+        return None
+    src = Path(out) if Path(out).is_absolute() else Path.cwd() / out
+    tmp = None
+    try:
+        fd, tmp = tempfile.mkstemp(prefix="backlog-index-")
+        os.close(fd)
+        shutil.copyfile(str(src), tmp)
+        r = subprocess.run(["git", "write-tree"], cwd=str(ROOT), capture_output=True, timeout=300,
+                           env=dict(os.environ, GIT_INDEX_FILE=tmp))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        for p in ((tmp, tmp + ".lock") if tmp else ()):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+    tree = r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+    return tree if TREE_SHA_RE.match(tree) else None
+
+
+def task_spec_path(rec: dict) -> Path:
+    """The in-progress task file: the spec the reviewers and the qa-verifier judge the
+    diff against, so it is one of the gate inputs (task_spec_bytes())."""
+    return BACKLOG_ROOT / "in-progress" / str(rec.get("task") or "")
+
+
+# Sections a run appends to the in-progress task file: run-backlog's `## Block report — …`,
+# `## Resume notes — …` (1e) and `## Autonomous decisions`, and `park`'s `## Parked — …`.
+# They record the run, not the spec. Planning writes the spec as the `###` title + bold
+# `**Field:**` blocks (backlog-templates/_TEMPLATE_*.md), never as `## ` sections.
+RUN_NOTE_HEADING_RE = re.compile(r"^## +(?:Block report|Resume notes|Autonomous decisions|Parked)\b",
+                                 re.IGNORECASE)
+
+
+def task_spec_bytes(data: bytes) -> bytes:
+    """The planning-time part of a task file: everything except the run-appended
+    sections (RUN_NOTE_HEADING_RE, each up to the next `## ` heading or the end), with
+    trailing whitespace dropped — appending a note never changes it, editing the title,
+    description, criteria, guardrails … does."""
+    out, skip = [], False
+    for line in data.splitlines(keepends=True):
+        if line.startswith(b"## "):
+            skip = bool(RUN_NOTE_HEADING_RE.match(line.decode("utf-8", "replace")))
+        if not skip:
+            out.append(line)
+    return b"".join(out).rstrip()
+
+
+def gate_fingerprint(task_spec: Path):
+    """What a static gate's verdict depends on: the staged tree (every gate reads
+    `git diff --staged`), the HEAD that diff is taken against, and the gate inputs —
+    the definitions (GATE_INPUT_PATHS + GATE_INPUT_GLOBS) and the task's own spec
+    (`task_spec`, task_spec_path(), without its run notes: task_spec_bytes()).
+    `empty` = nothing is staged. None when the staged tree cannot be computed
+    (staged_tree()) — nothing is reusable then."""
+    tree = staged_tree()
+    if not tree:
+        return None
+    head = _git_out("rev-parse", "--verify", "--quiet", "HEAD")
+    head_tree = _git_out("rev-parse", "--verify", "--quiet", "HEAD^{tree}")
+    paths = list(GATE_INPUT_PATHS)
+    for pattern in GATE_INPUT_GLOBS:
+        paths += sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern) if p.is_file())
+    present = [p for p in paths if (ROOT / p).is_file()]
+    hashes = {}
+    if present:
+        h = _git_cp("hash-object", "--no-filters", "--stdin-paths",
+                    stdin="\n".join(present).encode("utf-8"))
+        if h is None or h.returncode != 0:
+            return None
+        hashes = dict(zip(present, h.stdout.decode().split()))
+    try:
+        spec = (hashlib.sha256(task_spec_bytes(task_spec.read_bytes())).hexdigest()
+                if task_spec.is_file() else "missing")
+    except OSError:
+        return None
+    digest = hashlib.sha256("\n".join([f"{p}:{hashes.get(p, 'missing')}" for p in paths]
+                                      + [f"task-spec:{spec}"]).encode("utf-8")).hexdigest()
+    # Unborn branch (no HEAD yet): the staged diff is empty when the index is.
+    empty = tree == head_tree if head_tree else not _git_out("ls-tree", tree)
+    return {"tree": tree, "head": head, "inputs": digest[:16], "empty": empty}
+
+
+FINGERPRINT_KEYS = ("tree", "head", "inputs")
+
+
+def unstaged_beyond_baseline(rec: dict):
+    """Work-tree paths that differ from what is staged — unstaged edits / deletions,
+    unmerged entries, untracked files that are not ignored — minus the dirt the claim
+    recorded at `start` (same status, same content). A staged verdict only holds for
+    the commit while this is empty: STEP 9 re-stages the task's files from the work
+    tree. A claim without a baseline (legacy) counts every such path. None when git
+    cannot answer."""
+    now = dirty_snapshot()
+    if now is None:
+        return None
+    baseline = rec.get("baseline_dirty") or {}
+    out = []
+    for path, cur in sorted(now.items()):
+        if ((cur.get("xy") or "") + "  ")[1] == " ":
+            continue                                    # staged only: inside the staged tree
+        was = baseline.get(path)
+        if (was and was.get("xy") == cur.get("xy") and was.get("hash") == cur.get("hash")
+                and cur.get("hash") != "unhashed"):
+            continue                                    # dirt from before the task, untouched
+        out.append(path)
+    return out
+
+
+def source_attempt_of(rec: dict, c: dict) -> dict:
+    """The attempt that really ran checkpoint `c`'s gate ({} when unknown)."""
+    n = c.get("source_attempt") if c.get("reused") else c.get("attempt")
+    attempts = rec.get("attempts") or []
+    return attempts[n - 1] if isinstance(n, int) and 1 <= n <= len(attempts) else {}
+
+
+def last_checkpoints(rec: dict) -> dict:
+    last = {}
+    for c in rec.get("checkpoints") or []:
+        last[c.get("step")] = c
+    return last
+
+
+def reusable_gates(rec: dict, fp, dirt, loop: bool) -> list:
+    """Gates of a dead attempt whose verdict still holds: the last entry per step
+    passed (REUSABLE_RESULTS) and was recorded against this very staged tree, HEAD
+    and gate inputs, and the work tree holds nothing beyond that staged tree (`dirt`,
+    unstaged_beyond_baseline(), is empty). Entries written before checkpoints carried
+    a tree never match, and neither does a verdict on an empty staged diff. In a loop
+    iteration (`loop`: BACKLOG_LOOP_TOKEN set) a review / qa verdict whose attempt
+    left no iteration log is not offered: the loop's receipt check reads that log."""
+    if not fp or fp.get("empty") or dirt is None or dirt:
+        return []
+    last = last_checkpoints(rec)
+    out = []
+    for step in REUSABLE_GATES:
+        c = last.get(step)
+        if not c or "tree" not in c or any(c.get(k) != fp[k] for k in FINGERPRINT_KEYS):
+            continue
+        if str(c.get("result") or "").lower() not in REUSABLE_RESULTS[step]:
+            continue
+        if loop and step in GATE_REVIEWER and not source_attempt_of(rec, c).get("log"):
+            continue
+        out.append(step)
+    return out
+
+
 TREE_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
 
@@ -1212,6 +1425,8 @@ def resume_context(rec: dict) -> dict:
         unpushed = int(count) if count and count.isdigit() else None
     cps = rec.get("checkpoints") or []
     steps = {c.get("step") for c in cps}
+    reuse = rec.get("reusable") or {}
+    gates = list(reuse.get("gates") or [])
     if not partial and not cps:
         guidance = ("Nothing survived from the previous attempt(s): implement from STEP 4 "
                     "as a fresh start (the claim and journal are already in place).")
@@ -1219,6 +1434,15 @@ def resume_context(rec: dict) -> dict:
         guidance = ("Implementation was in progress when the previous attempt died. Read "
                     "the partial diff first and CONTINUE it — keep what is correct, finish "
                     "what is missing; never revert it or restart from scratch.")
+    elif gates:
+        guidance = (f"Implementation had finished (last checkpoint: {cps[-1].get('step')}). "
+                    "The staged diff, its HEAD, the gate definitions and the task's spec are unchanged "
+                    "and nothing unstaged or untracked lies beside the staged diff, so these "
+                    f"gate verdicts still hold: {', '.join(gates)}. Record each NOW — before any "
+                    f"`git add` or edit — with `checkpoint {rec.get('nnn')} --step <gate> --reused`, "
+                    "re-check the diff against the completion criteria, then run every gate NOT "
+                    "in that list from STEP 5b on, in order (smoke always re-runs). A refused "
+                    "--reused means the tree changed: run that gate.")
     else:
         guidance = (f"Implementation had finished (last checkpoint: {cps[-1].get('step')}). "
                     "Re-check the diff against the completion criteria, then re-run EVERY "
@@ -1238,7 +1462,10 @@ def resume_context(rec: dict) -> dict:
             "baseline_dirty_now_clean": reverted, "head": head, "base_head": base.get("head"),
             "commits_since_start": commits, "task_commits": task_commits,
             "unpushed_commits": unpushed, "checkpoints": cps,
-            "last_checkpoint": cps[-1] if cps else None, "guidance": guidance}
+            "last_checkpoint": cps[-1] if cps else None,
+            "reusable_gates": gates,
+            "gate_fingerprint": {k: reuse.get(k) for k in FINGERPRINT_KEYS} if gates else None,
+            "guidance": guidance}
 
 
 # --------------------------------------------------------------------------- parked work
@@ -1746,17 +1973,34 @@ def run_resume(arg: str, dry_run: bool, caller: Caller) -> dict:
         actions.append(f"runs/{nnn}.json: already mine")
     if phase == "in-progress" and rec.get("phase") != "in-progress":
         rec["phase"] = "in-progress"            # crash between `done`'s claim write and move
+    # Gate reuse plan: computed here, against the tree as it is at take-over, and
+    # validated again by `checkpoint --reused` (the tree may move in between).
+    fp = gate_fingerprint(task_spec_path(rec)) if phase == "in-progress" else None
+    dirt = unstaged_beyond_baseline(rec) if fp else None
+    loop = bool(caller.token)
+    gates = reusable_gates(rec, fp, dirt, loop)
+    rec["reusable"] = dict({k: fp[k] for k in FINGERPRINT_KEYS}, gates=gates,
+                           at=now_iso()) if gates else None
     if not dry_run:
         write_json(run_path(nnn), rec)
     ctx = resume_context(rec)
-    return {"ok": True, "nnn": nnn, "phase": rec["phase"], "path": task_rel,
-            "attempt": len(rec.get("attempts") or []), "attempts": rec.get("attempts"),
-            "legacy": rec.get("legacy", False), "repo_state": repo_state(),
-            "actions": actions, **ctx}
+    out = {"ok": True, "nnn": nnn, "phase": rec["phase"], "path": task_rel,
+           "attempt": len(rec.get("attempts") or []), "attempts": rec.get("attempts"),
+           "legacy": rec.get("legacy", False), "repo_state": repo_state(),
+           "actions": actions, **ctx}
+    if dirt and reusable_gates(rec, fp, [], loop):
+        # Verdicts that matched the staged tree, voided only by what is lying around it.
+        out["reuse_blocked"] = {"reason": "the work tree has changes that are not staged: the "
+                                          "staged diff the gates judged is not what would be committed",
+                                "paths": dirt[:50]}
+    return out
 
 
-def run_checkpoint(arg: str, step, result, note, caller: Caller, tree=None) -> dict:
+def run_checkpoint(arg: str, step, result, note, caller: Caller, tree=None, reused=False) -> dict:
     nnn = norm_nnn(arg)
+    if reused and step not in REUSABLE_GATES:
+        raise SystemExit(f"--reused applies to {', '.join(REUSABLE_GATES)} only — "
+                         f"`{step}` must run")
     if step == COMMIT_STEP:
         return run_commit_checkpoint(nnn, tree, note, caller)
     if step not in CHECKPOINT_STEPS:
@@ -1768,8 +2012,40 @@ def run_checkpoint(arg: str, step, result, note, caller: Caller, tree=None) -> d
     refused = enforce_owner(nnn, rec, caller, "checkpoint")
     if refused:
         return refused
+    fp = gate_fingerprint(task_spec_path(rec))
     entry = {"step": step, "result": result or "ok", "note": note or "",
              "at": now_iso(), "attempt": len(rec.get("attempts") or [])}
+    if fp:
+        entry.update({k: fp[k] for k in FINGERPRINT_KEYS})
+    if reused:
+        # A reused verdict is the script's call, never the model's: the gate must be on
+        # the plan `resume` wrote, and the tree, HEAD and gate inputs must still be
+        # exactly what that plan was computed against, with nothing beside them.
+        plan = rec.get("reusable") or {}
+        if step not in (plan.get("gates") or []):
+            raise SystemExit(f"gate `{step}` is not reusable for task {nnn}: `resume` did not "
+                             "list it (no passing verdict for this tree) — run the gate")
+        if not fp or any(fp[k] != plan.get(k) for k in FINGERPRINT_KEYS):
+            raise SystemExit(f"gate `{step}` is no longer reusable: the staged tree, HEAD, the "
+                             "gate definitions or the task's spec changed since `resume` — run the gate")
+        dirt = unstaged_beyond_baseline(rec)
+        if dirt is None or dirt:
+            shown = ", ".join(dirt[:5]) + (" …" if len(dirt) > 5 else "") if dirt else "git status failed"
+            raise SystemExit(f"gate `{step}` is no longer reusable: the work tree has changes that "
+                             f"are not staged ({shown}), so the staged diff is not what would be "
+                             "committed — run the gate")
+        source = next((c for c in reversed(rec.get("checkpoints") or [])
+                       if c.get("step") == step and not c.get("reused")
+                       and all(c.get(k) == fp[k] for k in FINGERPRINT_KEYS)), None)
+        if source is None:
+            raise SystemExit(f"gate `{step}` has no original verdict to reuse — run the gate")
+        if caller.token and step in GATE_REVIEWER and not source_attempt_of(rec, source).get("log"):
+            raise SystemExit(f"gate `{step}` is not reusable in a loop iteration: the attempt that "
+                             "ran it left no iteration log, so the loop's receipt check could not "
+                             "find its reviewer — run the gate")
+        entry["reused"] = True
+        entry["result"] = source.get("result")
+        entry["source_attempt"] = source.get("attempt")
     rec.setdefault("checkpoints", []).append(entry)
     write_json(run_path(nnn), rec)
     return {"ok": True, "nnn": nnn, "checkpoint": entry}
@@ -1833,6 +2109,42 @@ def run_task_commit(arg: str) -> dict:
     # Unknown: no shipped record and no recorded commit found. Callers must not read
     # this as "the task made no commit" — only source "no-commit" means that.
     return {"ok": True, "nnn": nnn, "commit": None, "source": None}
+
+
+def run_receipts(arg: str, step) -> dict:
+    """Where each gate verdict of a run came from — for the gate-receipt checks (the
+    loop's log grep, gate-receipts.py verify). A reused gate points at the attempt that
+    really spawned the reviewer: its session and its iteration log. `attempt` is the
+    current (last) attempt. Reads closed / archived records too (`shipped` archives the
+    run before the loop checks receipts)."""
+    nnn = norm_nnn(arg)
+    if step and step not in GATE_REVIEWER:
+        raise SystemExit(f"--step must be one of {', '.join(GATE_REVIEWER)} for receipts")
+    rec = read_json(run_path(nnn))
+    if not rec and ARCHIVE_DIR.is_dir():
+        cands = sorted(ARCHIVE_DIR.glob(f"{nnn}-*.json"))
+        rec = read_json(cands[-1]) if cands else None
+    attempts = (rec or {}).get("attempts") or []
+
+    def attempt_ref(n):
+        a = attempts[n - 1] if isinstance(n, int) and 1 <= n <= len(attempts) else {}
+        return {"log": a.get("log"), "session": a.get("session"), "started_at": a.get("started_at")}
+
+    gates = {}
+    for gate, reviewer in GATE_REVIEWER.items():
+        c = last_checkpoints(rec).get(gate) if rec else None
+        if not c:
+            continue
+        src = c.get("source_attempt") if c.get("reused") else c.get("attempt")
+        gates[gate] = {"reviewer": reviewer, "reused": bool(c.get("reused")),
+                       "result": c.get("result"), "source_attempt": src, **attempt_ref(src)}
+    current = dict(attempt_ref(len(attempts)), n=len(attempts)) if attempts else None
+    if step:
+        return {"ok": True, "nnn": nnn, "step": step, "attempt": current,
+                **(gates.get(step) or {"reviewer": GATE_REVIEWER[step], "reused": False,
+                                       "result": None, "source_attempt": None, "log": None,
+                                       "session": None, "started_at": None})}
+    return {"ok": True, "nnn": nnn, "attempt": current, "gates": gates}
 
 
 def closed_without_commit(rec: dict) -> bool:
@@ -2388,7 +2700,7 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["init", "lint", "pick", "start", "done", "demote", "defer",
                                         "park", "promote", "timestamp", "resume", "checkpoint",
-                                        "shipped", "lock", "task-commit"])
+                                        "shipped", "lock", "task-commit", "receipts"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--priority", choices=PRIORITIES)
     ap.add_argument("--dry-run", action="store_true")
@@ -2396,8 +2708,11 @@ def main():
                     help="validate promote inputs and blockers without mutation")
     ap.add_argument("--probe", action="store_true",
                     help="pick: evaluate on another process's behalf (loop controller pre-check)")
-    ap.add_argument("--step", help="checkpoint: " + "|".join(CHECKPOINT_STEPS + (COMMIT_STEP,)))
+    ap.add_argument("--step", help="checkpoint: " + "|".join(CHECKPOINT_STEPS + (COMMIT_STEP,))
+                    + " · receipts: " + "|".join(GATE_REVIEWER))
     ap.add_argument("--tree", help="checkpoint --step commit: the staged tree (`git write-tree`)")
+    ap.add_argument("--reused", action="store_true",
+                    help="checkpoint: re-record a gate `resume` listed as reusable instead of running it")
     ap.add_argument("--result", help="checkpoint: pass|warn|skipped|ok (free text)")
     ap.add_argument("--note", help="checkpoint/shipped: one-line note")
     ap.add_argument("--reason", help="park: why the task is parked (one line)")
@@ -2466,7 +2781,10 @@ def main():
         elif ns.command == "resume":
             result = run_resume(one_task(), ns.dry_run, caller)
         elif ns.command == "checkpoint":
-            result = run_checkpoint(one_task(), ns.step, ns.result, ns.note, caller, ns.tree)
+            result = run_checkpoint(one_task(), ns.step, ns.result, ns.note, caller, ns.tree,
+                                    ns.reused)
+        elif ns.command == "receipts":
+            result = run_receipts(one_task(), ns.step)
         elif ns.command == "shipped":
             result = run_shipped(one_task(), ns.commit, ns.push, ns.note, caller)
         elif ns.command == "task-commit":

@@ -65,7 +65,7 @@ foreach ($candidate in @("py", "python3", "python")) {
 if (-not $py) { Write-Fail "no working Python on PATH - install Python 3.9+ (or disable the Store alias) and re-run." }
 
 # --- 1. link view -----------------------------------------------------------
-Write-Host "[1/7] Link view" -ForegroundColor Cyan
+Write-Host "[1/8] Link view" -ForegroundColor Cyan
 $syncScript = Get-ChildItem -Path $ScriptDir -Filter "sync-to-*.ps1" -File -ErrorAction SilentlyContinue |
               Select-Object -First 1
 if ($syncScript) {
@@ -81,7 +81,7 @@ Write-Host ""
 # `git init`-ed yet cannot have one. A project generated from the base template is
 # exactly that case, and initialising is the only sensible answer - an empty repo
 # with no commits and no remote is trivially undone (remove the .git folder).
-Write-Host "[2/7] Git repository" -ForegroundColor Cyan
+Write-Host "[2/8] Git repository" -ForegroundColor Cyan
 git rev-parse --git-dir 2>&1 | Out-Null
 $isRepo = ($LASTEXITCODE -eq 0)
 if ($isRepo) {
@@ -94,7 +94,7 @@ if ($isRepo) {
 Write-Host ""
 
 # --- 3. backlog -------------------------------------------------------------
-Write-Host "[3/7] Backlog" -ForegroundColor Cyan
+Write-Host "[3/8] Backlog" -ForegroundColor Cyan
 if ($py -and $isRepo) {
     & $py (Join-Path $ScriptDir "backlog-ops.py") init | Out-Null
     if ($LASTEXITCODE -ne 0) {
@@ -102,6 +102,15 @@ if ($py -and $isRepo) {
     } else {
         $commonDir = (git rev-parse --git-common-dir).Trim()
         Write-Host "  OK  $commonDir\backlog" -ForegroundColor Green
+        # Off-machine copy: the backlog is never committed, so a dead disk would take it along. The Stop
+        # hook shipped in .claude/settings.json runs backlog-backup.py after every Claude Code turn and
+        # pushes a changed backlog to backlog/<dev> on origin. Check only - settings.json belongs to the
+        # base and is never written here; on an empty backlog it also says when the remote already holds
+        # this developer's one (new machine -> backlog-backup.py restore). Never fatal.
+        $backup = Join-Path $ScriptDir "backlog-backup.py"
+        if (Test-Path -LiteralPath $backup) {
+            & $py $backup install --check 2>&1 | ForEach-Object { Write-Host "  $_" }
+        }
     }
 } else {
     Write-Fail "skipped (needs python3 + a git repository)"
@@ -114,7 +123,7 @@ Write-Host ""
 # the developer should produce and review deliberately. Neither case is fatal -
 # a project without UI prefabs is a perfectly good state, and bootstrap that
 # reports INCOMPLETE for it would train everyone to ignore the exit code.
-Write-Host "[4/7] UI kit" -ForegroundColor Cyan
+Write-Host "[4/8] UI kit" -ForegroundColor Cyan
 $kitSync = Join-Path $ScriptDir "ui-kit-sync.py"
 $kitState = ""
 if ($py) {
@@ -144,7 +153,7 @@ Write-Host ""
 # never shipped by the template - only ArtStyle.template.md is, so a template update
 # can never overwrite a filled-in style guide. Copy the frame when the project has
 # none; an unfilled one is a next-step note, not a failure.
-Write-Host "[5/7] Art style" -ForegroundColor Cyan
+Write-Host "[5/8] Art style" -ForegroundColor Cyan
 $docsDir = Join-Path (Split-Path -Parent $ScriptDir) "docs"
 $artDoc = Join-Path $docsDir "ArtStyle.md"
 $artTemplate = Join-Path $docsDir "ArtStyle.template.md"
@@ -175,7 +184,7 @@ Write-Host ""
 # ships only QaProfile.template.md, so a template update can never overwrite it. Copy the
 # frame when the project has none; the real values come from
 # `qadevice.py profile init` (it scans the repo), which is a next-step note, not a failure.
-Write-Host "[6/7] QA profile" -ForegroundColor Cyan
+Write-Host "[6/8] QA profile" -ForegroundColor Cyan
 $qaDoc = Join-Path $docsDir "QaProfile.md"
 $qaTemplate = Join-Path $docsDir "QaProfile.template.md"
 $qaChartersDir = Join-Path (Join-Path $docsDir "qa") "charters"
@@ -214,7 +223,7 @@ Write-Host ""
 # docs/CLAUDE_PROJECT.template.md is. Copy the frame to the repo root when there is
 # none, so the import always resolves; an unfilled one is a next-step note, not a
 # failure. An existing file is never touched.
-Write-Host "[7/7] Project instructions" -ForegroundColor Cyan
+Write-Host "[7/8] Project instructions" -ForegroundColor Cyan
 $projDoc = Join-Path $RepoRoot "CLAUDE_PROJECT.md"
 $projTemplate = Join-Path $docsDir "CLAUDE_PROJECT.template.md"
 $projState = ""
@@ -235,6 +244,62 @@ if (Test-Path $projDoc) {
     }
 } else {
     Write-Host "  --  no CLAUDE_PROJECT.template.md in this setup - skipped"
+}
+Write-Host ""
+
+# --- 8. Code index ----------------------------------------------------------
+# CodeGraph is optional-but-load-bearing: agents query it first and fall back to
+# Grep/Read without it, so a missing index costs tokens and precision, never
+# correctness. Its db (.codegraph\) is gitignored, so every machine builds its own:
+# `init` the first time, `sync` after that. Never fatal, and never able to stall
+# bootstrap - this also runs unattended inside the template build (no terminal):
+# the CLI gets no stdin, and its whole process tree is stopped after
+# $codegraphTimeoutS. Installing the CLI is left to the developer (npm, see below).
+Write-Host "[8/8] Code index (CodeGraph)" -ForegroundColor Cyan
+$codegraphTimeoutS = 300
+# The runner is the same Python in bootstrap.sh: exit code of the command, 124 = stopped.
+# (No double quote inside it: Windows PowerShell would mangle one in a native argument.)
+$boundedRunner = @'
+import os, signal, subprocess, sys
+limit, cmd = float(sys.argv[1]), sys.argv[2:]
+nt = os.name == 'nt'
+try:
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=not nt)
+except OSError:
+    sys.exit(127)
+try:
+    sys.exit(p.wait(timeout=limit))
+except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+    if nt:
+        subprocess.call(['taskkill', '/F', '/T', '/PID', str(p.pid)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        os.killpg(p.pid, signal.SIGKILL)
+    p.wait()
+    sys.exit(124 if isinstance(exc, subprocess.TimeoutExpired) else 130)
+'@
+# -CommandType Application: the npm shim codegraph.cmd (or an .exe), never the .ps1 twin.
+$codegraph = Get-Command codegraph -CommandType Application -ErrorAction SilentlyContinue |
+             Select-Object -First 1
+if (-not $codegraph) {
+    Write-Host "  --  codegraph not on PATH - agents run in Grep/Read fallback (install: npm install -g @colbymchenry/codegraph)"
+} elseif (-not $py) {
+    Write-Host "  --  skipped (needs Python to run codegraph with a time limit)"
+} else {
+    if (Test-Path -LiteralPath (Join-Path $RepoRoot ".codegraph\codegraph.db")) {
+        $cgVerb = "sync"
+        Write-Host "  OK  index present - refreshing it (codegraph sync)" -ForegroundColor Green
+    } else {
+        $cgVerb = "init"
+        Write-Host "  NEW building the index (codegraph init, one-off)" -ForegroundColor Yellow
+    }
+    & $py -c $boundedRunner $codegraphTimeoutS $codegraph.Source $cgVerb
+    switch ($LASTEXITCODE) {
+        0       { }
+        124     { Write-Host "  WARN codegraph $cgVerb still running after ${codegraphTimeoutS}s - stopped; run it by hand" -ForegroundColor Yellow }
+        default { Write-Host "  WARN codegraph $cgVerb failed - run it by hand to see why" -ForegroundColor Yellow }
+    }
 }
 Write-Host ""
 

@@ -25,16 +25,17 @@ bash .claude/scripts/bootstrap.sh                                          # mac
 powershell -ExecutionPolicy Bypass -File .claude/scripts/bootstrap.ps1     # Windows
 ```
 
-Sáu việc nó làm, và lý do không việc nào ship kèm được trong tarball template:
+Các việc chính nó làm, và lý do không việc nào ship kèm được trong tarball template:
 
 | Bước | Tạo ra | Vì sao không nằm trong git |
 |------|--------|-----------------------------|
 | Link view | `.agents/{agents,rules,skills,workflows,scripts,docs,backlog-templates,ui-kit}` → `.claude/…` | symlink được track làm hỏng `git switch` trên Windows; link đi qua tarball thì biến thành **bản copy** rồi drift khỏi `.claude/` |
 | Git repo | `.git/` nếu chưa có | project vừa generate chưa `git init` |
-| Backlog | `.git/backlog/{planning,todo,in-progress,done}` + `BACKLOG.md` | bookkeeping riêng từng dev; để trong tree thì mỗi nhánh mang một index riêng và merge là đụng NNN |
+| Backlog | `.git/backlog/{planning,todo,in-progress,done}` + `BACKLOG.md`; kiểm tra Stop hook sao lưu backlog (`backlog-backup.py install --check` — không ghi settings) và in `[ACTION] … restore` khi backlog trống mà `origin` đã có bản của bạn | bookkeeping riêng từng dev; để trong tree thì mỗi nhánh mang một index riêng và merge là đụng NNN |
 | UI kit | `.claude/ui-kit/{ui-kit.json,ui-kit.css,kit-preview.html}` — chỉ sinh khi chưa có | trích từ prefab template của **chính project này** và mang hash của chúng; kit copy từ project khác mô tả sai game và `/ui-mockup` chặn ngay là `kit_stale` |
 | Art style | `.claude/docs/ArtStyle.md` từ khung `ArtStyle.template.md` — chỉ khi chưa có | art direction riêng của game; template chỉ ship khung nên cập nhật template không bao giờ ghi đè bản đã điền |
 | Chỉ dẫn riêng | `CLAUDE_PROJECT.md` ở root từ khung `.claude/docs/CLAUDE_PROJECT.template.md` — chỉ khi chưa có | `CLAUDE.md` thuộc template (`/update-ai` thay bản mới, project không sửa) và import file này; nội dung riêng của game nằm ở đây, commit cùng repo, không bao giờ lên server dùng chung |
+| Code index | `.codegraph/codegraph.db` — `codegraph init` lần đầu, `codegraph sync` các lần sau; chỉ khi CLI `codegraph` có trên PATH | db bị gitignore: mỗi máy tự build index của mình |
 
 Chạy lại bất cứ lúc nào — đây cũng là cách sửa một checkout hỏng nửa vời (ai đó xoá `.agents/`,
 hoặc `.agents/` biến thành thư mục thật).
@@ -43,8 +44,10 @@ hoặc `.agents/` biến thành thư mục thật).
 hoặc `<JUNCTION>` trong `dir .agents` (Windows). Nếu là thư mục thật → xoá và chạy lại bootstrap;
 nếu không, agent sẽ đọc tài liệu cũ đã drift.
 
-**Codegraph index là bước riêng.** Bootstrap in cảnh báo `.codegraph/ index: chưa build` — đúng như
-vậy, db bị gitignore nên project mới không thể có sẵn. Nó KHÔNG chặn bootstrap. Build khi cần:
+**Codegraph index: bootstrap tự build ở bước cuối** khi `codegraph` có trên PATH (`init` lần đầu,
+`sync` các lần sau; không stdin, tối đa 5 phút, lỗi chỉ là `WARN` — không bao giờ chặn bootstrap). Cảnh báo
+`.codegraph/ index: chưa build` mà doctor in ở bước link view (chạy trước bước đó) là bình thường với project
+mới — db bị gitignore nên không thể có sẵn. Chưa có CLI thì agent chạy Grep/Read; cài và build tay:
 
 ```bash
 codegraph init                                       # ở repo root
@@ -157,6 +160,10 @@ network nếu không có: task vẫn implement, vẫn qua gate, vẫn commit —
 
 Tạo remote lúc nào cũng được; không cần chạy lại bootstrap.
 
+Có `origin` thì backlog (nằm trong `.git/`, không đi theo git) tự sao lưu lên nhánh `backlog/<dev>` sau
+mỗi lượt Claude Code có thay đổi — chi tiết ở [backlog-system.md](backlog-system.md). Máy mới / mất clone:
+`python3 .claude/scripts/backlog-backup.py restore`; trạng thái: `python3 .claude/scripts/backlog-backup.py status`.
+
 ---
 
 ## 4. Kiểm tra nhanh trước khi giao việc thật
@@ -206,6 +213,8 @@ Luật ghép template mà prefab không tự nói được (vd tab toggle phải
 | Triệu chứng | Nguyên nhân | Sửa |
 |-------------|-------------|-----|
 | `backlog not initialised` (exit 3) | chưa bootstrap trên máy/clone này | chạy lệnh in trong field `fix` của JSON, hoặc bootstrap lại |
+| Máy mới / clone mới: backlog trống dù đã có task ở máy cũ | backlog nằm trong `.git/`, không đi theo clone | `python3 .claude/scripts/backlog-backup.py restore` (bootstrap in `[ACTION]` khi `origin` có bản của bạn) |
+| `Backlog backup failed: …` (system message, một lần) | push lên `backlog/<dev>` lỗi: không quyền push, hoặc nhánh đang giữ backlog của người khác / clone khác | làm theo câu trong message; `python3 .claude/scripts/backlog-backup.py status` xem lỗi hiện tại |
 | `Agent type 'code-reviewer' not found`, hoặc run-backlog dừng ở `GATE_RECEIPT_MISSING` | link view chưa tạo → Claude không thấy `.claude/agents` | bootstrap lại |
 | `.agents/` là thư mục thật, nội dung cũ | tarball/copy đã dereference link | xoá `.agents/` rồi bootstrap lại |
 | Windows: script Python im lặng không làm gì, exit 9009 | `python3` trỏ vào Microsoft Store stub | dùng `py`, hoặc tắt App execution alias cho python/python3 |
