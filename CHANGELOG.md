@@ -6,6 +6,18 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 
 ## 2026-12-11
 
+**Added**
+- Backlog loop: Unity RAM guard (restart Editor khi vượt `BACKLOG_UNITY_RAM_LIMIT_GB`), gate receipt kiểm reviewer chạy
+  thật + dùng lại verdict khi resume, sao lưu hàng đợi lên nhánh `backlog/<dev>`, controller chạy cửa sổ Terminal riêng,
+  bootstrap build index CodeGraph.
+
+**Fixed**
+- Backlog loop: tự chạy lại khi "OAuth session expired", không giết reviewer chạy > 600s; `restart-unity` chỉ khớp
+  Editor đúng project.
+- `/campaign-simple` 1.3.1: không kẹt vì limit 5 giờ / req cần công cụ ngoài; việc phiên lean không làm được giao
+  `needs_owner`.
+- `com.ezg.figma-bridge` 0.8.45: layer bị clip cả hai bên được căn giữa, không lệch 45 px so với Figma.
+
 **Changed**
 - Template: soát license base — `ezg.base.visuals` bỏ 11 shader trích xuất từ bản build (`ArtAsset/Shader/`, không ai dùng),
   `removePaths` bỏ `Assets/StreamingAssets` (media demo logo Meta của Facebook SDK), project mới có `THIRD_PARTY_NOTICES.md`
