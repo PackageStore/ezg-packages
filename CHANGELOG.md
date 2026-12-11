@@ -9,7 +9,8 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 **Changed**
 - Template: soát license base — `ezg.base.visuals` bỏ 11 shader trích xuất từ bản build (`ArtAsset/Shader/`, không ai dùng),
   `removePaths` bỏ `Assets/StreamingAssets` (media demo logo Meta của Facebook SDK), project mới có `THIRD_PARTY_NOTICES.md`
-  (kê license bên thứ ba + việc còn mở). Chi tiết: `templates/unity-project/CHANGELOG.md`.
+  (kê license bên thứ ba + việc còn mở); Feature Hub: mục `ezg.base.visuals` bỏ cùng 11 shader (`3140aa02`), rule base
+  `third-party.md` dặn cập nhật `THIRD_PARTY_NOTICES.md`. Chi tiết: `templates/unity-project/CHANGELOG.md`.
 - Template: base sạch — project mới không còn Odin Inspector, DOTween Pro, Ultimate Editor Enhancer (asset trả phí theo
   người dùng). DOTween free + `TweenAnimation` của base thay `DOTweenAnimation`; attribute Inspector chỉ dùng của Unity;
   base `ezg.base.features` / `ezg.base.visuals` mới, `I2_TextAnimation` kèm LICENSE; gói optional `ezg.base.tween-animation`

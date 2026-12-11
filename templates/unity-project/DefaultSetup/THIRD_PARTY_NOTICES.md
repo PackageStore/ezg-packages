@@ -168,7 +168,8 @@ registries reachable by third parties). **Purchase not yet verified** — see §
 - `Assets/_Project/Visual/ArtAsset/Shader/` (11 shaders): 9 of them carried the `//DummyShaderTextExporter`
   marker of an asset-extraction tool, i.e. they were extracted from a built application. No asset or code
   referenced them; the real shaders with the same names come from `com.ezg.tmp-essentials` and
-  `Shared/Shaders/`. Removed from the template package `ezg.base.visuals` (`7c8f4111…` → `78722750…`).
+  `Shared/Shaders/`. Removed from the template package `ezg.base.visuals` (`7c8f4111…` → `78722750…`) and from its Feature Hub
+  catalog entry (`9b770f7a…` → `3140aa02…`).
 - `Assets/StreamingAssets/meta-logo.png`, `Assets/StreamingAssets/meta.mp4`: Meta logo and logo animation that
   `facebook-unity-sdk-18.0.0` ships for its own example scenes (already stripped via `Assets/FacebookSDK/Examples`).
   Nothing else uses them, yet everything in `StreamingAssets/` ships in every build. The template now strips

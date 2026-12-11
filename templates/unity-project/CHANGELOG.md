@@ -11,8 +11,15 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
   `Assets/_Project/Visual/ArtAsset/Shader/` (12 entry: thư mục + 11 shader). 9 shader mang dấu `//DummyShaderTextExporter` của
   tool trích asset → lấy ra từ một bản build, không rõ quyền dùng. Không prefab / material / scene / code nào trỏ tới (quét GUID
   trong `ezg.base.visuals`, `ezg.base.features`, Facebook / AppLovin / Play Games, không có `Shader.Find` theo tên); shader thật
-  cùng tên vẫn có ở `com.ezg.tmp-essentials` và `Shared/Shaders/`. 708 entry còn lại giữ nguyên byte + thứ tự, GUID giữ nguyên;
-  mục `ezg.base.*` trong `asset-catalog.json` cố ý giữ bản cũ như các lần trước.
+  cùng tên vẫn có ở `com.ezg.tmp-essentials` và `Shared/Shaders/`. 708 entry còn lại giữ nguyên byte + thứ tự, GUID giữ nguyên.
+- **Feature Hub (`asset-catalog.json`), ngoại lệ của lệ "giữ nguyên `ezg.base.*`":** mục `ezg.base.visuals` vẫn là snapshot cũ
+  nhưng bỏ cùng 12 entry đó: `9b770f7a… → 3140aa02…` (key `ezg.base.visuals-3140aa02.unitypackage`, 708 entry còn lại trùng byte
+  với snapshot cũ) — để Feature Hub không phát shader trích xuất nữa. Project từng cài gói này qua Feature Hub sẽ thấy
+  **"Có bản mới"**: **đừng bấm cập nhật** (import lại snapshot cũ đè file base đang có, và import không xoá được shader) — xoá tay
+  như dưới. Các mục `ezg.base.*` khác giữ nguyên.
+- Rule base `third-party.md` thêm dòng **Licenses**: thêm / bỏ asset, package, font, SFX, SDK bên thứ ba → cập nhật
+  `THIRD_PARTY_NOTICES.md` (chưa có thì tạo); license chưa rõ / chưa chứng minh đã mua → ghi vào Open items. Đi qua AI catalog
+  (`/update-ai`) tới project đang chạy.
 - `removePaths` thêm `Assets/StreamingAssets`: lúc builder vừa giải nén SDK, thư mục này chỉ chứa `meta.mp4` + `meta-logo.png`
   (logo Meta) mà `facebook-unity-sdk-18.0.0` dùng cho scene mẫu — scene mẫu đã bị bỏ qua `Assets/FacebookSDK/Examples`, nhưng
   mọi thứ trong `StreamingAssets` đều vào build. Gói Facebook SDK giữ nguyên byte. Firebase / AssetBundle tự tạo lại thư mục khi cần.

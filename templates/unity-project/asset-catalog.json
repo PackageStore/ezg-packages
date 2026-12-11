@@ -207,10 +207,10 @@
     },
     {
       "name": "ezg.base.visuals",
-      "fileName": "ezg.base.visuals.unitypackage",
-      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals.unitypackage",
+      "fileName": "ezg.base.visuals-3140aa02.unitypackage",
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals-3140aa02.unitypackage",
       "category": "EZG Base",
-      "sha256": "9b770f7a2a3cefac4402020b418b032e08d24fe043991928c639f129a2981e5d",
+      "sha256": "3140aa02d7b1b10ae6fbc0a6d66382d63196d7e50608304be494f74d7cfe0a56",
       "installedByDefault": true
     },
     {
