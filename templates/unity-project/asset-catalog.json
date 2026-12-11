@@ -3,13 +3,24 @@
   "description": "Catalog các .unitypackage cài qua EZG Asset Installer. installedByDefault=true là bộ bootstrap cài sẵn (khai báo trong unity-template.json); false là optional chọn lúc cần (nguồn PackageTemplate/). markerPaths (tùy chọn): path tương đối project (file/folder), nếu tồn tại thì Feature Hub coi asset là 'đã có sẵn' kể cả khi không có install-record (import tay / trước khi có Hub / máy khác).",
   "assets": [
     {
+      "name": "DOTween_1.2.825",
+      "fileName": "DOTween_1.2.825.unitypackage",
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/DOTween_1.2.825.unitypackage",
+      "category": "Tween & Animation",
+      "sha256": "629e5d09dcf7674223d605f75847217af6e00c85b6f91ff2b23fd6492c0e46c7",
+      "installedByDefault": true,
+      "markerPaths": [ "Assets/Plugins/Demigiant/DOTween" ],
+      "description": "DOTween bản free 1.2.825 (Demigiant, Artistic License) — thay DOTween Pro trong base từ 2026-12-11. Inspector tween dùng TweenAnimation của base (gói ezg.base.tween-animation cho project cũ)."
+    },
+    {
       "name": "DOTweenPro_1.0.381_core_1.2.825",
       "fileName": "DOTweenPro_1.0.381_core_1.2.825.unitypackage",
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/DOTweenPro_1.0.381_core_1.2.825.unitypackage",
       "category": "Tween & Animation",
       "sha256": "5760b6a0e7787e8399f933598fc6a85f086bf2d48c6063379f63ad7db5ba0dfa",
-      "installedByDefault": true,
-      "markerPaths": [ "Assets/Plugins/Demigiant/DOTweenPro" ]
+      "installedByDefault": false,
+      "markerPaths": [ "Assets/Plugins/Demigiant/DOTweenPro" ],
+      "description": "Đã gỡ khỏi base EZG từ 2026-12-11 (asset trả phí, license theo từng người dùng): project mới không còn cài. Chỉ cài cho project cũ vẫn còn dùng và đã có license."
     },
     {
       "name": "Odin Inspector 4.0.1.3",
@@ -17,8 +28,9 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/Odin%20Inspector%204.0.1.3.unitypackage",
       "category": "Editor",
       "sha256": "a0098fcffaa94709db2f86ea1e6442940f87f24eb2a98db94c37ad4f8c8e2a0c",
-      "installedByDefault": true,
-      "markerPaths": [ "Assets/Plugins/Sirenix" ]
+      "installedByDefault": false,
+      "markerPaths": [ "Assets/Plugins/Sirenix" ],
+      "description": "Đã gỡ khỏi base EZG từ 2026-12-11 (asset trả phí, license theo từng người dùng): project mới không còn cài. Chỉ cài cho project cũ vẫn còn dùng và đã có license."
     },
     {
       "name": "Ultimate Editor Enhancer",
@@ -26,8 +38,9 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/Ultimate%20Editor%20Enhancer.unitypackage",
       "category": "Editor",
       "sha256": "881cf853909e365e6f1e8ef5af446a4dd53c075d5c42092649851ae563ca8655",
-      "installedByDefault": true,
-      "markerPaths": [ "Assets/Plugins/Infinity Code/Ultimate Editor Enhancer" ]
+      "installedByDefault": false,
+      "markerPaths": [ "Assets/Plugins/Infinity Code/Ultimate Editor Enhancer" ],
+      "description": "Đã gỡ khỏi base EZG từ 2026-12-11 (asset trả phí, license theo từng người dùng): project mới không còn cài. Chỉ cài cho project cũ vẫn còn dùng và đã có license."
     },
     {
       "name": "facebook-unity-sdk-18.0.0",
@@ -113,12 +126,13 @@
     },
     {
       "name": "I2_TextAnimation",
-      "fileName": "I2_TextAnimation.unitypackage",
-      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/I2_TextAnimation.unitypackage",
+      "fileName": "I2_TextAnimation-b0d2e754.unitypackage",
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/I2_TextAnimation-b0d2e754.unitypackage",
       "category": "Tween & Animation",
-      "sha256": "52712bfb0bd244674edde22c3186ae7f207390096a8c9480a26090f654614530",
+      "sha256": "b0d2e754c631a6478d07371c409e2eeb3db272ba8bb690ae4e1600a2e7a8aad1",
       "installedByDefault": true,
-      "markerPaths": [ "Assets/Plugins/I2/Text Animation" ]
+      "markerPaths": [ "Assets/Plugins/I2/Text Animation" ],
+      "description": "I2 Text Animation 1.0.5 f1 (Inter Illusion, Asset Store) — kèm LICENSE.md ghi điều khoản EULA Asset Store. com.ezg.animation-sequencer cần gói này."
     },
     {
       "name": "com.google.android.appbundle-1.10.0",
@@ -225,6 +239,16 @@
       "sha256": "c8946d1060437eca5cc21373e8f784ddce77c3855911303903494de9430349fd",
       "installedByDefault": false,
       "description": "Sửa mốc tuần của TimeManager: GetNextWeekTime vào Chủ nhật cộng 8 ngày (đếm ngược tuần dư 7 ngày, NextWeekEvent lỡ mốc thứ Hai); IsNextWeek so số tuần không kèm năm (vắng đúng 52 tuần thì không reset). Giờ tính bằng chỉ số tuần UTC, tuần bắt đầu thứ Hai 00:00. Cho project tạo trước 2026-11-30 (project mới đã có sẵn). GHI ĐÈ CẢ FILE Assets/_Project/Features/_Shared/Systems/TimeManager.cs (cùng GUID): project đã tự sửa file này thì đừng cài, chép tay 3 hàm GetWeekIndex / IsNextWeek / GetNextWeekTime."
+    },
+    {
+      "name": "ezg.base.tween-animation",
+      "fileName": "ezg.base.tween-animation.unitypackage",
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.tween-animation.unitypackage",
+      "category": "EZG Base",
+      "sha256": "9f7841e4f9ec617dd9131988fcefa5e561878e95bc6e94447990a19d1148397b",
+      "installedByDefault": false,
+      "markerPaths": [ "Assets/_Project/Features/_Shared/UI/TweenAnimation", "Assets/_Project/Editor/Shared/TweenAnimationMigrator.cs" ],
+      "description": "Bỏ DOTween Pro cho project tạo trước 2026-12-11: TweenAnimation + TweenVisualManager (thay DOTweenAnimation / DOTweenVisualManager, cùng tên field + method, chỉ cần DOTween free) và menu Tools > EZG > Migrate DOTween Pro → TweenAnimation (đổi script trong mọi prefab/scene, giữ giá trị + UnityEvent). Thứ tự: cài gói này → chạy menu → sửa code còn gọi DOTweenAnimation → xoá Assets/Plugins/Demigiant/DOTweenPro, DemiLib, DOTweenPro Examples → cài DOTween_1.2.825 nếu thiếu."
     },
     {
       "name": "Epic Toon FX",

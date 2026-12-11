@@ -203,10 +203,11 @@ Rules (binding):
   laid-out node.
 - Do not scale a button root (its template press effect captures the base scale: `button_template`
   = `JumpInJumpOut` press 0.05 s down to 0.95 × 0.9, release 0.3 s `OutBack` back to 1, unscaled time,
-  plus a glow `DOTweenAnimation` fade 0.15 s) and do not insert a "visual root" between a node and
+  plus a glow `TweenAnimation` fade 0.15 s) and do not insert a "visual root" between a node and
   its children (that reparents — legal only in `/refactor-ui`, which may change layout; never in
   Phase D); the press stays the template's, the beat goes on an overlay.
-- Idle on an overlay: a `DOTweenAnimation` component (DOTween Pro ships with the template; loops
+- Idle on an overlay: a `TweenAnimation` component (`Features/_Shared/UI/TweenAnimation/`, menu
+  `EZG/Tween Animation` — the template ships it in place of DOTween Pro's `DOTweenAnimation`; loops
   `-1`, *Ignore TimeScale* / `isIndependentUpdate` on) or a small idle behaviour in the feature's `Scripts/Controller/`; UI
   Motion components only when that module is installed.
 - DOTween: `SetUpdate(true)`, `SetLink(gameObject)`, kill in `OnDisable` and before every replay;

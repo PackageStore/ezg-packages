@@ -108,7 +108,8 @@ this repo can publish** — no personal R2 keys ever touch your machine.
 ```
 [0] IDENTIFY  → source path + catalog entry name/fileName/category + new vs update
 [1] AUDIT     → classify deps: Unity/BCL (fine) · third-party already bootstrap-installed via this
-                same tab (DOTween, Odin — fine, just note as peer requirement) · other
+                same tab (DOTween — fine, just note as peer requirement) · Odin / DOTween Pro
+                (base no longer ships them — swap to Unity built-ins / `TweenAnimation` or guard) · other
                 template-shared code (Utils.cs, IExecute, other Ezg.Feature.Shared.* symbols — fine,
                 these are EXPECTED to already exist in every sibling project, not a leak here) ·
                 genuine business/game-specific leak (hardcoded CSV keys, DataManager/DataPlayer
@@ -157,7 +158,8 @@ Use **codegraph first**; grep only for `using` directives and string literals.
    | Bucket | Verdict |
    |---|---|
    | `UnityEngine`, `System.*` | fine, nothing to declare |
-   | Third-party already shipped via this same "Unity Packages" tab bootstrap (DOTween, Odin — check `installedByDefault: true` entries in the catalog) | fine — note as a peer requirement in the catalog entry's `description`, e.g. "Requires DOTween + Odin Inspector (already in the default bootstrap)." |
+   | Third-party already shipped via this same "Unity Packages" tab bootstrap (DOTween — check `installedByDefault: true` entries in the catalog) | fine — note as a peer requirement in the catalog entry's `description`, e.g. "Requires DOTween (already in the default bootstrap)." |
+   | Odin Inspector (`using Sirenix.*`, `[Title]`/`[TabGroup]`/`[ShowIf]`/`[Button]`…) or DOTween Pro (`DOTweenAnimation`, `DOTweenPath`, TMP `DOText`) — the base template no longer ships either | **fix before export** — swap to Unity built-ins (`[Header]`, `[Tooltip]`, `[Min]`, `[Range]`, `[ContextMenu]`) and `TweenAnimation` (`Features/_Shared/UI/TweenAnimation/`), or wrap Odin in `#if ODIN_INSPECTOR … #endif`; otherwise the package does not compile in a freshly generated project. |
    | Other **template-shared** code (`Ezg.Feature.Shared.*`, `_Shared/Systems/Utils.cs`, small shared interfaces like `IExecute`) | fine — this pipeline's whole premise is that consumers are sibling projects from the same template lineage and already have it. Do NOT try to inline/duplicate it away (that was the right call for a UPM package; it is unnecessary overhead here). |
    | Hardcoded game-specific CSV keys / `Assets/` paths for CSV or Resources / direct references to `DataManager`, `DataPlayer`, `GameEnums.Features`, or any singleton unique to **this** game | **leak — hard stop.** Continue only if the user explicitly accepts shipping with it (record as known debt in the catalog entry's `description`); better to narrow `MODULE_PATH`. |
 

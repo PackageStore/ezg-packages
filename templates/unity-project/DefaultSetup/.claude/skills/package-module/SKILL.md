@@ -151,7 +151,7 @@ There are no category folders, so generality is a judgement call encoded in the 
 
 If a module has these leaks, stop and report — do not package unless the user explicitly accepts known debt (document it in README).
 
-**Known Odin pattern:** guard all `using Sirenix.*` and Odin attributes with `#if ODIN_INSPECTOR … #endif` so the package compiles in projects without Odin. Leave the semantic behavior intact, just guard the attribute syntax. Odin is a paid asset that ships **inside `Assets/`**, not on this registry — it can only ever be a guarded **peer requirement**, never a `package.json` dependency.
+**Known Odin pattern:** guard all `using Sirenix.*` and Odin attributes with `#if ODIN_INSPECTOR … #endif` so the package compiles in projects without Odin. Leave the semantic behavior intact, just guard the attribute syntax. Odin is a paid asset that ships **inside `Assets/`**, not on this registry — it can only ever be a guarded **peer requirement**, never a `package.json` dependency. The base template no longer ships Odin, so in a freshly generated project the guarded attributes compile away: when a guarded attribute carries workflow (a `[Button]`, a `[TabGroup]` label), pair it with the Unity built-in (`[ContextMenu]`, `[Header]`) so the inspector still works without Odin.
 
 ---
 

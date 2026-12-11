@@ -63,7 +63,7 @@ Rules:
 
 #### `MainUI` — leave it EMPTY (both layouts)
 
-`MainUI` (serialized on `FeatureBaseController`, TabGroup "Cấu hình chung") is only the node `UITransition` animates. Empty → `Awake()` falls back to `transform.GetChild(1)` = `popup_template`, and the default transition (no `TransitionAnimationObject` assigned — `screen_template` assigns none) plays:
+`MainUI` (serialized on `FeatureBaseController`, section `[Header("Cấu hình chung")]`) is only the node `UITransition` animates. Empty → `Awake()` falls back to `transform.GetChild(1)` = `popup_template`, and the default transition (no `TransitionAnimationObject` assigned — `screen_template` assigns none) plays:
 
 | Layout | `MainUI` empty → what happens | Result |
 |--------|-------------------------------|--------|

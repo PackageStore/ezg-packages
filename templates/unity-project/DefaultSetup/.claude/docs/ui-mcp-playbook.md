@@ -228,7 +228,7 @@ A built screen renders but its buttons/controller fields are dead until wired.
 - `FeatureType` (enum `GameEnums.Features`, on `FeatureBaseController`) →
   `set_property` `{propertyName:"FeatureType", value:"<GameEnums.Features member>"}`.
 
-**Never wire `MainUI`** (inherited from `FeatureBaseController`, TabGroup "Cấu hình chung"). It is a
+**Never wire `MainUI`** (inherited from `FeatureBaseController`, section `[Header("Cấu hình chung")]`). It is a
 deliberate opt-out field: empty → `Awake()` falls back to `transform.GetChild(1)` = `popup_template`,
 which gives popups their scale-in and full-screen screens their fade-in — the convention of every
 full-screen screen the template ships (new-ui-guide.md §0 "Layout mode → `MainUI`"). Pointing it at
@@ -242,8 +242,8 @@ so.FindProperty("MainUI").objectReferenceValue = null;
 so.ApplyModifiedProperties();
 ```
 
-After wiring, confirm with `unity_component_get_properties` on the controller — `[Required]`
-fields must be non-null.
+After wiring, confirm with `unity_component_get_properties` on the controller — every required
+reference field must be non-null.
 
 > **Verified alternative** when `batch_wire`/`get_referenceable` can't reach a member
 > (private `[SerializeField]`, enum field, persistent `onClick`): `unity_execute_code` +
@@ -425,7 +425,7 @@ Save to `<featuresRoot>/<Domain>/[FeatureName]/Resources/screen_<snake_case>.pre
 - `unity_gameobject_info` on new nodes → none is a direct child of `popup_container` /
   `full_screen_template` (containment rule); timers are template instances inside the content container.
 - `unity_component_get_properties` on the controller → `FeatureType`, `_closeButtons`,
-  `ClickBackgroundToExit` (popup), pack fields (`_purchase`, timer) all set; no null `[Required]`.
+  `ClickBackgroundToExit` (popup), pack fields (`_purchase`, timer) all set; no null required reference.
 - Same call → `MainUI` is **null** (unless the task explicitly asked otherwise). In YAML:
   `MainUI: {fileID: 0}`. Non-null on a full-screen prefab = wrong open animation (§4).
 - `unity_search_missing_references` → no broken references.

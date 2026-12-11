@@ -188,7 +188,6 @@ using Ezg.Core.UI;
 using Ezg.Feature.Shared.GameData;
 using Ezg.Feature.Shared.UI;
 using Ezg.Feature.Shared.UI.Framework;
-using Sirenix.OdinInspector;
 using TigerForge;
 using UnityEngine;
 
@@ -196,18 +195,14 @@ namespace Ezg.Feature.[PackageName]
 {
     internal class [PackageName]Controller : FeatureBaseController
     {
+        [Header("Cấu hình")]
         [SerializeField]
-        [TabGroup("Cấu hình")]
-        [Required]
         private PurchaseTemplate _purchase;
 
         [SerializeField]
-        [TabGroup("Cấu hình")]
         private int _packIndex;
 
         [SerializeField]
-        [TabGroup("Cấu hình")]
-        [Required]
         private UI_CooldownTimeView _cooldownTime;
 
         protected override void Awake()
@@ -319,7 +314,6 @@ Multi-reward rows follow the csv-config skill's continuation-row rule — read i
 ```csharp
 // Controller
 using System;
-using Sirenix.OdinInspector;
 using TigerForge;
 using UnityEngine;
 

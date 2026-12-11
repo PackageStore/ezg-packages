@@ -29,7 +29,7 @@ gửi cho subagent (vì output của nó sẽ ghi vào repo).
 - **Không tạo denylist tên game trong repo** (chính cái list đã là vi phạm) — kiểm bằng reviewer, không bằng grep list.
 
 **Không tính là vi phạm:**
-- Engine/SDK/thư viện/plugin: Unity, DOTween, Odin, Firebase, AppLovin, asset pack mua trên Asset Store… — không phải game.
+- Engine/SDK/thư viện/plugin: Unity, DOTween, UniTask, Firebase, AppLovin, asset pack mua trên Asset Store… — không phải game.
 - Project nội bộ EZG gọi bằng **codename** (`sm00x`…) trong tài liệu dev (`CLAUDE.md`, `.claude/`,
   GDD/TechSpec khi cần ngữ cảnh port). Nhưng **tên thương mại** của game EZG khác không được lọt vào nội
   dung người chơi thấy (text UI, localize, email/subject, store metadata).

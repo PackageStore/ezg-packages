@@ -165,7 +165,7 @@ Thư mục đích chưa có thì tạo trước.
 ```json
 {
   "Meta/Inventory": {
-    "description": "Kho đồ của người chơi. Cần DOTween + Odin (đã có sẵn trong base).",
+    "description": "Kho đồ của người chơi. Cần DOTween (đã có sẵn trong base).",
     "requires": ["_Shared/IAPIntegration"],
     "requiresPackages": { "com.ezg.pooling": "1.0.4" }
   }

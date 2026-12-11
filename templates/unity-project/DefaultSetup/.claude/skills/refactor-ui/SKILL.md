@@ -244,8 +244,9 @@ component / role của nó thay cho các mục dưới:
   stagger phần tử con thì `override AnimOpenUI()`, gọi `base.AnimOpenUI()` rồi mới chạy sequence của màn.
   List do template sinh (`ItemPreview`, `CurrencyPreview`…) đã có `ShowingObjectController` hiện lần lượt
   từng con — chỉnh nó, đừng tween chồng.
-- **Idle** (chỉ trên focal point): component `DOTweenAnimation` của DOTween Pro (có sẵn trong template —
-  `button_template` cũng dùng nó) với loops `-1`, *Ignore TimeScale* / `isIndependentUpdate` bật; hoặc một
+- **Idle** (chỉ trên focal point): component `TweenAnimation` (`Features/_Shared/UI/TweenAnimation/`, menu
+  `EZG/Tween Animation` — template dùng nó thay `DOTweenAnimation` của DOTween Pro, `button_template` cũng
+  dùng nó) với loops `-1`, *Ignore TimeScale* / `isIndependentUpdate` bật; hoặc một
   behaviour idle nhỏ trong `<Feature>/Scripts/Controller/` (tự chạy `OnEnable`, `Kill` + trả trạng thái
   gốc ở `OnDisable`, lệch pha bằng delay ngẫu nhiên). Nhiều idle trên một object được nếu đụng property
   khác nhau; hai cái cùng tween scale sẽ giành nhau.
@@ -264,7 +265,7 @@ Luật kỹ thuật (bắt buộc):
 - Tween trong layout group chỉ đụng `localScale`/alpha/rotation (vị trí bị layout ghi đè); muốn đổi
   kích thước thì tween `LayoutElement.preferredHeight/Width`, không tween `sizeDelta`.
 - **Không scale root của button**: `button_template` mang `JumpInJumpOut` (nhấn: 0.05 s xuống 0.95 × 0.9,
-  nhả: 0.3 s `OutBack` về 1, unscaled time) + glow `DOTweenAnimation` (fade 0.15 s), chụp `localScale` gốc
+  nhả: 0.3 s `OutBack` về 1, unscaled time) + glow `TweenAnimation` (fade 0.15 s), chụp `localScale` gốc
   để làm press effect → tách một child "visual root" (Card) để animate, hoặc slide + alpha. Tách visual
   root là đổi cấu trúc (reparent) — chỉ làm ở skill này, nơi được đổi layout, và nối lại reference;
   Phase D của `/new-ui` (`ui-designer-pass.md` D5) cấm cách này vì layout đã khoá, ở đó beat đặt lên

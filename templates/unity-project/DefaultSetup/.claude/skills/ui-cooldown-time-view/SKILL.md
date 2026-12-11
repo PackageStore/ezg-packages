@@ -32,13 +32,12 @@ Set `_cooldownType` to `Custom`, reference the component, and call `InitCustomCo
 
 ```csharp
 using Ezg.Core.UI;
-using Sirenix.OdinInspector;
 using UnityEngine;
 using System;
 
 public class MyFeatureController : FeatureBaseController
 {
-    [SerializeField] [TabGroup("Cấu hình")] [Required]
+    [Header("Cấu hình")] [SerializeField]
     private UI_CooldownTimeView _cooldownTime;
 
     protected override void LoadData()

@@ -135,19 +135,9 @@
     ],
     "unityPackages": [
       {
-        "fileName": "DOTweenPro_1.0.381_core_1.2.825.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/DOTweenPro_1.0.381_core_1.2.825.unitypackage",
-        "sha256": "5760b6a0e7787e8399f933598fc6a85f086bf2d48c6063379f63ad7db5ba0dfa"
-      },
-      {
-        "fileName": "Odin Inspector 4.0.1.3.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/Odin%20Inspector%204.0.1.3.unitypackage",
-        "sha256": "a0098fcffaa94709db2f86ea1e6442940f87f24eb2a98db94c37ad4f8c8e2a0c"
-      },
-      {
-        "fileName": "Ultimate Editor Enhancer.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/Ultimate%20Editor%20Enhancer.unitypackage",
-        "sha256": "881cf853909e365e6f1e8ef5af446a4dd53c075d5c42092649851ae563ca8655"
+        "fileName": "DOTween_1.2.825.unitypackage",
+        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/DOTween_1.2.825.unitypackage",
+        "sha256": "629e5d09dcf7674223d605f75847217af6e00c85b6f91ff2b23fd6492c0e46c7"
       },
       {
         "fileName": "facebook-unity-sdk-18.0.0.unitypackage",
@@ -201,8 +191,8 @@
       },
       {
         "fileName": "I2_TextAnimation.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/I2_TextAnimation.unitypackage",
-        "sha256": "52712bfb0bd244674edde22c3186ae7f207390096a8c9480a26090f654614530"
+        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/I2_TextAnimation-b0d2e754.unitypackage",
+        "sha256": "b0d2e754c631a6478d07371c409e2eeb3db272ba8bb690ae4e1600a2e7a8aad1"
       },
       {
         "fileName": "com.google.android.appbundle-1.10.0.unitypackage",
@@ -236,13 +226,13 @@
       },
       {
         "fileName": "ezg.base.features.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.features-1d7c9115.unitypackage",
-        "sha256": "1d7c9115142ed5f926abb0cc372f1ceeaf60d6ddbfea4048842c74efebfa1fbe"
+        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.features-e5caf38b.unitypackage",
+        "sha256": "e5caf38b1bf73c000e4453485e93f8cdc40b71cb201775de0382e7c2a13d6bdb"
       },
       {
         "fileName": "ezg.base.visuals.unitypackage",
-        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals-94392710.unitypackage",
-        "sha256": "943927109d9ede30806779ee19ad340bbf819f38a5c3832c21d97f8573af3907"
+        "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/files/ezg.base.visuals-7c8f4111.unitypackage",
+        "sha256": "7c8f4111e9e05f80dc52305d78e087a2bf544ab0f73e084115494f16410280d9"
       }
     ]
   },

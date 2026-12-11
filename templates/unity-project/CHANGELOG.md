@@ -4,6 +4,38 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-11
+
+**Changed** — Base sạch: bỏ Odin Inspector, DOTween Pro, Ultimate Editor Enhancer khỏi project mới
+- `unity-template.json` bỏ `DOTweenPro_1.0.381_core_1.2.825`, `Odin Inspector 4.0.1.3`, `Ultimate Editor Enhancer`; thêm
+  `DOTween_1.2.825.unitypackage` (DOTween free, Artistic License: đúng 25 entry `Plugins/Demigiant` + `DOTween/` tách từ gói Pro cũ,
+  byte giữ nguyên). Cả ba gói bỏ đi là asset trả phí tính license theo từng người dùng; Odin chỉ còn dùng làm attribute
+  Inspector, không serialize gì.
+- `ezg.base.features` `1d7c9115… → e5caf38b…` (key `ezg.base.features-e5caf38b.unitypackage`): 48 script bỏ attribute Odin,
+  thay bằng attribute có sẵn của Unity (`[Title]`→`[Header]`, `[TabGroup]`→`[Header]` ở field đầu mỗi tab, `[Button]`→
+  `[ContextMenu]`, `[MinValue]`→`[Min]`, bỏ `[Required]` / `[ShowIf]` / `[HideIf]` / `[LabelText]`); thêm
+  `_Shared/UI/TweenAnimation/` (`TweenAnimation` + `TweenVisualManager` thay `DOTweenAnimation` / `DOTweenVisualManager` của
+  Pro — cùng tên field, cùng method `DOPlay…/DORestart/DOKill`, chỉ cần DOTween free) và `Editor/Shared/TweenAnimationMigrator.cs`
+  (menu `Tools/EZG/Migrate DOTween Pro → TweenAnimation`); 18 prefab dùng tween Pro (`button_template`, `LoadingGroup`,
+  `text_TapToContinue`… + override của `screen_settings`) đổi sang script mới, giữ fileID nên 22 UnityEvent + mọi tham chiếu giữ
+  nguyên; `Ezg.Features.asmdef` bỏ `DOTweenPro.Scripts`; `HomeScene.unity` bỏ object ẩn `SceneReferences` của UEE.
+  `ezg.base.visuals` `94392710… → 7c8f4111…`: 9 file (7 prefab template + 2 script VFX bỏ Odin) theo cùng thay đổi. Mọi entry khác giữ
+  nguyên byte, GUID giữ nguyên; mục `ezg.base.*` trong `asset-catalog.json` cố ý giữ bản cũ như các lần trước.
+- `I2_TextAnimation` → key `I2_TextAnimation-b0d2e754.unitypackage`: thêm `LICENSE.md` (EULA Asset Store, Inter Illusion);
+  vẫn là gói mặc định vì `com.ezg.animation-sequencer` dùng nó.
+- `DefaultSetup/ProjectSettings`: define iOS bỏ `UEE` + 10 define `ODIN_*` (còn `DOTWEEN_ENABLED;DOTWEEN`). `DefaultSetup/.gitignore`
+  bỏ 3 dòng setting của UEE. Hướng dẫn AI (CLAUDE.md, rule `third-party`, `code-reviewer`, `feature-cheat`, `refactor-ui`,
+  `ui-designer-pass`, `new-package-guide`…) dạy attribute Unity + `TweenAnimation`, không còn dặn dùng Odin / `DOTweenAnimation`.
+- **Project đang chạy:** Feature Hub, tab Unity Packages → `ezg.base.tween-animation` (optional): cài → chạy menu
+  `Tools/EZG/Migrate DOTween Pro → TweenAnimation` → sửa code còn gọi `DOTweenAnimation` → xoá `Plugins/Demigiant/DOTweenPro`,
+  `DemiLib`, `DOTweenPro Examples` → cài `DOTween_1.2.825` nếu thiếu. Bỏ Odin: thay attribute như trên trong code của game,
+  xoá các define `ODIN_*` rồi xoá `Assets/Plugins/Sirenix`. Ba mục DOTween Pro / Odin / UEE trong catalog chuyển
+  `installedByDefault: false`.
+- Kiểm: gói mới so với project nguồn khớp từng byte (asset + meta, 713 / 720 entry); builder `--template-file` dựng project mới
+  → compile sạch ngay pass đầu (0 `error CS`), batchmode quét 186 prefab + 3 scene: 0 missing script, 4040 UnityEvent đều trỏ
+  đúng type, 748 `TweenAnimation` hợp lệ, không còn assembly Sirenix / DOTweenPro / UEE. Player scripts Android + iOS
+  compile sạch. Tool migrate chạy trên bản prefab gốc ra kết quả trùng byte với bản đã chuyển.
+
 ## 2026-12-02
 
 **Changed** — Project mới nhẹ hơn ~425 MB (837 → ~412 MB file git track được, chưa tính `Library/`), làm giống template BF

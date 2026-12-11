@@ -265,7 +265,9 @@ Invariant — áp cho MỌI phiên, kể cả việc làm tay:
 ## Coding Notes
 
 - **Vietnamese comments** are common and intentional — leave them in place; write new comments in Vietnamese.
-- **Odin Inspector** attributes (`[TabGroup]`, `[SerializeField]`, `[ShowIf]`) are used throughout MonoBehaviours.
+- **Inspector attributes** — Unity built-ins only (`[SerializeField]`, `[Header]`, `[Tooltip]`, `[Min]`, `[Range]`,
+  `[ContextMenu]`); the base ships no Odin Inspector. Inspector-configured tweens use `TweenAnimation`
+  (`Features/_Shared/UI/TweenAnimation/`, DOTween free) — there is no DOTween Pro.
 - **Editor tools** under `Assets/_Project/Editor/` are `#if UNITY_EDITOR` only.
 - **Polish** — mọi thứ người chơi thấy / chạm phải qua checklist `.claude/docs/PolishRules.md` (rule
   [.claude/rules/game-polish.md](.claude/rules/game-polish.md)); canvas UI chuẩn **1080×2400** dọc (`designResolution`

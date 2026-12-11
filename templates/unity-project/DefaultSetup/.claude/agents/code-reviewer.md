@@ -74,7 +74,7 @@ These are condensed conventions from `.claude/rules/*` and SKILL.md files in `.c
 ### Third-Party Rules (`.claude/rules/third-party.md`)
 
 - **DOTween**: new tweens must have `OnComplete` or `Kill` handled (do not leave dangling tweens when the object is destroyed). Forgetting to Kill in `OnDestroy` = **warn**. UI tweens must use `SetUpdate(true)` so they are not paused when `Time.timeScale = 0`. Forgetting = **warn**.
-- **Odin Inspector**: SerializedFields that are inspector-only must use `[Title]`, `[TabGroup]`, `[ShowIf]`, `[Button]` instead of plain `[Header]` when a complex workflow is needed. Not mandatory, but using plain fields for complex inspectors = **minor**.
+- **Inspector attributes**: the base ships no Odin Inspector and no DOTween Pro. Inspector-only fields use Unity built-ins (`[Header]`, `[Tooltip]`, `[Min]`, `[Range]`; inspector actions via `[ContextMenu]`); inspector-configured tweens use `TweenAnimation` (`Features/_Shared/UI/TweenAnimation/`). New `using Sirenix.*` / Odin attributes (`[Title]`, `[TabGroup]`, `[ShowIf]`, `[Button]`…) or DOTween Pro types (`DOTweenAnimation`, `DOTweenPath`, TMP `DOText`) = **block** when the project does not have that asset installed (compile error), otherwise **warn** (drifts from the base convention).
 - **Events**: use `TigerForge` for cross-system communication, using `EventName` constants (do not hardcode string events). Hardcoded string events = **warn**. Calling methods directly between feature controllers (coupling) = **warn**.
 
 ### C# Using Directives
@@ -128,7 +128,7 @@ Only judge this when the task carries `[CHEAT]` on its `**Guardrails:**` line (o
 - Time cheat implemented with `DateTime.Now`/`DateTime.UtcNow` math, or a day-offset applied at call sites instead of inside the feature's single time accessor = **block** (`TimeManager` rule — the offset belongs inside the one accessor that already wraps `TimeManager`).
 - `LocalizeHelper` added to a cheat label = **warn** (cheat labels are deliberately not localized — the one documented exception to the localize rule).
 - `#if UNITY_EDITOR` around cheat code = **warn**, not block: the project gates visibility via `GameCheatObjectController` + `GameSystems.isCheat`, and `Features/System/GameCheat` does not use the directive either.
-- Cheat methods outside a `#region Cheats` or missing the Odin `[Button]` = **warn** (they become Inspector-invisible and drift from the convention).
+- Cheat methods outside a `#region Cheats` or missing `[ContextMenu("…")]` = **warn** (they cannot be fired from the component's Inspector menu and drift from the convention).
 
 ### Localize
 

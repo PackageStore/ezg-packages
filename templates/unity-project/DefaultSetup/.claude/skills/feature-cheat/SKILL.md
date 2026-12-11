@@ -129,13 +129,13 @@ read the asmdef, do not guess the assembly name.
 ## 4. Layer 3 — the code
 
 **Controller** (`Scripts/Controller/`) — a `#region Cheats` at the end of the class; each method
-`public`, Odin-buttoned so it also works straight from the Inspector, ending in a UI refresh:
+`public`, tagged `[ContextMenu("Cheats/<Label>")]` (Unity built-in — the base ships no Odin) so it also
+works straight from the component's Inspector menu in Play Mode, ending in a UI refresh:
 
 ```csharp
 #region Cheats
 
-[TabGroup("Cheats")]
-[Button]
+[ContextMenu("Cheats/Next Day")]
 public void Cheat_NextDay()
 {
     <Feature>Service.Cheat_SetDayOffset(1);
@@ -183,7 +183,7 @@ Non-negotiable rules for the code layer:
 - [ ] Cheat buttons are `ButtonCheatTemplate` (or `ToggleCheatTemplate`) instances directly under `CheatMenu/Menu`.
 - [ ] Uniform button width within the menu; labels are short plain English with **no** `LocalizeHelper`.
 - [ ] Each button's `onClick` resolves to a real `public Cheat_*` method on the feature Controller.
-- [ ] Controller cheats sit in `#region Cheats` with `[TabGroup("Cheats")] [Button]` and refresh the UI.
+- [ ] Controller cheats sit in `#region Cheats` with `[ContextMenu("Cheats/<Label>")]` and refresh the UI.
 - [ ] Service cheats sit in `#region Cheats`, prefixed `Cheat_`, and save/emit like the real flow.
 - [ ] Time cheats go through the feature's single time accessor, not scattered `DateTime` math.
 - [ ] At least one reset cheat exists.

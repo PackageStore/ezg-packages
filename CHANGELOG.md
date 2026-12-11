@@ -4,6 +4,15 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-11
+
+**Changed**
+- Template: base sạch — project mới không còn Odin Inspector, DOTween Pro, Ultimate Editor Enhancer (asset trả phí theo
+  người dùng). DOTween free + `TweenAnimation` của base thay `DOTweenAnimation`; attribute Inspector chỉ dùng của Unity;
+  base `ezg.base.features` / `ezg.base.visuals` mới, `I2_TextAnimation` kèm LICENSE; gói optional `ezg.base.tween-animation`
+  (kèm tool migrate) cho project đang chạy. Chi tiết: `templates/unity-project/CHANGELOG.md`.
+- Mọi package `com.ezg.*` có file license (`LICENSE.md` nội bộ EZG, `Third Party Notices.md` cho code bên thứ ba), bump patch.
+
 ## 2026-12-02
 
 **Changed**
