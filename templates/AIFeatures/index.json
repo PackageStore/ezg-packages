@@ -1626,11 +1626,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "third-party.zip",
-      "sha256": "f5343655193d4b9625f7d48c7651d8443283e198365877edcbabd4a5680c2ede",
-      "size": 468,
+      "sha256": "343bae8db75680cfd960b8973e1af4eb2b10a5f581ffabcb764f51fe63da44a8",
+      "size": 626,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/third-party.md": "f8c2632caa85d28dc3bdca9e1bb84dd0af2207991f98c7913cdab67a66f9cf62"
+        ".claude/rules/third-party.md": "4463136ac7f9d87cd7a084d156692eb651f3b4865c2a243edf2334251cdcdfc5"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/third-party.zip"
     },
