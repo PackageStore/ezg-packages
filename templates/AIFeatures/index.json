@@ -36,7 +36,7 @@
       "id": "Scripts",
       "name": "Scripts",
       "description": "Script hỗ trợ mà skill/command gọi tới.",
-      "count": 53
+      "count": 57
     },
     {
       "id": "Skills",
@@ -864,11 +864,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "AGENTS.md.zip",
-      "sha256": "6c3bc6ceb0dd8e72eba9f5cfa43cb716d5c7975be41db8e7f8c7a1bd0b9f7d10",
-      "size": 2880,
+      "sha256": "fcd2b9911805f1e6914dc13fbd24647967ee750cdde3922e7ef854d793ee546e",
+      "size": 2925,
       "ownership": "base",
       "fileHashes": {
-        "AGENTS.md": "de89e0628fe172cbb1393fa44de54d469060b232e7da747919bd3d16972b3424"
+        "AGENTS.md": "d4d7e518d0c74b40e27f20ae6abc96f167af70c3f94f610270cd27875aa444fa"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/AGENTS.md.zip"
     },
@@ -886,11 +886,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "CLAUDE.md.zip",
-      "sha256": "ef9d5259c704cf6583134ca21ebf399bde82eccd171b226b7cace5d1b9887fd0",
-      "size": 8433,
+      "sha256": "dd68ba8d49c943c16198de04ceb3096f9b37637a85e3482df2f929661c51c907",
+      "size": 8621,
       "ownership": "base",
       "fileHashes": {
-        "CLAUDE.md": "a989a1ee954d3fcace80bcdc5602f2cba58dd2baf22e75dcac0cb1bfe7730a7b"
+        "CLAUDE.md": "75e54c3eee1d087a16c32e560289a8ed364dcd172a0eed23aa49cd3e95c751b5"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/CLAUDE.md.zip"
     },
@@ -898,7 +898,7 @@
       "id": "Config/settings.json",
       "name": "settings.json",
       "category": "Config",
-      "description": "Cấu hình Claude Code dùng chung của project: MCP server mặc định (unity, codegraph, gitlab) + hook bảo vệ file base (PreToolUse guard, SessionStart liệt kê override) — hook gọi Skills/update-ai, cài kèm. Project được thêm hook/permission riêng: cập nhật bằng /update-ai (gộp JSON, giữ phần của project). Feature Hub chỉ ghi đè khi project chưa sửa file.",
+      "description": "Cấu hình Claude Code dùng chung của project: MCP server mặc định (unity, codegraph, gitlab) + hook bảo vệ file base (PreToolUse guard, SessionStart liệt kê override — gọi Skills/update-ai) + hook receipt của gate backlog (SessionStart / SubagentStart / SubagentStop → Scripts/gate-receipts.py) + Stop hook sao lưu backlog lên nhánh backlog/<dev> (Scripts/backlog-backup.py). Cài kèm các script đó; thiếu script thì hook tương ứng im lặng bỏ qua. Project được thêm hook/permission riêng: cập nhật bằng /update-ai (gộp JSON, giữ phần của project). Feature Hub chỉ ghi đè khi project chưa sửa file.",
       "installPath": ".claude/settings.json",
       "isDirectory": false,
       "files": [
@@ -908,11 +908,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "settings.json.zip",
-      "sha256": "535ab8bec1f8d4adbbe8e637e9ae63b12725d03babb5522c36bdcf54bc883efd",
-      "size": 449,
+      "sha256": "86c215a4708974ecfcb38766a73c5e16dfcad76fb8ef5cd4b04d9f1ddda4d049",
+      "size": 520,
       "ownership": "merge",
       "fileHashes": {
-        ".claude/settings.json": "3a166c7ba974e113984607f11e2954c667776f662ed76971c63e2060977217ad"
+        ".claude/settings.json": "7665c025953a92b90faafa229579dd2e7177d6fd2f75237f3b005e3db9bcf193"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/settings.json.zip"
     },
@@ -952,11 +952,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "backlog-system.zip",
-      "sha256": "5ce1423b360872d2da35a242e1ba10fe83efd7768710ffbb12d30e0c7523cdf0",
-      "size": 12898,
+      "sha256": "ebb4920ef5982f40097b29cfcfe32146202ede938d840a82962e4e52d4d35451",
+      "size": 16311,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/backlog-system.md": "0fed94298afbe57f8a1ff198e0926033ddcd749a124c210f008febf95ab545de"
+        ".claude/docs/backlog-system.md": "b334c8a90da79eb726a6853af8b15a834edfb13399d1192063f06176a5cd1977"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/backlog-system.zip"
     },
@@ -1054,11 +1054,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "discord-notification.zip",
-      "sha256": "09420a4d5e56637e6ba4835dad2c0231a0b5864c0692f841b115ce44023d0f77",
-      "size": 3676,
+      "sha256": "ace94fbdf1b809247f87fd0bec89a03ef347e4e659b57cc6cabb6a50e1678425",
+      "size": 3741,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/discord-notification.md": "785b98fea7db040cab0d59b0c637a1707329f1fd9f2a920bb07be5cc0b34bb20"
+        ".claude/docs/discord-notification.md": "bbfdbc53abec89daa6435e8db51d8aafd9c6fac7ec02ec08d841a3761dcca9c0"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/discord-notification.zip"
     },
@@ -1076,11 +1076,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "GETTING-STARTED.zip",
-      "sha256": "8fd0a765161ea6d066e44644bb06f7e8f61d7ae80d0426cd3dbdc016291aadcb",
-      "size": 6259,
+      "sha256": "5166224aebab3d3171c8e69b68e1e45b5451e914a96858d5dc119a9ae6bc9e61",
+      "size": 6774,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/GETTING-STARTED.md": "ec91dba9e9627a67b0dc30b8d95af29667591f52d492436714d132d10ddcbc42"
+        ".claude/docs/GETTING-STARTED.md": "44ff177546466583cc3d05c7c677dffd7681b8ae9326db989d01941dba42aa94"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/GETTING-STARTED.zip"
     },
@@ -1252,11 +1252,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog-flow.html.zip",
-      "sha256": "7eb1b172ac56533f4f513d15923273b0687283dbea12f4a2572ccd615b392064",
-      "size": 16946,
+      "sha256": "9bd0bbfb5d7182a9c8bc8df2a93abfa8fbccbc3306cb9c6b9bdee0a6de0fb7d6",
+      "size": 17537,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/run-backlog-flow.html": "11360c3dc3774f7438aa25b583d1b0ec6fb2831555bf46ce7a8927362a3836c5"
+        ".claude/docs/run-backlog-flow.html": "c212cc5e3ee973adf4cb3b3c3593878806af54517eb7d2dc08b1fbf7a4399964"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/run-backlog-flow.html.zip"
     },
@@ -1679,6 +1679,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/art-style-board.py.zip"
     },
     {
+      "id": "Scripts/backlog-backup.py",
+      "name": "backlog-backup.py",
+      "category": "Scripts",
+      "description": "",
+      "installPath": ".claude/scripts/backlog-backup.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/backlog-backup.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "backlog-backup.py.zip",
+      "sha256": "301c1705906d598ce3bbeeca6572fb8057a4e9e6b36f0ca69c0a931dc236252a",
+      "size": 16708,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/backlog-backup.py": "5d34447750748d5d9a6891c9d9569cf350ea7f29e2743db5234613bfda8ab903"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/backlog-backup.py.zip"
+    },
+    {
       "id": "Scripts/backlog-ops.py",
       "name": "backlog-ops.py",
       "category": "Scripts",
@@ -1692,11 +1714,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "backlog-ops.py.zip",
-      "sha256": "8e2603d38c9ba6b5ac4059ac0fc415f1558f140f085339cf79d84c8965bc592e",
-      "size": 34699,
+      "sha256": "3fb0c794904e463b5cf8b80b16328cd2d70018e07bd12c5a54ad9b880d35f65e",
+      "size": 40035,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/backlog-ops.py": "45a96ffd9d23b6d3b96e8a71d435720f0b9636261feec4120f8fd07edfb9faa9"
+        ".claude/scripts/backlog-ops.py": "f4c5ed463a9bf1340fefaf1ac7515d05147758da71d6f9d9fc77a7b5140dfb8b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/backlog-ops.py.zip"
     },
@@ -1780,11 +1802,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "bootstrap.ps1.zip",
-      "sha256": "631bec19d6693cfaa7b08ac8b13f4be9b16247bb634d98147ba19b512854b8ea",
-      "size": 4736,
+      "sha256": "db9ac07555dc9e136e5bbea444dcf8b46dee03c47135205f34d9e52d3f40be5c",
+      "size": 6018,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/bootstrap.ps1": "1554e2bf4db7b7dd839436908dff94f299069af210b6d193e47ca18bd575197b"
+        ".claude/scripts/bootstrap.ps1": "3217bbf2b87851b55defe876d5982c0b51694e6367795e689a3327063cf87929"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/bootstrap.ps1.zip"
     },
@@ -1802,11 +1824,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "bootstrap.sh.zip",
-      "sha256": "679dccc24308099bb09d61b8b18e38e4635095c3834034c7ccb3ea8d682d5fce",
-      "size": 4147,
+      "sha256": "fa2e538e8bfa49b46630801eda8a4853d09e49acf6ce1ce43a0b7aff68a75b6a",
+      "size": 5290,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/bootstrap.sh": "1e57646f161d78160e1c3250b35b2b77ce872c4ad5514ba8dcd3977c622d9d74"
+        ".claude/scripts/bootstrap.sh": "b13711557f88586fa45d950d65152a3e5958e21b4a52f0c3340585a4f0a93924"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/bootstrap.sh.zip"
     },
@@ -1890,11 +1912,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign_simple_ledger.py.zip",
-      "sha256": "801bf85128e491d32a784494da54b3c21de21aca8c204fe331d249fd02362f7e",
-      "size": 31544,
+      "sha256": "38aea0beeb87728da4c80f6418dd366ca5bd95b4b414a3b199cb25f01b22f68f",
+      "size": 32006,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/campaign_simple_ledger.py": "4d21c8077cbbf247fd15c15d59024df7fe1d1d722ffd78666190f6b0a773a6fc"
+        ".claude/scripts/campaign_simple_ledger.py": "282b8f2cd9b4037f0131ecc9f23251cc552ff8faabeb5b9187eb37f3d05180bc"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign_simple_ledger.py.zip"
     },
@@ -1912,11 +1934,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign-simple.py.zip",
-      "sha256": "49dbf78022d07aea1b47511f85e9a236b4f01f074f9e01f3fccc4679ea88a240",
-      "size": 73733,
+      "sha256": "13142f4adb2d2519c082b0cb00243e3e7a529a71e8c3e183cc3282ef37e45c96",
+      "size": 75534,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/campaign-simple.py": "fe68fb31c53287976cf6a5113804fd1f623badfda8489ddcfaac20f85d36bd97"
+        ".claude/scripts/campaign-simple.py": "881c5ba75e1247df365879dd4c9d29353ba515c134d467a84f7ac42d97090e6a"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign-simple.py.zip"
     },
@@ -1934,11 +1956,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign.py.zip",
-      "sha256": "1ce6eeeb3e0cc2715b7b668b12cf212600b1c9c20869796211474b15fe71f960",
-      "size": 34606,
+      "sha256": "fa90f33725430b6a555d923dd3e6f65aee7240c4cdba61e8f0a96fbafca9b575",
+      "size": 34745,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/campaign.py": "1fa3ced93b0c059bb5a620589d8c322478574a790335ace8596b32485a89b6d1"
+        ".claude/scripts/campaign.py": "ffd1bd4a4d4324b4455836794816119844a74bb3d6601bf73e29bb618d343b0f"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/campaign.py.zip"
     },
@@ -2007,6 +2029,28 @@
         ".claude/scripts/discord-send.sh": "d0d7938bf96af78fd476e8877753ffe88f90e24604455cde132882960846f248"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/discord-send.sh.zip"
+    },
+    {
+      "id": "Scripts/gate-receipts.py",
+      "name": "gate-receipts.py",
+      "category": "Scripts",
+      "description": "",
+      "installPath": ".claude/scripts/gate-receipts.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/gate-receipts.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "gate-receipts.py.zip",
+      "sha256": "6773e03c8875a770c7f040349ea79c46f5f2ba741547c9b60947ae19a2401ba1",
+      "size": 7919,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/gate-receipts.py": "b5f9b4ed9aae7f7b3943104cea5d4d9dda70d29be079d7bbfe3b6482f318002f"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/gate-receipts.py.zip"
     },
     {
       "id": "Scripts/git_prepare_scoped.ps1",
@@ -2154,11 +2198,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "notify.ps1.zip",
-      "sha256": "f308df4ac6406bf311c14a11fdfb5d112ab89791f2ccff9b927cbe29011d84ac",
-      "size": 8584,
+      "sha256": "c27c2915b2eaa9233dc4e48576a52ea2e7daae2e376732b707c6e308963a1c6f",
+      "size": 8912,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/notify.ps1": "c6db567910307715cb7614b8981ce209c9d5ca79b72c916284efc4053fb9b51d"
+        ".claude/scripts/notify.ps1": "bfce7caf6f71858d01dd4153bfb162a2b94de5357291b45a459f1195d7e25dd0"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/notify.ps1.zip"
     },
@@ -2176,11 +2220,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "notify.sh.zip",
-      "sha256": "b361d6a074bf38fd052dee859a9c89439db4d93d63b576bb907736e8e3b99bf3",
-      "size": 5724,
+      "sha256": "fbdd38bfc935ebacb1fa1774f94ad94269aeb5f5b1f611711a3d3be0668b421f",
+      "size": 6059,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/notify.sh": "715670b46a08ed351648d2975e6a3eab2796ceb4bd4832800e28a036eb4996d3"
+        ".claude/scripts/notify.sh": "a36e3dac9923a2e0728517a4320f93e70890bbaa7bf01e3b4de98a048319562b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/notify.sh.zip"
     },
@@ -2308,11 +2352,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog-loop-core.ps1.zip",
-      "sha256": "d1717410b60eda22419342e79a6c89826d341c1ccc9d8eff270d5db8b5225f88",
-      "size": 39711,
+      "sha256": "0f426fdc63fcc3abf1da0b6de05b2ee3d0e6fac9c48dedebe0a3aefd06496388",
+      "size": 43536,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/run-backlog-loop-core.ps1": "547c1bb83c65b7b55e60e1e5420342370c203d5bda99ec5574b592235cee2c8a"
+        ".claude/scripts/run-backlog-loop-core.ps1": "f24ca7bbd2cd99cc61e5bb1d0135ebb705361c6fc9cdaf9cc59df932514f1e44"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/run-backlog-loop-core.ps1.zip"
     },
@@ -2374,11 +2418,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog-loop.command.zip",
-      "sha256": "ea4760c35822d88be293940022c78665092d747c205f76b8edb484144122cf72",
-      "size": 1363,
+      "sha256": "875487d5c7db5ea9d512554222ab9a69dd116c27c3248d39c48eb9c8ca195b2c",
+      "size": 1554,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/run-backlog-loop.command": "00c520316c536ef4353553403810188bbb6e3bd447ff637e91edae3018cf2dc5"
+        ".claude/scripts/run-backlog-loop.command": "1f154cbc5533574edb72ba5f28f7bd6de493d909a833e66f2af9ffaafe49dd6b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/run-backlog-loop.command.zip"
     },
@@ -2418,11 +2462,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog-loop.sh.zip",
-      "sha256": "adfda63977b7ecbb0ef3c8cc77a5329007964b3326bc7237b8697a5c07364c69",
-      "size": 31995,
+      "sha256": "36e5a7f79db8f24c9c066be4aae7f5b400ebebbcd414312b6a7192e3ab95090a",
+      "size": 35010,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/run-backlog-loop.sh": "34873bd5c8fe8dc6f8258796d6396f789886fad6c8ab460bca7f28259cb50e67"
+        ".claude/scripts/run-backlog-loop.sh": "2d4b185c9fdb266cc63e0d556abf01dc33f671ac9be8a17003e5378c1dd5e8f0"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/run-backlog-loop.sh.zip"
     },
@@ -2589,16 +2633,20 @@
       "isDirectory": true,
       "files": [
         ".claude/scripts/tests/test_auto_clear_ps1.py",
+        ".claude/scripts/tests/test_backlog_backup.py",
         ".claude/scripts/tests/test_backlog_concurrency.py",
+        ".claude/scripts/tests/test_backlog_gate_reuse.py",
         ".claude/scripts/tests/test_backlog_ops.py",
         ".claude/scripts/tests/test_backlog_park.py",
         ".claude/scripts/tests/test_backlog_preflight.py",
+        ".claude/scripts/tests/test_bootstrap_twins.py",
         ".claude/scripts/tests/test_bughub_wait.py",
         ".claude/scripts/tests/test_bughub_watch.py",
         ".claude/scripts/tests/test_campaign.py",
         ".claude/scripts/tests/test_campaign_simple.py",
         ".claude/scripts/tests/test_campaign_simple_ledger.py",
         ".claude/scripts/tests/test_discord_notify.py",
+        ".claude/scripts/tests/test_gate_receipts.py",
         ".claude/scripts/tests/test_planning_audit.py",
         ".claude/scripts/tests/test_polish_gate.py",
         ".claude/scripts/tests/test_preflight_twin_parity.py",
@@ -2608,27 +2656,32 @@
         ".claude/scripts/tests/test_ui_layout_lock.py",
         ".claude/scripts/tests/test_ui_review.py",
         ".claude/scripts/tests/test_ui_spec_base_kit.py",
-        ".claude/scripts/tests/test_ui_spec_pipeline.py"
+        ".claude/scripts/tests/test_ui_spec_pipeline.py",
+        ".claude/scripts/tests/test_unity_ram_guard.py"
       ],
-      "fileCount": 21,
+      "fileCount": 26,
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "tests.zip",
-      "sha256": "e547cb1a1155bf31ccd1ae5727cf1ecc0ca27832a7d0faedb24faa9a9e0789e4",
-      "size": 122472,
+      "sha256": "3dcf18c79fc8b4f9c28246d1a5c3a3839868f11fc7518ae3245b113e69046e21",
+      "size": 163891,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/tests/test_auto_clear_ps1.py": "ee9ee16b2e5ee39a0043ed5ed8be237d1cb3e89d95cd39bf0cc725f3c6163fe6",
+        ".claude/scripts/tests/test_auto_clear_ps1.py": "60e527610b3e32df8b66fead45f6519fb503caacbc641ab0869648c8b329c999",
+        ".claude/scripts/tests/test_backlog_backup.py": "38c15f926e326d2c8c7f6b3d125835d19c363632fc36df0a132d0c355c991de1",
         ".claude/scripts/tests/test_backlog_concurrency.py": "6adb7a90ef0e02fe056c471697e49193a2aad0f997c0abd1f543d2a3e6a35392",
+        ".claude/scripts/tests/test_backlog_gate_reuse.py": "b08ea8a108435cc121a5987c3edf9f316da4c12d3f5637c1f40c4c8211115804",
         ".claude/scripts/tests/test_backlog_ops.py": "ce4489740fff1ca44091224f012aa3bd6a17546b3e68b96e978d5af5cffccf5a",
         ".claude/scripts/tests/test_backlog_park.py": "4ef22eba5db453e7e0d1213954dadb3d69441638edad89c24fab2fb1dfa9b5cf",
         ".claude/scripts/tests/test_backlog_preflight.py": "c9ecdb4fb399d8aaf8de420dcae073ca973136fa8fc7bb347c02660ad1cc0232",
+        ".claude/scripts/tests/test_bootstrap_twins.py": "d91e8b90961d921fde733e778db49d7c66ec64185ad9aded7319f64e3f922f9b",
         ".claude/scripts/tests/test_bughub_wait.py": "4cf351ca34f9074e613f7e93b29b3cf32ec30c7a44c1c762a3b25fd17a892979",
         ".claude/scripts/tests/test_bughub_watch.py": "b8b1da545e60268399246fa245c91166e22137512e3dda0042ef584a7e2dd245",
-        ".claude/scripts/tests/test_campaign.py": "7a8ceefebd68b23b8a9677c07ae89ae54f08fa51d1ae6ddfeee19916d7c5d4ed",
+        ".claude/scripts/tests/test_campaign.py": "5b93136ef15c657e64fd268838cea513c29d6a9e5cfe00df502ca3a1928ed3c2",
         ".claude/scripts/tests/test_campaign_simple.py": "4024cd0645202ac8b67d7cc64902ebae7e03e237facb6537b34dc96ce73a0124",
-        ".claude/scripts/tests/test_campaign_simple_ledger.py": "b51cadcb357e0ded06918b00fb8d9c876e8bf56fdaa28dc9dc824f83aa97b3c8",
+        ".claude/scripts/tests/test_campaign_simple_ledger.py": "58ff2118bd0d0bb482f6c01ab3a4900fd874b4153997e1d3e77021818f777655",
         ".claude/scripts/tests/test_discord_notify.py": "1f70851837d2a776138a789b3331181868a91b4bc14bdf7bce3ad187841d25a1",
+        ".claude/scripts/tests/test_gate_receipts.py": "d0c56f835aa9039e0332738431d94ca1614b877c0ba7e0a8cc554a4f9b7eee57",
         ".claude/scripts/tests/test_planning_audit.py": "3145f39ef07ec30b06f79b6f9db61e284b5a94d487bddf8fdb66401c7a2b1554",
         ".claude/scripts/tests/test_polish_gate.py": "b9c348012414bf747059fb4ea0c94c6edbe15077dbd91763da8308c28c5e58f2",
         ".claude/scripts/tests/test_preflight_twin_parity.py": "5a445f5a528293f3d281c9d61bd90d9a178b14fc356ed7a077c51b20c391bf29",
@@ -2638,7 +2691,8 @@
         ".claude/scripts/tests/test_ui_layout_lock.py": "ee085344beabfa0b859f4446bfe3ea27241c1e52b4152097adf21559bfc5a35f",
         ".claude/scripts/tests/test_ui_review.py": "54afdc2c779bc7b2615c104b405016bdee759e24902db62f1a8702e8a9009eed",
         ".claude/scripts/tests/test_ui_spec_base_kit.py": "9aeca596f4e271b8db20ac97008ae96ef390c61a17175970bee418e99264a072",
-        ".claude/scripts/tests/test_ui_spec_pipeline.py": "27a4d597c49ab2c4062a88302211c3d06f6cefce1e1e26b272eebcce52603950"
+        ".claude/scripts/tests/test_ui_spec_pipeline.py": "27a4d597c49ab2c4062a88302211c3d06f6cefce1e1e26b272eebcce52603950",
+        ".claude/scripts/tests/test_unity_ram_guard.py": "10e2c0af0adf627717ec14dc3ceccefcef2115c1f855ac4c89f0b2b9ed860ea7"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/tests.zip"
     },
@@ -2861,6 +2915,50 @@
         ".claude/scripts/ui-visual-diff.py": "d4a0a1bb027c618bb5ea7760ca2cd439023a849d6ac5feac10df8501799df319"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/ui-visual-diff.py.zip"
+    },
+    {
+      "id": "Scripts/unity-ram-guard.ps1",
+      "name": "unity-ram-guard.ps1",
+      "category": "Scripts",
+      "description": "",
+      "installPath": ".claude/scripts/unity-ram-guard.ps1",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/unity-ram-guard.ps1"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "unity-ram-guard.ps1.zip",
+      "sha256": "0a5af51f1f90137c827221efa8e866c463092f14df25e9f96883e4af29fe7f8c",
+      "size": 10076,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/unity-ram-guard.ps1": "21be2c4eaebb67209feee52d5a0b9dc2a2cd823763b6b626c0b5d8489ae1e73b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/unity-ram-guard.ps1.zip"
+    },
+    {
+      "id": "Scripts/unity-ram-guard.sh",
+      "name": "unity-ram-guard.sh",
+      "category": "Scripts",
+      "description": "",
+      "installPath": ".claude/scripts/unity-ram-guard.sh",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/unity-ram-guard.sh"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "defaultsetup",
+      "fileName": "unity-ram-guard.sh.zip",
+      "sha256": "dcfc6c38d426c118f0151f92a6048ffd21ddca144a0e3b27ec4b56cc1660a097",
+      "size": 10033,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/unity-ram-guard.sh": "ce093f2bb0057cb4db637ced77d8601e5471a8f1b139f86c11f51110ed5975e2"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/unity-ram-guard.sh.zip"
     },
     {
       "id": "Skills/add-localize",
@@ -3155,15 +3253,15 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "campaign-simple.zip",
-      "sha256": "50dee942901aa29de320e4f3e439b262cded5737a151872aa6988e20415c3cfc",
-      "size": 25842,
+      "sha256": "b00a1adf46888e01916ebd8c3fb8ea51bddc4534c65a931e4516b55984947f45",
+      "size": 26680,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/campaign-simple/SKILL.md": "c9be4d87d76951e99e830116780bc625fc42a5c45167f224c96a0ea19639b495",
+        ".claude/skills/campaign-simple/SKILL.md": "6b21bbc15e49f3723230142e553a5f3d081808db3c6794bc7881bc3108e1a2ba",
         ".claude/skills/campaign-simple/prompts/conform.md": "c302203ab321d7315b99c494ffc3ff924d5adbfd75ab36ff46e174b0f328bb51",
-        ".claude/skills/campaign-simple/prompts/execute.md": "075cd9044f210a08d62886fa27e1e42be405dd553d192065a59a3e18b4ff8d99",
+        ".claude/skills/campaign-simple/prompts/execute.md": "1fb93e317060efb7239e9c6143ee9b2506ffd526e9d173bfff2ad53f96a6fe1d",
         ".claude/skills/campaign-simple/prompts/mockup.md": "a8139c62febdd184c03b6943865081f5e7cb732213a24478ecd125ec797b1215",
-        ".claude/skills/campaign-simple/prompts/plan.md": "813c0ff87906bf3491fc5c50abe67b1191e571a7cbce8aa142def4a3db1502db",
+        ".claude/skills/campaign-simple/prompts/plan.md": "ffda45edc559d88656fd8b54bea071bcb391d634fc48fa06c6db083b30f2c508",
         ".claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt": "79d47fa019617851776d0a0f5a8b2270221c03eed028d8fb3598cc04fd7bd47b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/campaign-simple.zip"
@@ -3394,7 +3492,7 @@
       "id": "Skills/execute-backlog-tasks",
       "name": "execute-backlog-tasks",
       "category": "Skills",
-      "description": "Automatically execute backlog tasks by launching the run-backlog loop runner. Runs with defaults immediately — no questions asked — unless the user passes explicit parameters. On macOS/Linux it runs run-backlog-loop.sh (which spawns one Terminal window per task); on Windows it falls back to the PowerShell runner. Triggers on requests like \"execute backlog tasks\", \"run backlog loop\", \"execute tasks in backlog\", \"run backlog\".",
+      "description": "Automatically execute backlog tasks by launching the run-backlog loop runner. Runs with defaults immediately — no questions asked — unless the user passes explicit parameters. On macOS/Linux it opens run-backlog-loop.sh in its own Terminal window (the controller then spawns one Terminal window per task); on Windows it falls back to the PowerShell runner. Triggers on requests like \"execute backlog tasks\", \"run backlog loop\", \"execute tasks in backlog\", \"run backlog\".",
       "installPath": ".claude/skills/execute-backlog-tasks",
       "isDirectory": true,
       "files": [
@@ -3404,11 +3502,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "execute-backlog-tasks.zip",
-      "sha256": "7232778c70d209bacbb209fd9215e2d42674f3de4d2a2e2cca7ca2adafcbcf57",
-      "size": 4306,
+      "sha256": "617fee5c74ff98f7474a457aa539f85bf3961c1c8da9cd97bdb32d58a59668e8",
+      "size": 6692,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/execute-backlog-tasks/SKILL.md": "a4cfe09ec0c2d8a8de33fb8b9acc0fe041853872f904516d64d533e6aff72850"
+        ".claude/skills/execute-backlog-tasks/SKILL.md": "e652edcb3551f049d7496f2de171a62a97a7a0c323ddb3bde14053eeb50caa08"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/execute-backlog-tasks.zip"
     },
@@ -4476,13 +4574,13 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "restart-unity.zip",
-      "sha256": "eb118d0b58cbc27ebd78327db95d6a33e0cd887fe68f9ab7758c5b4a6ed3c9e5",
-      "size": 9486,
+      "sha256": "8ea970caba2e5d6fc765f09c32721440a1f9f154d25a48185d78f8285c69553c",
+      "size": 9951,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/restart-unity/SKILL.md": "1d1bf13dc8cdb8e96cb87655b4be84531b6e828b872605efca5f33584fffb654",
+        ".claude/skills/restart-unity/SKILL.md": "70ec05512ce975d524579c4bf20803ff2604c67ba6a460c996dfc9b0737ab0c7",
         ".claude/skills/restart-unity/scripts/restart-unity.ps1": "913834084ffe6ce300ea4be2ad08fc88bcd44c957706f51e2087186948da782f",
-        ".claude/skills/restart-unity/scripts/restart-unity.sh": "6ca98c0af2c720f3061d3f8bc61fff42b86e7c822aba0567bb452f03d154c25a"
+        ".claude/skills/restart-unity/scripts/restart-unity.sh": "f8f75a0bf0ec15cd08de42cf5da3965bc1d26baab8f89e8714694c8aecb38469"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/restart-unity.zip"
     },
@@ -4526,13 +4624,13 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog.zip",
-      "sha256": "be367bbb4a5ed90ee9dba71cd8574648a037d9b43dd3dfac8633f39b9071d421",
-      "size": 44877,
+      "sha256": "859edc0fcf27611c2f872edf42d498085be8392facabbbf23a6b48d00d03a38c",
+      "size": 49919,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/run-backlog/SKILL.md": "bf68605cfa46954b5db12a55250e46acdf64b76573b518a52ea91b198aa5629f",
+        ".claude/skills/run-backlog/SKILL.md": "2242914c7e96423a84dcdaf714478b984ffbb5a4866ecb6d4ffe0a330ada63f1",
         ".claude/skills/run-backlog/ref-requires.md": "3244d1a8409cec0195cffcc0d6b0b79ae46ec088220cfc724b9c2763c4dfa758",
-        ".claude/skills/run-backlog/ref-resume.md": "7cc99cae8fc7d79b5e44674a068993d2fd4666568a4c7d81ccd06248f18afbd3",
+        ".claude/skills/run-backlog/ref-resume.md": "623b13e020525c3ba4366deb69c441d84cd449697bfc96d7f41392d6e8ac113e",
         ".claude/skills/run-backlog/ref-workflow.md": "19044772454f8a7ae1f5ed0a865d4483c029ba6e552d3fde81ae5e87cadc5cb6",
         ".claude/skills/run-backlog/ref-worktree.md": "1d74bbfc6cbd5e9a6c281f7eb6fdb4ae9d01e0af571c179f36e6aa949c054359"
       },
