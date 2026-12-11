@@ -72,11 +72,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "code-reviewer.zip",
-      "sha256": "b90d1f12345cdc54fd9ae3bc13406c2262ba0294c9c10d4d64205ba80f85c312",
-      "size": 9721,
+      "sha256": "d9afcd19f77a7ce960a6d1e882985eb058e81b45a85cb7cb60a74d32496756f8",
+      "size": 9860,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/code-reviewer.md": "9c6db7b3b539f874ec1a1b48187b76a3de9d377af40c0a3ef5b4c8d464aaf322"
+        ".claude/agents/code-reviewer.md": "3ddc8a8518ff2f1f10ea931523c81e9e54d0b089a9827c3cc8c6cde61c28d5de"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/code-reviewer.zip"
     },
@@ -204,11 +204,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "ui-visual-reviewer.zip",
-      "sha256": "bd327780735d2d04144935a4bee508f1de422eca037f9850a3265518d85800ff",
-      "size": 9727,
+      "sha256": "698e1a7f82c6dc46c6f8a0f1640b89df2544f78f69cc778b72bdd1ee0fa57bbf",
+      "size": 9721,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/ui-visual-reviewer.md": "d83be9b3b4000ac753f6b52cc6ca5bd08e3524fa9477fc4c1ae64d83d0f4deb0"
+        ".claude/agents/ui-visual-reviewer.md": "407ee8e45f7205f6cbcf2eddfe51d57f19ae213d25d8120ecf3c1c51a66d2e99"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/ui-visual-reviewer.zip"
     },
@@ -886,11 +886,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "CLAUDE.md.zip",
-      "sha256": "dd68ba8d49c943c16198de04ceb3096f9b37637a85e3482df2f929661c51c907",
-      "size": 8621,
+      "sha256": "0dc466062489de757b27a8566e7fd4222ce84b6f9e5852d25b2c1c23e2074813",
+      "size": 8690,
       "ownership": "base",
       "fileHashes": {
-        "CLAUDE.md": "75e54c3eee1d087a16c32e560289a8ed364dcd172a0eed23aa49cd3e95c751b5"
+        "CLAUDE.md": "16152340bbfdd8348db12356809b5e35ba8f9886cb264fd56fb5d46669671162"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/CLAUDE.md.zip"
     },
@@ -1120,11 +1120,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "new-package-guide.zip",
-      "sha256": "06433aad17e5a863576af6d2fac3cde20721bfa6b7c5bd176e60e0d9ad202e54",
-      "size": 6453,
+      "sha256": "5df7679391422bde8f6c6183cb9c053e990b46915192fbab5aa2fad6e10402ce",
+      "size": 6425,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/new-package-guide.md": "63b1f83f399225d7c1c61c883165fd677d6160c3f7707ce9a86ff72c22021d75"
+        ".claude/docs/new-package-guide.md": "7fb52baf6f62fd0b9a33dc8a94dc3f95310b4ca1ba9e175842c8352dabe3f724"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/new-package-guide.zip"
     },
@@ -1142,11 +1142,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "new-ui-guide.zip",
-      "sha256": "cb3685a98a58326522874d1c8f7f23009f5ef8ad41b2720642d908580be60786",
-      "size": 19250,
+      "sha256": "f28673d714b829ff6b16651a8d846a906863a2a817868bcb36b7d16a0bceb86c",
+      "size": 19256,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/new-ui-guide.md": "87ab41eb92d5a0dc9bee45f7838150a93cb3a14d4831105788947fb4afe14684"
+        ".claude/docs/new-ui-guide.md": "7deabb520db22859d04c571b4f46be2c153d35ecd4b89b14981f97fd6b38195b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/new-ui-guide.zip"
     },
@@ -1274,11 +1274,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "ui-designer-pass.zip",
-      "sha256": "68e773aa403d4650925ceca26b98fc0369afc45e483a82daccb080d6788f9157",
-      "size": 10370,
+      "sha256": "e7a338f0cc9da2775c9186d152fb0a00cd397c3c28ebade194678bc3ade292ff",
+      "size": 10414,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/ui-designer-pass.md": "a3c704f99a643c8541ccac5666d1cdc5cbc2b88f85808fc8b6405343dfdd27bc"
+        ".claude/docs/ui-designer-pass.md": "47598970ad7069aeb99c319edfd371d6ee6974b7d8accd2d8ec3449bd460e2f7"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/ui-designer-pass.zip"
     },
@@ -1296,11 +1296,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "ui-mcp-playbook.zip",
-      "sha256": "4001822e77b1dd2b2786b67a637ef51ad761668ae115699f517142a2d56786b7",
-      "size": 11167,
+      "sha256": "c8e104c8eab34f5bf4f658d095f1df1fa8b350b23712c14ee331655532c7140b",
+      "size": 11180,
       "ownership": "base",
       "fileHashes": {
-        ".claude/docs/ui-mcp-playbook.md": "1770412dd1d39b14ba74d02dcb8d731999b110e3f71aaaac0a150edaee722a02"
+        ".claude/docs/ui-mcp-playbook.md": "b7d56750d2d7f47d8915db66a9815f5017f5edc3a122332357b7d0fe99375848"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/ui-mcp-playbook.zip"
     },
@@ -1560,11 +1560,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "no-external-game-refs.zip",
-      "sha256": "9ab3400bab5b48cdd5dcce81d6e3237a73e7ffa2f5a4b6a885805b9d77f08ca2",
-      "size": 1757,
+      "sha256": "e957435e694f11f714c699b3e031fdc2cccbc526da01ee6c622b5f82bce880f1",
+      "size": 1758,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/no-external-game-refs.md": "a7a3b7d77f91342ddf6f0f0e89512dd953b9cf8285b48caf58d8eaac7898cf72"
+        ".claude/rules/no-external-game-refs.md": "29f8ad86c638d4e97b02133cf281c409b7a0186c1185ff720cdc7e3751f24826"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/no-external-game-refs.zip"
     },
@@ -1626,11 +1626,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "third-party.zip",
-      "sha256": "5d23152be44211a971a6502530115e79999d785e69d456a2fb8e6caea6db1b9c",
-      "size": 382,
+      "sha256": "f5343655193d4b9625f7d48c7651d8443283e198365877edcbabd4a5680c2ede",
+      "size": 468,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/third-party.md": "1cfecc22b1d0b8870ca1749c1dc705ddf753e3e60808c70845d1f0b0a0837b4f"
+        ".claude/rules/third-party.md": "f8c2632caa85d28dc3bdca9e1bb84dd0af2207991f98c7913cdab67a66f9cf62"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/third-party.zip"
     },
@@ -3524,11 +3524,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "feature-cheat.zip",
-      "sha256": "da77bd0049682b79539400e88de149ee50af4f5be5536bd8fb8341f20211e76d",
-      "size": 4781,
+      "sha256": "8cb969b6a746fda92d877fe26592640e643dbe0184300414f79dced1135b5719",
+      "size": 4812,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/feature-cheat/SKILL.md": "930f122851f72e520c99a0bfae4d8408713ad81d1ded2c310737800f0e93540a"
+        ".claude/skills/feature-cheat/SKILL.md": "5cb1911f633cb356d4cda9511afef1cb80198ca70e1678c64cad6c2a4d3377d8"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/feature-cheat.zip"
     },
@@ -4198,11 +4198,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "package-module.zip",
-      "sha256": "947163916258c1a0a5330d44cdee348228f88af05f1b57ccf456bb14cac9bd1b",
-      "size": 16704,
+      "sha256": "686dff79b2de8eda5769abfecd83eab3d94f7320cebaccdba6d9215ffce6ebd0",
+      "size": 16832,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/package-module/SKILL.md": "14c0fdca1b2ccc412fab2e06b6d0956a77cb10151fb1a532940e9874ed8cb26e"
+        ".claude/skills/package-module/SKILL.md": "ea49e8cc3ecfcb386b13d2d0d6bd4cb4a007f6ea2d5d9b5194b40760dcd3e542"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/package-module.zip"
     },
@@ -4440,11 +4440,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "publish-feature.zip",
-      "sha256": "5d6d8da2724f6cf3792ee796f9e3860a6c47156353145809bb4e34af9e5e5a34",
-      "size": 6353,
+      "sha256": "23d83c6ecf2b1db7c84c3ee1e34166b9b8163c5d425eae17104c05e0bd81b623",
+      "size": 6349,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/publish-feature/SKILL.md": "b307034a06e2441128888627244ec048416cabda8c68981f3235e90dc4ec3045"
+        ".claude/skills/publish-feature/SKILL.md": "5e3dcaea0563539749433acfec7e3235c49cf3741d25b86ee1cd79e20f17b76b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/publish-feature.zip"
     },
@@ -4462,11 +4462,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "publish-unity-package.zip",
-      "sha256": "a9645e2030473390edb6fd627e265e6d3f35917e579844c3d8d6e9533cef079f",
-      "size": 8187,
+      "sha256": "de67dd06d1d6b28aea7d5783f7b25249893ad90af77ef2d356f77c5cfa043d92",
+      "size": 8465,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/publish-unity-package/SKILL.md": "c5e4c3ea2911b24404baea9e2faa9568f1311255533784fa08a548ffc8618a62"
+        ".claude/skills/publish-unity-package/SKILL.md": "79e8f4e73b800366523dd24e32b1b1863878aea4ac9f41a798dac1d8bad6dba4"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/publish-unity-package.zip"
     },
@@ -4550,11 +4550,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "refactor-ui.zip",
-      "sha256": "caacdaae8347837e9e5d17b15e5d967a57b61a50ecb576f5839f0a3ad9fa94f8",
-      "size": 15605,
+      "sha256": "9ff8813483f3a850b38875f517d2c063117bdc87be1a1c0d6e795ceca764a68e",
+      "size": 15628,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/refactor-ui/SKILL.md": "6d48639d6de3c594676fe40958f4c162841010711895fe1382fa04f664c5fc4a"
+        ".claude/skills/refactor-ui/SKILL.md": "85c062b25d81c0d2a9a7cef1bd8112004ab3ed76230186ecc261d03c63730214"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/refactor-ui.zip"
     },
@@ -4624,11 +4624,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "run-backlog.zip",
-      "sha256": "859edc0fcf27611c2f872edf42d498085be8392facabbbf23a6b48d00d03a38c",
-      "size": 49919,
+      "sha256": "9d17396cc0e5e20389764716ed8c91d239f37ca8c67d19dd7a835a6798898eef",
+      "size": 49918,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/run-backlog/SKILL.md": "2242914c7e96423a84dcdaf714478b984ffbb5a4866ecb6d4ffe0a330ada63f1",
+        ".claude/skills/run-backlog/SKILL.md": "d0fcd970008b3ca7e6c30ae781467ada59a45c616b0bdcf174337c9ad6d064e5",
         ".claude/skills/run-backlog/ref-requires.md": "3244d1a8409cec0195cffcc0d6b0b79ae46ec088220cfc724b9c2763c4dfa758",
         ".claude/skills/run-backlog/ref-resume.md": "623b13e020525c3ba4366deb69c441d84cd449697bfc96d7f41392d6e8ac113e",
         ".claude/skills/run-backlog/ref-workflow.md": "19044772454f8a7ae1f5ed0a865d4483c029ba6e552d3fde81ae5e87cadc5cb6",
@@ -4716,11 +4716,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "ui-cooldown-time-view.zip",
-      "sha256": "3213f86cb4a8cb8c63ae1d5e662b607f7f5e14aa9ec64c9e4e85064cb105e28c",
-      "size": 1591,
+      "sha256": "1f8ca2742d6d51a5a90f136d5219deaf38861010b55f9ef3d0b4f8b68afa88a2",
+      "size": 1566,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/ui-cooldown-time-view/SKILL.md": "02339bdc5ae8e9f644409bc5cece4b6db352fb1376d7457ae0827ca3af6e4aed"
+        ".claude/skills/ui-cooldown-time-view/SKILL.md": "74b755a3dedefc7eb975b4aa08623f0dc12a5561a5962cdceae58c96a2ca0177"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/ui-cooldown-time-view.zip"
     },
@@ -4827,13 +4827,13 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "ui-motion.zip",
-      "sha256": "96f57c96ca1b62d5c27933208b21bc068a42fa989e8c6432cf16b8ba64877b68",
-      "size": 113748,
+      "sha256": "fbbe731ffb1c0f1f0461415276a82552ac9ab639c4d58fd604fe81578761970a",
+      "size": 113783,
       "ownership": "base",
       "fileHashes": {
         ".claude/skills/ui-motion/.gitattributes": "76fd9956d7647bffb137b30c15f04f0af6e877e09b3598d14d24adf6b1cc602e",
         ".claude/skills/ui-motion/.gitignore": "3ecd1864a1296d566705947f9b4582bd5502456a5d92062f262a4d27429d54d5",
-        ".claude/skills/ui-motion/SKILL.md": "cb9a172526c9b56a46ca74ccb0ca5c228a40e34294b7cd78841f886dd560cfc3",
+        ".claude/skills/ui-motion/SKILL.md": "4f5fa775b74cc3f353bc55ac472e7a546e11bf0a9557f3859b933fc170dbd5f8",
         ".claude/skills/ui-motion/docs/CHANGELOG.md": "1d5263cfa32cacaac29727c22bc09fd0476c30323da201efe2eeefb893f15390",
         ".claude/skills/ui-motion/docs/README.md": "9b1f9c6ba1ecda9dcdd5ad376068299e21211eee4c674d33661632e616edcdde",
         ".claude/skills/ui-motion/docs/Samples/UIMotionSfxSink.cs.txt": "18e458d9c84b966e7add9c77f0a54f09aa9a8af51c67052f1e99ebb541c12bd9",
@@ -4972,11 +4972,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "_GUARDRAILS.zip",
-      "sha256": "8f91d0a2ba3a200a54bbe4fb25d32d6525be1ca2504342ac7aaaf760187e807c",
-      "size": 3899,
+      "sha256": "89059066a53cc4d8001c275907b11e23a9fc66462d785273ee98dd1d67f51491",
+      "size": 3900,
       "ownership": "base",
       "fileHashes": {
-        ".claude/backlog-templates/_GUARDRAILS.md": "eafb7073be3edc9747ccc380f029b136da4e8fd7104e912af6c410b5c50c3f5c"
+        ".claude/backlog-templates/_GUARDRAILS.md": "8d923a99eb309a6b535757372244df326cae7b44df7d2215b892a12134de11be"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Templates/_GUARDRAILS.zip"
     },
