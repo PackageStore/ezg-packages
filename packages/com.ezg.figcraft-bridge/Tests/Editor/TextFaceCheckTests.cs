@@ -66,5 +66,37 @@ namespace FigCraftBridge.Tests
             Assert.NotNull(doc.SelectToken("pages[0].children[0].figcraftRuns"));
             Assert.IsNull(doc.SelectToken("pages[0].children[1].figcraftRuns"));
         }
+
+        [Test]
+        public void MirrorLayersReadAsWholeLayers()
+        {
+            // figcraft-cli 0.21: layers inside an instance are mirrors holding only their own values
+            var archive = JObject.Parse(@"{""nodes"": {
+                ""1"": {""id"": 1, ""type"": ""component"", ""name"": ""Btn"", ""children"": [2]},
+                ""2"": {""id"": 2, ""type"": ""text"", ""name"": ""Label"", ""parent"": 1, ""characters"": ""GO"", ""align_v"": ""center"",
+                        ""features"": {""kern"": false}, ""style"": {""case"": ""upper""}, ""plugin_data"": {""unity"": ""Label""},
+                        ""runs"": [{""start"": 0, ""end"": 2, ""style"": {""font_family"": ""Alegreya SC""}}]},
+                ""10"": {""id"": 10, ""mirror"": true, ""source"": 1, ""name"": ""Play"", ""children"": [11],
+                         ""kind"": {""type"": ""instance"", ""component"": 1, ""props"": {}}},
+                ""11"": {""id"": 11, ""mirror"": true, ""source"": 2, ""parent"": 10, ""plugin_data"": {""bind"": ""x""}},
+                ""12"": {""id"": 12, ""mirror"": true, ""source"": 11, ""characters"": ""STOP""}}}");
+            FigCraftMirrors.Resolve(archive);
+            var nodes = (JObject)archive["nodes"];
+            Assert.AreEqual("instance", nodes["10"].Value<string>("type"));
+            Assert.AreEqual(1, nodes["10"].Value<int>("component"));
+            Assert.AreEqual("Play", nodes["10"].Value<string>("name"), "own name wins");
+            Assert.AreEqual("text", nodes["11"].Value<string>("type"));
+            Assert.AreEqual(10, nodes["11"].Value<int>("parent"), "structure stays the mirror's own");
+            Assert.AreEqual("Label", nodes["11"].SelectToken("plugin_data.unity").Value<string>(), "plugin data merges");
+            Assert.AreEqual("x", nodes["11"].SelectToken("plugin_data.bind").Value<string>());
+            Assert.AreEqual("text", nodes["12"].Value<string>("type"), "a mirror of a mirror resolves through the chain");
+            Assert.IsNull(nodes["12"]["runs"], "own characters: the master's runs do not fit");
+
+            Assert.AreEqual("center", FigCraftToRest.ReadTextAlignVertical(archive)[11]);
+            Assert.IsFalse(FigCraftToRest.ReadTextKern(archive)[11]);
+            Assert.AreEqual("upper", FigCraftToRest.ReadTextCase(archive)[12]);
+            Assert.AreEqual("Alegreya SC", FigCraftToRest.ReadTextRuns(archive)[11][0].Value<string>("fontFamily"));
+            Assert.IsFalse(FigCraftToRest.ReadTextRuns(archive).ContainsKey(12));
+        }
     }
 }

@@ -207,7 +207,7 @@ namespace FigCraftBridge.Editor.Source
                 var entry = archive.GetEntry("document.json");
                 if (entry == null) return null;
                 using var reader = new JsonTextReader(new StreamReader(entry.Open(), Encoding.UTF8));
-                return JObject.Load(reader);
+                return FigCraftMirrors.Resolve(JObject.Load(reader));
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is JsonException)
             {

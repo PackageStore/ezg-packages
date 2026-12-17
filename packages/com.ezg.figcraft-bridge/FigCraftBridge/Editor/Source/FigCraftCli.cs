@@ -130,6 +130,8 @@ namespace FigCraftBridge.Editor.Source
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                // No BOM: Mono on Windows writes one into stdin as it opens, and the CLI reads the first line as a parse error
+                StandardInputEncoding = new UTF8Encoding(false),
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
                 CreateNoWindow = true,
@@ -215,7 +217,11 @@ namespace FigCraftBridge.Editor.Source
                     {
                         continue;
                     }
-                    if (message["id"] == null || message.Value<int>("id") != id) continue;
+                    var messageId = message["id"];
+                    // id null: an error the CLI could not tie to a request (an unreadable line); report it now instead of timing out
+                    if (messageId != null && messageId.Type == JTokenType.Null && message["error"] != null)
+                        throw new FigCraftCliException($"figcraft-cli {method}: {message["error"].ToString(Formatting.None)}");
+                    if (messageId == null || messageId.Type != JTokenType.Integer || messageId.Value<int>() != id) continue;
                     if (message["error"] != null)
                         throw new FigCraftCliException($"figcraft-cli {method}: {message["error"].ToString(Formatting.None)}");
                     return message["result"] as JObject ?? new JObject();

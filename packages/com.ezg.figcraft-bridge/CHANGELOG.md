@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.51] - 2026-12-17
+### Fixed
+- **figcraft-cli 0.21 files: layers inside an instance are mirrors.** 0.21 saves them (in `document.json` and in `convert`
+  output) as `mirror: true` + `source` + only their own values, with no `type` or `name`; `figcraft_import.py` stopped
+  at once with `KeyError: 'type'` and the C# readers of `document.json` (text `align_v`, kern, case, runs) skipped every
+  text inside an instance. One rule on both sides fills a mirror in from its source chain as FigCraft itself reads it
+  (`inspect_document` / `get_node` give the same values): own values win, plugin data merges key by key, a mirror whose
+  `kind.type` is `instance` becomes an instance of `kind.component`, a mirror with its own characters keeps none of the
+  master's runs. Python: `figcraft_import.resolve_mirrors` (used by `load_doc`, so import, skin and bindtags; kitlib
+  reads with `plugin_data=False`, its own tags only). C#: `FigCraftMirrors.Resolve` on the archive document. Files
+  from older figcraft-cli have no mirrors and read as before. Test `MirrorLayersReadAsWholeLayers`.
+- **Windows: every read of a `.figcraft` file failed with "Null object cannot be converted to a value type".** Mono
+  writes a UTF-8 BOM into the CLI's stdin as it opens, figcraft-cli answers the first line with a parse error whose
+  `id` is null, and `FigCraftCli.Request` read that id as an int. The CLI now starts with a BOM-free stdin, and an error
+  with a null id is reported at once instead of throwing on its id or waiting for the timeout.
+- **Windows: `figcraft_import.py` crashed printing Unity log lines** that hold characters outside the console code page
+  (`UnicodeEncodeError: 'charmap'`); stdout and stderr now replace them.
+
 ## [0.1.50] - 2026-12-03
 ### Added
 - **`Tools~/figcraft_bridge_regress.py`: the bridge regression suite, moved in from a game project and made neutral**

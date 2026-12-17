@@ -101,7 +101,51 @@ def load_doc(path, out):
     if r.returncode != 0:
         die(2, f"figcraft-cli convert failed: {r.stderr.strip()[-400:]}")
     with open(out, encoding="utf-8") as fh:
-        return json.load(fh)
+        return resolve_mirrors(json.load(fh))
+
+
+def resolve_mirrors(doc, plugin_data=True):
+    """figcraft-cli 0.21 saves the layers inside an instance as mirrors: `mirror: true`, the master layer in `source` and
+    only the layer's own values (overrides, size, transform), no `type` or `name`. Fill each mirror in from its source
+    chain, as FigCraft reads it: own values win, plugin data merges key by key, a mirror that is an instance
+    (`kind.type`) takes that type and its `component`, a mirror with its own characters keeps no runs of the master.
+    plugin_data=False keeps each layer's own plugin data only (kitlib: what a library update drops and must put back).
+    In place on `doc["nodes"]`; returns `doc`. Same rule as FigCraftMirrors.Resolve on the C# side."""
+    nodes = doc.get("nodes") or {}
+    done = {}
+
+    def full(key, depth):
+        if key in done:
+            return done[key]
+        n = nodes.get(key)
+        if not isinstance(n, dict) or n.get("mirror") is not True or depth > 64:
+            return n
+        m = {}
+        src = full(str(n.get("source")), depth + 1) if isinstance(n.get("source"), int) else None
+        if isinstance(src, dict):
+            m = {k: v for k, v in src.items()
+                 if k not in ("id", "parent", "children") and not (k == "runs" and "characters" in n)}
+        inherited = m.pop("plugin_data", None)
+        if not plugin_data:
+            inherited = None
+        elif inherited is not None:
+            m["plugin_data"] = inherited
+        m.update(n)
+        if isinstance(inherited, dict) and isinstance(n.get("plugin_data"), dict):
+            m["plugin_data"] = {**inherited, **n["plugin_data"]}
+        kind = n.get("kind")
+        if isinstance(kind, dict) and kind.get("type"):
+            m["type"] = kind["type"]
+            for k in ("component", "props"):
+                if k in kind:
+                    m[k] = kind[k]
+        done[key] = m
+        return m
+
+    for key in [k for k, v in nodes.items() if isinstance(v, dict) and v.get("mirror") is True]:
+        full(key, 0)
+    nodes.update(done)
+    return doc
 
 
 def screen_nodes(doc, page_name):
@@ -394,6 +438,10 @@ def save_state(state, file, screens):
 # ---------------------------------------------------------------- main
 
 def main():
+    # Unity log lines hold arrows and accents: a Windows console (cp1252) would crash on print
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", nargs="?", help="frame names, comma separated (empty = the changed screens)")
     ap.add_argument("--all", action="store_true", help="every frame of the screens page")

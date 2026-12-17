@@ -54,7 +54,7 @@ def read_doc(path):
     """document.json of a .figcraft archive (no figcraft-cli needed)."""
     try:
         with zipfile.ZipFile(path) as z:
-            return json.loads(z.read("document.json"))
+            return fi.resolve_mirrors(json.loads(z.read("document.json")), plugin_data=False)
     except (OSError, KeyError, zipfile.BadZipFile, ValueError) as exc:
         die(2, f"cannot read {path}: {exc}")
 
