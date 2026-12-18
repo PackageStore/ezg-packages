@@ -78,6 +78,7 @@ OUT_DIR = "Library/BridgeRegress"
 OUT_ROOT = "Assets/_BridgeRegress"
 DISPLAY_FONT = "Cinzel"
 BODY_FONT = "EB Garamond"
+BODY_STYLE = "SemiBold"  # --body-style: a project passes the weight its body font ships
 BG = "#14100D"
 GOLD = "#E5BE45"
 INK = "#F2E6C8"
@@ -153,7 +154,7 @@ class Steps:
 
     def text(self, name, parent, x, y, text, display=False, style=None, size=30, fill=INK, **props):
         family = self.display if display else self.body
-        base = {"fontFamily": family, "fontStyle": style or ("Bold" if display else "SemiBold"), "fontSize": size,
+        base = {"fontFamily": family, "fontStyle": style or ("Bold" if display else BODY_STYLE), "fontSize": size,
                 "fill": fill, "features": NO_KERN}
         base.update(props)
         return self.node("text", name, parent, x, y, props=base, text=text)
@@ -212,9 +213,9 @@ def font_file(family, style):
 
 def near_box_width(body):
     """Reg-WrapNear box width: NEAR_TEXT at 40 px is NEAR_WRAP times wider (measured with the installed body font)."""
-    path = font_file(body, "SemiBold")
+    path = font_file(body, BODY_STYLE)
     if not path:
-        log(f"WARNING no installed file for {body} SemiBold: Reg-WrapNear box stays 620 (it may not test a near wrap)")
+        log(f"WARNING no installed file for {body} {BODY_STYLE}: Reg-WrapNear box stays 620 (it may not test a near wrap)")
         return 620
     from PIL import ImageFont
     return round(ImageFont.truetype(path, 40).getlength(NEAR_TEXT) / NEAR_WRAP)
@@ -656,7 +657,7 @@ def fixture_key(args):
     if args.panel_art:
         with open(args.panel_art, "rb") as fh:
             art = hashlib.sha256(fh.read()).hexdigest()[:12]
-    return {"version": FIXTURE_VERSION, "display": args.display_font, "body": args.body_font, "panelArt": art,
+    return {"version": FIXTURE_VERSION, "display": args.display_font, "body": args.body_font, "bodyStyle": args.body_style, "panelArt": art,
             "script": script}
 
 
@@ -1394,13 +1395,15 @@ def cmd_run(project, args):
 
 
 def main():
+    global BODY_STYLE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("bridge", help="`build`, a registry version, or a com.ezg.figcraft-bridge package folder")
     ap.add_argument("--baseline", help="label of a baseline run (e.g. 0.1.48): exit 0 when no container got worse")
     ap.add_argument("--project", help="Unity project root, a git repo (default: the git top of the current folder)")
     ap.add_argument("--keep-manifest", action="store_true", help=f"leave the manifest and {OUT_ROOT} as this run left them")
     ap.add_argument("--display-font", default=DISPLAY_FONT, help=f"display font family (default {DISPLAY_FONT}; Bold)")
-    ap.add_argument("--body-font", default=BODY_FONT, help=f"body font family (default {BODY_FONT}; SemiBold)")
+    ap.add_argument("--body-font", default=BODY_FONT, help=f"body font family (default {BODY_FONT})")
+    ap.add_argument("--body-style", default=BODY_STYLE, help=f"body font weight (default {BODY_STYLE})")
     ap.add_argument("--panel-art", help="72 px 9-slice panel image, border 24 (default: one drawn by this script)")
     ap.add_argument("--fixture-dir", default=FIXTURE_DIR, help=f"where the fixture is built (default {FIXTURE_DIR})")
     ap.add_argument("--proof-dir", default=OUT_DIR, help=f"folder of the FigCraft | Unity | diff sheet (default {OUT_DIR})")
@@ -1410,6 +1413,7 @@ def main():
     ap.add_argument("--restore", action="append", default=[], help="path Unity rewrites on open: put back from git")
     ap.add_argument("--clean", action="append", default=[], help="path deleted before and after each Unity run")
     args = ap.parse_args()
+    BODY_STYLE = args.body_style
     project = os.path.abspath(args.project) if args.project else git("rev-parse", "--show-toplevel").strip()
     if args.bridge == "build":
         build_fixture(project, args, force=True)

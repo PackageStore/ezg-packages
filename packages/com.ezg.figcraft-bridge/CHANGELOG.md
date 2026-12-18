@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+### Changed
+- **`figcraft_bridge_regress.py --body-style`:** the body font's weight was fixed at `SemiBold`; a project whose body
+  family ships other weights (only Medium / Bold) got fallback glyphs in FigCraft and a false text mismatch. The flag
+  sets the weight of every body text in the fixture and of the width probe, and is part of the fixture key.
+
 ## [0.1.52] - 2026-12-18
 ### Fixed
 - **Skin: layer ids are `long`.** figcraft-cli 0.21 numbers a layer `page << 32 | n`; the skin job, its maps and
