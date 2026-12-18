@@ -80,14 +80,14 @@ namespace FigCraftBridge.Editor.Skin
         [Serializable]
         public class NodeJob
         {
-            public int id;
-            public int parent;
+            public long id;
+            public long parent;
             public string name;
             public string type;
             public int nth;
             public int depth;
             public string unity;
-            public int anchor;
+            public long anchor;
             public string skin;
 
             /// <summary>Components the game node must have (comma separated type names), added when missing.</summary>
@@ -177,17 +177,17 @@ namespace FigCraftBridge.Editor.Skin
             public Report Report;
             public RectTransform ImpCanvas, GameCanvas;
             public Transform ImpRoot, GameRoot;
-            public readonly Dictionary<int, NodeJob> Nodes = new Dictionary<int, NodeJob>();
-            public readonly Dictionary<int, List<int>> Children = new Dictionary<int, List<int>>();
-            public readonly Dictionary<int, Transform> Imp = new Dictionary<int, Transform>();
-            public readonly Dictionary<Transform, int> NodeOf = new Dictionary<Transform, int>();
-            public readonly Dictionary<int, Transform> Game = new Dictionary<int, Transform>();
-            public readonly Dictionary<int, Transform> ById = new Dictionary<int, Transform>();
+            public readonly Dictionary<long, NodeJob> Nodes = new Dictionary<long, NodeJob>();
+            public readonly Dictionary<long, List<long>> Children = new Dictionary<long, List<long>>();
+            public readonly Dictionary<long, Transform> Imp = new Dictionary<long, Transform>();
+            public readonly Dictionary<Transform, long> NodeOf = new Dictionary<Transform, long>();
+            public readonly Dictionary<long, Transform> Game = new Dictionary<long, Transform>();
+            public readonly Dictionary<long, Transform> ById = new Dictionary<long, Transform>();
             public readonly HashSet<Transform> Created = new HashSet<Transform>();
             public readonly HashSet<(Component, string)> Bound = new HashSet<(Component, string)>();
-            public int FrameId;
-            public readonly Dictionary<Transform, int> Primary = new Dictionary<Transform, int>();
-            public readonly Dictionary<int, HashSet<Transform>> SubTargets = new Dictionary<int, HashSet<Transform>>();
+            public long FrameId;
+            public readonly Dictionary<Transform, long> Primary = new Dictionary<Transform, long>();
+            public readonly Dictionary<long, HashSet<Transform>> SubTargets = new Dictionary<long, HashSet<Transform>>();
             public readonly HashSet<Transform> Kept = new HashSet<Transform>();
             public readonly HashSet<Transform> Decor = new HashSet<Transform>();
 
@@ -343,7 +343,7 @@ namespace FigCraftBridge.Editor.Skin
             {
                 ctx.Nodes[node.id] = node;
                 if (node.parent == 0) continue;
-                if (!ctx.Children.TryGetValue(node.parent, out var list)) ctx.Children[node.parent] = list = new List<int>();
+                if (!ctx.Children.TryGetValue(node.parent, out var list)) ctx.Children[node.parent] = list = new List<long>();
                 list.Add(node.id);
             }
             ctx.Report.counts.nodes = ctx.Screen.nodes.Length;
@@ -531,13 +531,14 @@ namespace FigCraftBridge.Editor.Skin
         {
             foreach (var mark in ctx.GameRoot.GetComponentsInChildren<FigCraftNodeId>(true))
             {
-                if (mark.frame != ctx.FrameId) continue;
-                if (ctx.ById.TryGetValue(mark.id, out var other))
+                if (FigCraftNodeId.Current(mark.frame) != ctx.FrameId) continue;
+                var id = FigCraftNodeId.Current(mark.id);
+                if (ctx.ById.TryGetValue(id, out var other))
                 {
-                    ctx.Report.warnings.Add($"layer id #{mark.id} marks {Path(other, ctx.GameRoot)} and {Path(mark.transform, ctx.GameRoot)} — using the first");
+                    ctx.Report.warnings.Add($"layer id #{id} marks {Path(other, ctx.GameRoot)} and {Path(mark.transform, ctx.GameRoot)} — using the first");
                     continue;
                 }
-                ctx.ById[mark.id] = mark.transform;
+                ctx.ById[id] = mark.transform;
             }
         }
 
@@ -997,10 +998,10 @@ namespace FigCraftBridge.Editor.Skin
 
         #region Rect, graphic, text
 
-        private static void ApplyRects(Ctx ctx, List<int> primaries)
+        private static void ApplyRects(Ctx ctx, List<long> primaries)
         {
             var depth = -1;
-            var cells = new Dictionary<LayoutGroup, List<int>>();
+            var cells = new Dictionary<LayoutGroup, List<long>>();
             foreach (var id in primaries)
             {
                 var g = ctx.Game[id];
@@ -1045,7 +1046,7 @@ namespace FigCraftBridge.Editor.Skin
                     ctx.Report.counts.layoutDriven++;
                     ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: {group.GetType().Name} on the parent places it → LayoutElement " +
                                           $"{(hugText ? "text width" : hugW ? "hug" : target.width.ToString("0"))}×{(hugH ? "hug" : target.height.ToString("0"))}");
-                    if (!cells.TryGetValue(group, out var list)) cells[group] = list = new List<int>();
+                    if (!cells.TryGetValue(group, out var list)) cells[group] = list = new List<long>();
                     list.Add(id);
                 }
                 else
@@ -1086,7 +1087,7 @@ namespace FigCraftBridge.Editor.Skin
         ///     cell size, spacing, start corner, column count and padding are read off the FigCraft cells. Only groups with
         ///     a skinned cell change.
         /// </summary>
-        private static void FitGroups(Ctx ctx, Dictionary<LayoutGroup, List<int>> cells)
+        private static void FitGroups(Ctx ctx, Dictionary<LayoutGroup, List<long>> cells)
         {
             foreach (var pair in cells)
             {
@@ -1427,7 +1428,7 @@ namespace FigCraftBridge.Editor.Skin
         private static bool Spans(float min, float max, float frameMin, float frameMax) =>
             Mathf.Abs(min - frameMin) <= ImportTolerance && Mathf.Abs(max - frameMax) <= ImportTolerance;
 
-        private static void ApplyGraphic(Ctx ctx, int id)
+        private static void ApplyGraphic(Ctx ctx, long id)
         {
             var g = ctx.Game[id];
             if (g == ctx.GameRoot || ctx.Nodes[id].skin == "rect") return;
@@ -1653,7 +1654,7 @@ namespace FigCraftBridge.Editor.Skin
 
         #region Decor, leftovers
 
-        private static void ApplyDecor(Ctx ctx, int id)
+        private static void ApplyDecor(Ctx ctx, long id)
         {
             var g = ctx.Game[id];
             // `skin: rect` takes no decor, but its tagged children still stack in FigCraft's order (a slot well behind a list)
@@ -1735,6 +1736,7 @@ namespace FigCraftBridge.Editor.Skin
             // A tagged layer can name a node with the decor prefix (a skin layer the game toggles by name): that node, and
             // decor holding one, is a target of this run, not leftover decor; its own decor children are still old decor
             var targets = ctx.Primary.Keys.Where(k => k != null).ToList();
+            var mapped = new HashSet<Transform>(targets);
             var gone = new List<Transform>();
             var open = new Queue<Transform>(ctx.OldDecor.Where(t => t != null));
             while (open.Count > 0)
@@ -1743,6 +1745,11 @@ namespace FigCraftBridge.Editor.Skin
                 if (ctx.Decor.Contains(t)) continue;
                 if (!targets.Any(k => k.IsChildOf(t)))
                 {
+                    // Another frame skinning the same prefab (a second state, a sibling page) owns decor under the nodes this
+                    // frame does not map or keeps: only decor of a node this run maps is this run's to drop
+                    var owner = t.parent;
+                    while (owner != null && owner.name.StartsWith(DecorPrefix, StringComparison.Ordinal)) owner = owner.parent;
+                    if (owner != null && (!mapped.Contains(owner) || ctx.Kept.Any(k => k != null && owner.IsChildOf(k)))) continue;
                     gone.Add(t);
                     continue;
                 }
@@ -1915,7 +1922,7 @@ namespace FigCraftBridge.Editor.Skin
             }
         }
 
-        private static void DisableLeftovers(Ctx ctx, int id)
+        private static void DisableLeftovers(Ctx ctx, long id)
         {
             if (ctx.Nodes[id].skin == "rect") return;
 
@@ -2209,7 +2216,7 @@ namespace FigCraftBridge.Editor.Skin
             rt.localPosition = new Vector3(local.x, local.y, 0f);
         }
 
-        private static void MeasureRects(Ctx ctx, List<int> primaries)
+        private static void MeasureRects(Ctx ctx, List<long> primaries)
         {
             foreach (var id in primaries)
             {
@@ -2277,14 +2284,14 @@ namespace FigCraftBridge.Editor.Skin
         private static bool Movable(Transform t) =>
             !PrefabUtility.IsPartOfPrefabInstance(t.gameObject) || PrefabUtility.IsAddedGameObjectOverride(t.gameObject);
 
-        private static bool IsAncestor(Ctx ctx, int ancestor, int id)
+        private static bool IsAncestor(Ctx ctx, long ancestor, long id)
         {
             for (var cur = id; ctx.Nodes.TryGetValue(cur, out var n) && n.parent != 0; cur = n.parent)
                 if (n.parent == ancestor) return true;
             return false;
         }
 
-        private static bool IsPrimary(Ctx ctx, int id) => ctx.Game.TryGetValue(id, out var t) && ctx.Primary.TryGetValue(t, out var p) && p == id;
+        private static bool IsPrimary(Ctx ctx, long id) => ctx.Game.TryGetValue(id, out var t) && ctx.Primary.TryGetValue(t, out var p) && p == id;
 
         private static bool IsBridge(Component c) => c.GetType().Namespace?.StartsWith(BridgeNamespace, StringComparison.Ordinal) == true;
 
@@ -2295,7 +2302,7 @@ namespace FigCraftBridge.Editor.Skin
             return d;
         }
 
-        private static int Order(Ctx ctx, int id) => Array.FindIndex(ctx.Screen.nodes, n => n.id == id);
+        private static int Order(Ctx ctx, long id) => Array.FindIndex(ctx.Screen.nodes, n => n.id == id);
 
         private static string Path(Transform t, Transform root)
         {

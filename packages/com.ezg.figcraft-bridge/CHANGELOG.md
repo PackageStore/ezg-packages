@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.52] - 2026-12-18
+### Fixed
+- **Skin: layer ids are `long`.** figcraft-cli 0.21 numbers a layer `page << 32 | n`; the skin job, its maps and
+  `FigCraftNodeId` held ids as `int`, so ids of layers on different pages were cut to the same number: a frame mixing
+  layers of several pages failed with `KeyNotFoundException` or hung the Editor. `FigCraftNodeId.frame` / `id` are now
+  `long`; `FigCraftNodeId.Current` reads marks written before 0.21 (`page × 10⁷ + n`) in today's numbering, so a skin
+  still finds their nodes by id.
+- **Skin: decor owned by another frame stays.** When two frames skin the same prefab (a second state, a sibling page),
+  a run dropped old decor under nodes it does not map or keeps, wiping the other frame's skin. Only decor under a node
+  this run maps is dropped now.
+- **`figcraft_bridge_regress.py` on Windows:** the open-Editor check called `lsof`; it now tries to open
+  `Temp/UnityLockfile`, which a running Editor holds without sharing. It also finds `TMP Settings.asset` in a
+  package's Resources (a project that takes TMP Essential Resources from a package was refused).
+
 ## [0.1.51] - 2026-12-17
 ### Fixed
 - **figcraft-cli 0.21 files: layers inside an instance are mirrors.** 0.21 saves them (in `document.json` and in `convert`

@@ -682,15 +682,33 @@ def build_fixture(project, args, force=False):
 
 # ---------------------------------------------------------------- run
 
+def editor_holds(lock):
+    """An open Editor holds Temp/UnityLockfile: lsof finds it on macOS / Linux; Windows has no lsof, but the Editor
+    opens the file without sharing, so opening it fails while the Editor runs."""
+    if not os.path.exists(lock):
+        return False
+    if os.name == "nt":
+        try:
+            open(lock, "a").close()
+            return False
+        except OSError:
+            return True
+    return bool(subprocess.run(["lsof", "-t", lock], capture_output=True, text=True).stdout.strip())
+
+
 def check_project(project):
     if not os.path.isdir(os.path.join(project, "Assets")) or not os.path.isdir(os.path.join(project, "ProjectSettings")):
         die(2, f"{project} is not a Unity project root (pass --project)")
     lock = os.path.join(project, "Temp", "UnityLockfile")
-    if os.path.exists(lock) and subprocess.run(["lsof", "-t", lock], capture_output=True, text=True).stdout.strip():
+    if editor_holds(lock):
         die(2, "an Editor is open on this project: close it first (the import runs Unity in batch on it)")
-    if not glob.glob(os.path.join(project, "Assets", "**", "TMP Settings.asset"), recursive=True):
-        die(2, "no TMP Settings.asset under Assets: import TMP Essential Resources first (the bridge refuses to import "
-               "without them)")
+    # TMP Essential Resources live under Assets, or come from a package's Resources (embedded or in the cache)
+    tmp = [p for root in ("Assets", "Packages", os.path.join("Library", "PackageCache"))
+           for p in glob.glob(os.path.join(project, root, "**", "TMP Settings.asset"), recursive=True)
+           if "Samples~" not in p]
+    if not tmp:
+        die(2, "no TMP Settings.asset under Assets or a package: import TMP Essential Resources first (the bridge "
+               "refuses to import without them)")
     if git("status", "--porcelain", "--", "Packages", cwd=project).strip():
         die(2, "Packages/ has uncommitted changes: commit or revert them first (the run writes the manifest and puts it "
                "back from git)")
