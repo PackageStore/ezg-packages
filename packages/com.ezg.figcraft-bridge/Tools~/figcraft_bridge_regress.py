@@ -52,6 +52,9 @@ Fixture frames (each one a class of bridge defect met before; add a frame when f
   Reg-SkinLine     skin onto a game row: icon + untagged game text keeps padding 0 and warns (0.1.44); hug text in the
                    pill gets LayoutElement width -1 (0.1.44); a hugging pill takes FigCraft's left / right padding 18
                    (0.1.46)
+  Reg-SkinGrid     skin onto a game grid of one template cell: repeated cells (tagged alike, or only their children
+                   tagged) add no decor and measure the GridLayoutGroup; an art instance tagged `skin: rect` onto a
+                   node the game lacks gets its art, also when skinned again (0.1.53)
 """
 import argparse
 import glob
@@ -89,6 +92,7 @@ NEAR_TEXT = "Echo: 17% chance to double each reward"
 NEAR_MASTER = "Echo: 5% chance ×2"
 SKIN_GAME = OUT_ROOT + "/Game/Reg-SkinIgnore.prefab"
 SKIN_LINE_GAME = OUT_ROOT + "/Game/Reg-SkinLine.prefab"
+SKIN_GRID_GAME = OUT_ROOT + "/Game/Reg-SkinGrid.prefab"
 SKIN_ART = OUT_ROOT + "/SkinArt"
 UI_IMAGE_GUID = "fe87c0e1cc204ed48ad3b37840f39efc"
 
@@ -338,6 +342,22 @@ def build_steps(art, lib_path, display, body, near_w):
                    "layout": "horizontal", "gap": 0, "padding": [12, 18, 12, 18], "crossAlign": "center", "sizingH": "hug"})
     s.text("Count", pill, 0, 0, "×32", display=True, size=28, fill=INK)
     s.add("component.create", {"ids": [{"$ref": tc}]})
+
+    # masters: bag cell, full and empty (two masters in one grid, as a game bag), children tagged `Icon` relative to the
+    # cell; art card = one image rect inside a frame (Reg-SkinGrid)
+    x0 = 2100 + near_w + 1100
+    cells = {}
+    for k, (name, face, mark) in enumerate((("Reg-Cell", "#3A2A1C", "Gem"), ("Reg-CellEmpty", "#1E1610", "Hole"))):
+        cm = s.node("frame", name, None, x0 + k * 140, 0, 100, 100, {"fill": face, "cornerRadius": 12, "clip": False})
+        ic = s.node("rectangle", "Icon", cm, 20, 20, 60, 60, {"fill": GOLD if k == 0 else "#4A3A2A", "cornerRadius": 8})
+        s.add("node.set", {"ids": [{"$ref": ic}], "pluginData": {"unity": "Icon"}})
+        s.node("ellipse", mark, cm, 72, 8, 20, 20, {"fill": "#8C2F1F" if k == 0 else "#0B0705"})
+        s.add("component.create", {"ids": [{"$ref": cm}]})
+        cells[name] = cm
+    am = s.node("frame", "Reg-Art", None, x0 + 300, 0, 160, 200, {"fills": [], "clip": False})
+    s.add("image.place", {"path": art, "parent": {"$ref": am}, "x": 0, "y": 0, "width": 160, "height": 200, "name": "Img"},
+          "artImg")
+    s.add("component.create", {"ids": [{"$ref": am}]})
     s.add("page.select", {"id": 1})
 
     # 0 glyph ink
@@ -615,6 +635,30 @@ def build_steps(art, lib_path, display, body, near_w):
     s.add("node.set", {"ids": [{"$ref": tag}], "pluginData": {"unity": "Tag"}})
     count = s.text("Count", tag, 0, 0, "×32", display=True, size=28, fill=INK)
     s.add("node.set", {"ids": [{"$ref": count}], "pluginData": {"unity": "Text"}})
+
+    # 25 skin onto a game grid + a missing art node (check_skin_grid, prefab SKIN_GRID_GAME). Grid: 6 cells (3 full + 3
+    # empty, two masters) tagged `Cell`, one game template Grid/Cell cloned at run time: 0.1.52 copied cells 2..6 as
+    # decor over the clones; now they only measure the GridLayoutGroup (cell 100, spacing 10, 3 columns). Grid2: the
+    # same cells untagged, only their Icon tagged (a bag whose cells carry relative child tags): no decor from cells
+    # 2..6 either. Doll/Lord: an art instance tagged `skin: rect` onto a node the game lacks: 0.1.52 made an empty
+    # RectTransform; the made node takes the art (skinned twice: the second run keeps it).
+    f = frame(s, "Reg-SkinGrid", 25, h=520)
+    s.add("node.set", {"ids": [{"$ref": f}], "pluginData": {"unity": SKIN_GRID_GAME}})
+    for gname, gy, tag_cells in (("Grid", 20, True), ("Grid2", 270, False)):
+        grid = s.node("frame", gname, f, 20, gy, 340, 230, {"fills": [], "clip": False})
+        s.add("node.set", {"ids": [{"$ref": grid}], "pluginData": {"unity": gname}})
+        for k in range(6):
+            master = cells["Reg-Cell" if k < 3 else "Reg-CellEmpty"]
+            ref = f"{gname}c{k}"
+            s.add("instance.create", {"component": {"$ref": master}, "parent": {"$ref": grid},
+                                      "x": 10 + (k % 3) * 110, "y": 10 + (k // 3) * 110},
+                  ref)
+            if tag_cells:
+                s.add("node.set", {"ids": [{"$ref": ref}], "pluginData": {"unity": "Cell"}})
+    doll = s.node("frame", "Doll", f, 400, 20, 180, 380, {"fill": "#2A1E14", "cornerRadius": 16})
+    s.add("node.set", {"ids": [{"$ref": doll}], "pluginData": {"unity": "Doll"}})
+    s.add("instance.create", {"component": {"$ref": am}, "parent": {"$ref": doll}, "x": 10, "y": 90}, "lord")
+    s.add("node.set", {"ids": [{"$ref": "lord"}], "pluginData": {"unity": "Lord", "skin": "rect"}})
     s.wrap_leaves()
     return s.steps
 
@@ -1121,6 +1165,105 @@ def write_skin_line_game(project):
     ])
 
 
+GRID_GUID = "8a8695521f0d02e499659fee002a26c2"  # uGUI GridLayoutGroup
+
+
+def write_skin_grid_game(project):
+    """Game prefab for Reg-SkinGrid: Grid / Grid2 (GridLayoutGroup cell 80, spacing 0, 2 columns) each = one template
+    Cell (Image) > Icon (Image); Doll (Image) without the Lord the design tags."""
+    grid = ("  m_Padding:\n    m_Left: 0\n    m_Right: 0\n    m_Top: 0\n    m_Bottom: 0\n  m_ChildAlignment: 0\n"
+            "  m_StartCorner: 0\n  m_StartAxis: 0\n  m_CellSize: {x: 80, y: 80}\n  m_Spacing: {x: 0, y: 0}\n"
+            "  m_Constraint: 1\n  m_ConstraintCount: 2\n")
+    write_prefab(os.path.join(project, SKIN_GRID_GAME), [
+        ("Reg-SkinGrid", None, 0, 0, []),
+        ("Grid", 0, 340, 230, [(GRID_GUID, grid)]),
+        ("Cell", 1, 80, 80, [(UI_IMAGE_GUID, "")]),
+        ("Icon", 2, 40, 40, [(UI_IMAGE_GUID, "")]),
+        ("Grid2", 0, 340, 230, [(GRID_GUID, grid)]),
+        ("Cell", 4, 80, 80, [(UI_IMAGE_GUID, "")]),
+        ("Icon", 5, 40, 40, [(UI_IMAGE_GUID, "")]),
+        ("Doll", 0, 180, 380, [(UI_IMAGE_GUID, "")]),
+    ])
+
+
+def prefab_tree(path):
+    """{GameObject fileID: (name, parent GameObject fileID or None, [component YAML bodies])} of a prefab."""
+    names, comps, rt_go, father = {}, {}, {}, {}
+    for cls, fid, body in split_yaml(path):
+        if cls == "1":
+            m = re.search(r"^\s*m_Name: (.*)$", body, re.M)
+            names[fid] = m.group(1).strip() if m else ""
+            continue
+        go = re.search(r"m_GameObject: \{fileID: (-?\d+)\}", body)
+        if not go:
+            continue
+        comps.setdefault(go.group(1), []).append(body)
+        if cls in ("224", "4"):
+            rt_go[fid] = go.group(1)
+            f = re.search(r"m_Father: \{fileID: (-?\d+)\}", body)
+            father[go.group(1)] = f.group(1) if f else "0"
+    return {g: (n, rt_go.get(father.get(g, "0")), comps.get(g, [])) for g, n in names.items()}
+
+
+def has_sprite(bodies):
+    return any(UI_IMAGE_GUID in b and re.search(r"m_Sprite: \{fileID: -?\d+, guid: [0-9a-f]{32}", b) for b in bodies)
+
+
+def check_skin_grid(project, code, report, code2, report2):
+    """Reg-SkinGrid after the first and the second skin: no decor from the repeated cells (Grid: only the template's
+    fc_Gem; Grid2: at most the template's own face and fc_Gem), Grid's GridLayoutGroup measured from the 6 cells (cell
+    100, spacing 10, 3 columns); Doll/Lord made and drawn (an Image with a sprite on it or on a decor child), not made
+    twice."""
+    bad = [f"skin exit {code}"] if code else []
+    bad += [f"second skin exit {code2}"] if code2 else []
+    for label, r in (("first", report), ("second", report2)):
+        bad += [f"{label} skin: not found {u}" for u in r.get("unresolved") or []]
+    if not (report2.get("counts") or {}).get("matchedById"):
+        bad.append("second skin matched no node by its layer id")
+    if any("Lord" in c for c in report2.get("created") or []):
+        bad.append("second skin made Doll/Lord again")
+    path = os.path.join(project, SKIN_GRID_GAME)
+    if not os.path.exists(path):
+        return bad + ["no game prefab Reg-SkinGrid"]
+    tree = prefab_tree(path)
+
+    def under(name):
+        """(top node `name` under the root, every GameObject below it)"""
+        top = next((g for g, (n, parent, _) in tree.items()
+                    if n == name and parent is not None and tree[parent][0] == "Reg-SkinGrid"), None)
+        out = []
+        for g in tree:
+            p = tree[g][1]
+            while p is not None and p != top:
+                p = tree[p][1] if p in tree else None
+            if top is not None and p == top:
+                out.append(g)
+        return top, out
+
+    grid, nodes = under("Grid")
+    decor = sorted(tree[g][0] for g in nodes if tree[g][0].startswith("fc_"))
+    if decor != ["fc_Gem"]:
+        bad.append(f"Grid decor {decor} (only the template cell's fc_Gem: the repeated cells add none)")
+    body = next((b for b in tree[grid][2] if GRID_GUID in b), "") if grid else ""
+    cell = re.search(r"m_CellSize: \{x: ([\d.]+), y: ([\d.]+)\}", body)
+    spacing = re.search(r"m_Spacing: \{x: ([\d.]+), y: ([\d.]+)\}", body)
+    count = re.search(r"m_ConstraintCount: (\d+)", body)
+    got = (cell.groups() if cell else None, spacing.groups() if spacing else None, count.group(1) if count else None)
+    if got != (("100", "100"), ("10", "10"), "3"):
+        bad.append(f"Grid cell / spacing / columns {got} (from the 6 FigCraft cells: 100, 10, 3)")
+    _, nodes2 = under("Grid2")
+    decor2 = sorted(tree[g][0] for g in nodes2 if tree[g][0].startswith("fc_"))
+    if len(decor2) > 2 or any("Empty" in n or "Hole" in n for n in decor2):
+        bad.append(f"Grid2 decor {decor2} (cells 2..6 add none: at most the template's face and fc_Gem)")
+    _, nodes3 = under("Doll")
+    lord = [g for g in nodes3 if tree[g][0] == "Lord"]
+    if len(lord) != 1:
+        bad.append(f"Doll has {len(lord)} Lord node(s) (one made by the skin)")
+    elif not has_sprite(tree[lord[0]][2]) and not any(tree[g][1] == lord[0] and has_sprite(tree[g][2]) for g in tree):
+        bad.append("Doll/Lord has no art (no Image with a sprite on it or a child): skin rect kept nothing")
+    return bad
+
+
 def components_by_node(path):
     """{GameObject name: [YAML body of each component]} of a prefab."""
     names, comps = {}, {}
@@ -1243,16 +1386,20 @@ def prefab_names(path):
         return re.findall(r"^\s*m_Name: (.+)$", fh.read(), re.M)
 
 
-def run_skins(project, args, fixture, out_dir):
-    """Skin Reg-SkinIgnore + Reg-SkinLine onto prepared game prefabs in one Unity pass -> (exit code, {frame: report})."""
-    write_skin_game(project)
-    write_skin_line_game(project)
+def run_skins(project, args, fixture, out_dir, frames="Reg-SkinIgnore,Reg-SkinLine,Reg-SkinGrid", name="skin",
+              write=True):
+    """Skin the skin frames onto prepared game prefabs in one Unity pass -> (exit code, {frame: report}); write=False
+    skins the prefabs the last pass saved once more."""
+    if write:
+        write_skin_game(project)
+        write_skin_line_game(project)
+        write_skin_grid_game(project)
     script = bridge_script(project, args, "figcraft_skin.py")
-    result_json = os.path.join(out_dir, "skin.json")
+    result_json = os.path.join(out_dir, name + ".json")
     if os.path.exists(result_json):
         os.remove(result_json)
     code = subprocess.run([sys.executable, script] + unity_flags(args) +
-                          ["Reg-SkinIgnore,Reg-SkinLine", "--art-folder", SKIN_ART, "--file", fixture, "--no-import",
+                          [frames, "--art-folder", SKIN_ART, "--file", fixture, "--no-import",
                            "--json", result_json], cwd=project).returncode
     reports = fi.read_json(result_json).get("reports") or {}
     return code, reports
@@ -1365,6 +1512,11 @@ def cmd_run(project, args):
         report_checks("skin Reg-SkinIgnore", skin_bad, "the [ignore] group stays out of the job, no node added")
         line_bad = check_skin_line(project, skin_reports.get("Reg-SkinLine") or {})
         report_checks("skin Reg-SkinLine", line_bad, "row with game text keeps its padding, hug text width -1")
+        grid_code, grid_reports = run_skins(project, args, fixture, out_dir, "Reg-SkinGrid", "skin-again", write=False)
+        grid_bad = check_skin_grid(project, skin_code, skin_reports.get("Reg-SkinGrid") or {}, grid_code,
+                                   grid_reports.get("Reg-SkinGrid") or {})
+        report_checks("skin Reg-SkinGrid", grid_bad,
+                      "repeated cells add no decor and measure the grid; the made art node keeps its art when skinned again")
         pill_bad = check_resized_pill(project)
         report_checks("Reg-ResizedPill", pill_bad, "the resized pill keeps its sprite")
         zero_bad = check_zero_line(project)
@@ -1377,7 +1529,7 @@ def cmd_run(project, args):
         result.update({"bridge": ref, "label": label, "commit": sha, "project": project, "fixture": fixture,
                        "fixtureKey": fixture_key(args), "passed": passed, "total": len(screens),
                        "containers": containers, "dirtyFonts": fonts, "hiddenTwins": twin_bad, "skinIgnore": skin_bad,
-                       "skinLine": line_bad, "resizedPill": pill_bad, "zeroLine": zero_bad, "textOpacity": opacity_bad,
+                       "skinLine": line_bad, "skinGrid": grid_bad, "resizedPill": pill_bad, "zeroLine": zero_bad, "textOpacity": opacity_bad,
                        "proof": proof, "seconds": round(time.time() - t_all, 1)})
         with open(report_json, "w", encoding="utf-8") as fh:
             json.dump(result, fh, ensure_ascii=False, indent=1)
@@ -1386,7 +1538,7 @@ def cmd_run(project, args):
             + (f" · sheet {proof}" if proof else ""))
         if args.baseline and screens:
             ok = compare(containers, args.baseline, out_dir)
-        ok = ok and not (fonts or twin_bad or skin_bad or line_bad or pill_bad or zero_bad or opacity_bad)
+        ok = ok and not (fonts or twin_bad or skin_bad or line_bad or grid_bad or pill_bad or zero_bad or opacity_bad)
     finally:
         if not args.keep_manifest:
             git("checkout", "-q", "-f", "--", "Packages", cwd=project, check=False)

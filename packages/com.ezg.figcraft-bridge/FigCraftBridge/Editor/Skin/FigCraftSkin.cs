@@ -128,6 +128,9 @@ namespace FigCraftBridge.Editor.Skin
             public int nodes, mapped, gameTargets, rects, layoutDriven, graphics, texts, decor, decorInherited, disabled, clearRaycast;
             public int assetsCopied, assetsReused;
             public int matchedById, created, componentsAdded, bound, orphans, pruned;
+
+            /// <summary>Repeated cells (a grid's 2nd … nth slot) left out of the decor: their layers name nodes another cell owns.</summary>
+            public int repeats;
             public float maxRectError;
         }
 
@@ -184,6 +187,7 @@ namespace FigCraftBridge.Editor.Skin
             public readonly Dictionary<long, Transform> Game = new Dictionary<long, Transform>();
             public readonly Dictionary<long, Transform> ById = new Dictionary<long, Transform>();
             public readonly HashSet<Transform> Created = new HashSet<Transform>();
+            public readonly Dictionary<long, bool> RepeatOf = new Dictionary<long, bool>();
             public readonly HashSet<(Component, string)> Bound = new HashSet<(Component, string)>();
             public long FrameId;
             public readonly Dictionary<Transform, long> Primary = new Dictionary<Transform, long>();
@@ -1052,9 +1056,9 @@ namespace FigCraftBridge.Editor.Skin
                 else
                 {
                     // skin "rect" keeps the game sprite and the game rotation (a Back chevron turned 180°); a turn about the centre keeps the rect
-                    var keepTurn = ctx.Nodes[id].skin == "rect" && dst.localRotation != Quaternion.identity;
+                    var keepTurn = RectOnly(ctx, id) && dst.localRotation != Quaternion.identity;
                     // An AspectRatioFitter (a full-screen backdrop) drives the rect at run time over FigCraft's: off unless skin "rect"
-                    if (ctx.Nodes[id].skin != "rect" && dst.TryGetComponent(out AspectRatioFitter fitterAr) && fitterAr.enabled)
+                    if (!RectOnly(ctx, id) && dst.TryGetComponent(out AspectRatioFitter fitterAr) && fitterAr.enabled)
                     {
                         fitterAr.enabled = false;
                         ctx.Report.layout.Add($"{Path(dst, ctx.GameRoot)}: AspectRatioFitter off — the FigCraft rect wins");
@@ -1092,7 +1096,7 @@ namespace FigCraftBridge.Editor.Skin
             foreach (var pair in cells)
             {
                 var group = pair.Key;
-                var items = pair.Value.Select(id => (dst: (RectTransform)ctx.Game[id], src: (RectTransform)ctx.Imp[id]))
+                var items = pair.Value.Select(id => (id, dst: (RectTransform)ctx.Game[id], src: (RectTransform)ctx.Imp[id]))
                     .Where(i => i.dst.gameObject.activeSelf && i.src.localRotation == Quaternion.identity)
                     .OrderBy(i => i.dst.GetSiblingIndex()).ToList();
                 // A hidden FigCraft layer (a state the frame does not show) imports inactive and is never laid out: its cells say nothing
@@ -1104,9 +1108,14 @@ namespace FigCraftBridge.Editor.Skin
                 var g = (RectTransform)group.transform;
                 var path = Path(g, ctx.GameRoot);
                 var before = GroupValues(group);
-                var rects = items.Select(i => LocalRect(g, i.src)).ToList();
+                // The repeated cells of a template measure the group too (one game cell the game clones at run time, every
+                // clone drawn in FigCraft): they give the spacing and the column count, each right after its template
+                var cellsAll = items.SelectMany(i => new[] { (i.dst, i.src) }.Concat(Twins(ctx, i.id).Select(t => (i.dst, src: t)))).ToList();
+                if (cellsAll.Count > items.Count)
+                    ctx.Report.layout.Add($"{path}: {cellsAll.Count - items.Count} repeated FigCraft cell(s) measure the {group.GetType().Name}");
+                var rects = cellsAll.Select(i => LocalRect(g, i.src)).ToList();
                 if (group is GridLayoutGroup grid) FitGrid(ctx, grid, rects, path);
-                else if (group is HorizontalOrVerticalLayoutGroup line) FitLine(ctx, line, items.Select(i => i.dst).ToList(), rects, path);
+                else if (group is HorizontalOrVerticalLayoutGroup line) FitLine(ctx, line, cellsAll.Select(i => i.dst).ToList(), rects, path);
                 // A game child no layer names takes its run-time size in the line, so the cells' skin-time place says nothing
                 // about the padding (an icon + game text row: −158 / +158 put the pair 158 px left once the text was written)
                 var unnamed = group is HorizontalOrVerticalLayoutGroup ? UnnamedLaidChild(ctx, g) : null;
@@ -1188,7 +1197,8 @@ namespace FigCraftBridge.Editor.Skin
             var gaps = new List<float>();
             for (var i = 0; i + 1 < dsts.Count; i++)
             {
-                if (laid.IndexOf(dsts[i]) + 1 != laid.IndexOf(dsts[i + 1])) continue;
+                // Two cells of one game node are a template and its repeat: neighbours as the game's clones will be
+                if (dsts[i] != dsts[i + 1] && laid.IndexOf(dsts[i]) + 1 != laid.IndexOf(dsts[i + 1])) continue;
                 Rect a = rects[i], b = rects[i + 1];
                 gaps.Add(horizontal
                     ? line.reverseArrangement ? a.xMin - b.xMax : b.xMin - a.xMax
@@ -1431,7 +1441,10 @@ namespace FigCraftBridge.Editor.Skin
         private static void ApplyGraphic(Ctx ctx, long id)
         {
             var g = ctx.Game[id];
-            if (g == ctx.GameRoot || ctx.Nodes[id].skin == "rect") return;
+            if (g == ctx.GameRoot || RectOnly(ctx, id)) return;
+            if (ctx.Nodes[id].skin == "rect")
+                ctx.Report.warnings.Add($"{Path(g, ctx.GameRoot)}: skin rect on a node the skin made (no game art to keep) — " +
+                                        $"layer {ctx.Nodes[id].name} gives its art");
 
             var src = ctx.Imp[id];
             var srcImage = src.GetComponent<Image>();
@@ -1658,10 +1671,14 @@ namespace FigCraftBridge.Editor.Skin
         {
             var g = ctx.Game[id];
             // `skin: rect` takes no decor, but its tagged children still stack in FigCraft's order (a slot well behind a list)
-            var rectOnly = ctx.Nodes[id].skin == "rect";
+            var rectOnly = RectOnly(ctx, id);
 
             var entries = new List<Entry>();
+            var repeats = ctx.Report.counts.repeats;
             Collect(ctx, ctx.Imp[id], g, entries);
+            if (ctx.Report.counts.repeats > repeats)
+                ctx.Report.layout.Add($"{Path(g, ctx.GameRoot)}: {ctx.Report.counts.repeats - repeats} repeated cell(s) of a template " +
+                                      "(their layers name nodes another cell owns) — not copied as decor");
 
             var order = new List<Transform>();
             foreach (var e in entries)
@@ -1684,14 +1701,18 @@ namespace FigCraftBridge.Editor.Skin
             Reorder(ctx, g, order);
         }
 
-        /// <summary>Children of a FigCraft layer under game node <paramref name="g" />, in FigCraft order: decor to copy, or a direct child of g that leads to another node.</summary>
-        private static void Collect(Ctx ctx, Transform src, Transform g, List<Entry> entries)
+        /// <summary>
+        ///     Children of a FigCraft layer under game node <paramref name="g" />, in FigCraft order: decor to copy, or a direct
+        ///     child of g that leads to another node. A repeated cell (<see cref="IsRepeat" />) adds no decor, only the game
+        ///     children its own primaries lead to (<paramref name="repeat" /> = inside one).
+        /// </summary>
+        private static void Collect(Ctx ctx, Transform src, Transform g, List<Entry> entries, bool repeat = false)
         {
             foreach (Transform child in src)
             {
                 if (!ctx.NodeOf.TryGetValue(child, out var cid))
                 {
-                    entries.Add(new Entry { Source = child });
+                    if (!repeat) entries.Add(new Entry { Source = child });
                     continue;
                 }
 
@@ -1702,18 +1723,62 @@ namespace FigCraftBridge.Editor.Skin
                     continue;
                 }
 
+                var twin = repeat || IsRepeat(ctx, cid);
                 var targets = new HashSet<Transform>(ctx.SubTargets[cid]);
                 targets.Remove(g);
                 if (targets.Count == 0)
                 {
-                    entries.Add(new Entry { Source = child });
+                    if (!twin) entries.Add(new Entry { Source = child });
+                    else if (!repeat) ctx.Report.counts.repeats++;
                     continue;
                 }
 
                 // An untagged FigCraft frame holding tagged layers: its own image becomes decor, its children are taken at g's level
-                if (child.GetComponent<Graphic>() != null) entries.Add(new Entry { Source = child, Shallow = true });
-                Collect(ctx, child, g, entries);
+                if (!twin && child.GetComponent<Graphic>() != null) entries.Add(new Entry { Source = child, Shallow = true });
+                else if (twin && !repeat) ctx.Report.counts.repeats++;
+                Collect(ctx, child, g, entries, twin);
             }
+        }
+
+        /// <summary>
+        ///     A repeated cell of a template: a layer of the branch names a game node that a layer outside the branch owns (not
+        ///     an ancestor of it: a container and its Bg may name one node). The 2nd … nth slot of a grid whose game side is
+        ///     one template cloned at run time, a hidden state twin of a shown layer, or two layers tagged alike by mistake:
+        ///     a copy would draw over the game's own node (the grid's clones). Its rect still measures the layout group
+        ///     (<see cref="Twins" />).
+        /// </summary>
+        private static bool IsRepeat(Ctx ctx, long branch)
+        {
+            if (ctx.RepeatOf.TryGetValue(branch, out var known)) return known;
+            var result = false;
+            var open = new Stack<long>();
+            open.Push(branch);
+            while (open.Count > 0 && !result)
+            {
+                var id = open.Pop();
+                if (ctx.Game.TryGetValue(id, out var t) && t != null && t != ctx.GameRoot && ctx.Primary.TryGetValue(t, out var owner) && owner != id
+                    && owner != branch && !IsAncestor(ctx, branch, owner) && !IsAncestor(ctx, owner, branch))
+                    result = true;
+                if (ctx.Children.TryGetValue(id, out var kids))
+                    foreach (var k in kids)
+                        open.Push(k);
+            }
+            ctx.RepeatOf[branch] = result;
+            return result;
+        }
+
+        /// <summary>
+        ///     Other layers naming the same game node as <paramref name="id" /> (not its ancestors or descendants), shown and
+        ///     not turned, in FigCraft order: the repeated cells of a template, whose places say how a layout group spaces the clones.
+        /// </summary>
+        private static List<RectTransform> Twins(Ctx ctx, long id)
+        {
+            var g = ctx.Game[id];
+            return ctx.Game.Where(p => p.Key != id && p.Value == g && !IsAncestor(ctx, id, p.Key) && !IsAncestor(ctx, p.Key, id)
+                                       && ctx.Imp.ContainsKey(p.Key))
+                .Select(p => p.Key).OrderBy(k => Order(ctx, k))
+                .Select(k => (RectTransform)ctx.Imp[k])
+                .Where(rt => rt.gameObject.activeInHierarchy && rt.localRotation == Quaternion.identity).ToList();
         }
 
         /// <summary>
@@ -1924,7 +1989,7 @@ namespace FigCraftBridge.Editor.Skin
 
         private static void DisableLeftovers(Ctx ctx, long id)
         {
-            if (ctx.Nodes[id].skin == "rect") return;
+            if (RectOnly(ctx, id)) return;
 
             var mapped = new HashSet<Transform>(ctx.Primary.Keys.Where(k => k != null));
             foreach (Transform child in ctx.Game[id]) Leftover(ctx, child, mapped);
@@ -2290,6 +2355,16 @@ namespace FigCraftBridge.Editor.Skin
                 if (n.parent == ancestor) return true;
             return false;
         }
+
+        /// <summary>
+        ///     <c>skin: rect</c> sets the rect and keeps the game's look. A node the skin made (this run, or an earlier one:
+        ///     <see cref="FigCraftNodeId.created" />) has no game look to keep, so it takes the layer's art like any other
+        ///     node (an art instance tagged onto a node the prefab lacked got an empty RectTransform).
+        /// </summary>
+        private static bool RectOnly(Ctx ctx, long id) => ctx.Nodes[id].skin == "rect" && !MadeBySkin(ctx, id);
+
+        private static bool MadeBySkin(Ctx ctx, long id) =>
+            ctx.Game.TryGetValue(id, out var g) && g != null && (ctx.Created.Contains(g) || g.TryGetComponent(out FigCraftNodeId mark) && mark.created);
 
         private static bool IsPrimary(Ctx ctx, long id) => ctx.Game.TryGetValue(id, out var t) && ctx.Primary.TryGetValue(t, out var p) && p == id;
 

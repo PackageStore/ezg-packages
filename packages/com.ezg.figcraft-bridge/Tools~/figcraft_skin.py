@@ -138,6 +138,7 @@ def print_report(output, screen):
           f" · made {c.get('created', 0)} · components added {c.get('componentsAdded', 0)} · bound {c.get('bound', 0)}"
           f" · orphans {c.get('orphans', 0)} (pruned {c.get('pruned', 0)}) · rects {c['rects']}"
           f" (layout {c['layoutDriven']}) · graphics {c['graphics']} · texts {c['texts']} · decor {c['decor']}"
+          f" (repeated cells left out {c.get('repeats', 0)})"
           f" · off {c['disabled']} · clear touch areas {c['clearRaycast']} · assets copied {c['assetsCopied']}"
           f" (reused {c['assetsReused']}) · max rect error {c['maxRectError']:.1f} px")
     for key, title in (("unresolved", "NOT FOUND"), ("bindErrors", "BIND / COMPONENT ERRORS"),
@@ -219,6 +220,10 @@ def stage_skin_assets(output, since):
 
 
 def main():
+    # The report prints → and · : a Windows console (cp1252) stopped with UnicodeEncodeError without PYTHONUTF8
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("screens", help="frame names, comma separated")
     ap.add_argument("--art-folder", required=True, help="tracked folder the skinned prefabs' assets are copied to")

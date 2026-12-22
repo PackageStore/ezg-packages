@@ -1,7 +1,23 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.53] - 2026-12-22
+### Fixed
+- **Skin: repeated cells of a template are not decor.** A grid drawn in FigCraft as N cells (instances of one or two
+  masters) whose tags all name ONE game cell the game clones at run time: the first cell took the game nodes, every
+  other cell was copied whole as decor (`fc_Slot-Bag3` …) over the clones. A branch with a layer that names a game node
+  owned by a layer outside it (not its ancestor) is now a repeat: it adds no decor, only the game children its own
+  layers lead to (report `counts.repeats`, one `layout` line per node). Its rect still measures the layout group: a
+  cell tagged onto the game's template gives `FitGrid` / `FitLine` every repeat (cell size, spacing, column count).
+  A hidden layer that loses its node to a shown one is a repeat too (no inactive copy).
+- **Skin: `skin: rect` on a node the skin made.** `rect` keeps the game's look, but a node the prefab lacked has none:
+  an art instance tagged `skin: rect` onto a missing node (`…/gear_doll/lord`) got an empty RectTransform. A node made
+  this run or an earlier one (`FigCraftNodeId.created`) takes the layer's art (Image, decor) like any other node.
+- **`figcraft_skin.py` on a Windows console:** the report's `→` stopped the script with `UnicodeEncodeError` (cp1252)
+  without `PYTHONUTF8`; stdout / stderr are UTF-8 now.
+
 ### Changed
+- **`figcraft_bridge_regress.py`:** frame `Reg-SkinGrid` (a game grid of one template cell, two masters, cells tagged
+  and untagged, plus an art node the game lacks) skinned twice; check `skin Reg-SkinGrid`.
 - **`figcraft_bridge_regress.py --body-style`:** the body font's weight was fixed at `SemiBold`; a project whose body
   family ships other weights (only Medium / Bold) got fallback glyphs in FigCraft and a false text mismatch. The flag
   sets the weight of every body text in the fixture and of the width probe, and is part of the fixture key.
