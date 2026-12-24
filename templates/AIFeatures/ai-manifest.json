@@ -50,9 +50,23 @@
       ]
     },
     {
+      "id": "vfx-director",
+      "name": "VFX Director Pack (Craft, Review & Motion Tools)",
+      "description": "Trọn bộ VFX Director: vfx-director, game-vfx-craft (hỗ trợ companion gamevfx-core), /vfx-review, script đo chuyển động & ghép tờ soát .webp (vfx-motion-check.py, vfx-stills-sheet.py), Director Core và Hive Mind share-craft.",
+      "includes": ["director-core"],
+      "items": [
+        "Skills/game-vfx-craft",
+        "Skills/vfx-review",
+        "Agents/vfx-director",
+        "Scripts/vfx-motion-check.py",
+        "Scripts/vfx-stills-sheet.py",
+        "Skills/share-craft"
+      ]
+    },
+    {
       "id": "director-core",
       "name": "Director Core (Review, Setup & Profile)",
-      "description": "Lõi dùng chung cho các Director (3D & UI): director-review, director-setup, game-profile và hook director-review.mjs.",
+      "description": "Lõi dùng chung cho các Director (3D, UI & VFX): director-review, director-setup, game-profile và hook director-review.mjs.",
       "items": [
         "Skills/director-review",
         "Skills/director-setup",
@@ -170,6 +184,12 @@
     },
     "Scripts/figcraft-prune.py": {
       "description": "Dọn ảnh không còn tham chiếu và embedded versions/ khỏi file .figcraft, verify bằng figcraft-cli và giữ dung lượng dưới ngưỡng (mặc định 100 MB)."
+    },
+    "Scripts/vfx-motion-check.py": {
+      "description": "Đo chuyển động giữa các khung VFX (diff khung, góc quay toạ độ cực --polar, so parity --ref) trên thư mục khung hoặc animated .webp để bắt lỗi đứng hình / _Time đóng băng trước khi review."
+    },
+    "Scripts/vfx-stills-sheet.py": {
+      "description": "Ghép tờ soát ảnh tĩnh VFX (hàng = phương án, cột = mốc tuổi/khung) có nhãn từ thư mục khung hoặc animated .webp, xuất chuẩn .webp."
     }
   }
 }

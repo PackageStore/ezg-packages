@@ -1,15 +1,17 @@
 ---
 name: director-review
 description: >-
-  Run a 3D agent from the main loop in any repo that has `.claude/directors.mjs`:
-  spawn `three-d-artist` (meshes) or `animator` (clips) for ONE pass on a task,
-  or N passes with a fix between each only when the user or the repo's round
-  rules ask for N; spawn the crew it asks for; act on its findings; log
+  Run a director or craft agent from the main loop in any repo that has
+  `.claude/directors.mjs`: spawn `three-d-artist` (meshes), `animator` (clips),
+  `ui-director` / `ui-artist` (UI), or `vfx-director` (VFX) for ONE pass on a
+  task, or N passes with a fix between each only when the user or the repo's
+  round rules ask for N; spawn the crew it asks for; act on its findings; log
   verdicts in the repo ledger; fold lessons. Use when the director-review hook
   says "<X> review due", when a report has a `CREW`, `ASK owner` or `COST`
   line, when the user says "3D artist", "mesh review", "review the mesh", "make
-  the mesh", "animator", "review the animation", "review N lần", "loop the
-  review", or types `/director-review`.
+  the mesh", "animator", "review the animation", "UI director", "UI review",
+  "VFX director", "VFX review", "review the VFX", "review N lần", "loop the
+  review", or types `/director-review`, `/ui-review`, `/vfx-review`.
 ---
 
 # Director review
@@ -20,8 +22,8 @@ The two 3D agents judge and build; the main loop fixes, spawns and logs. An agen
 
 | Part | Where | Holds |
 | --- | --- | --- |
-| Agent | `.claude/agents/three-d-artist.md`, `.claude/agents/animator.md` | generic role, one-pass flow, report format |
-| Craft | `.claude/skills/game-mesh-craft/`, `.claude/skills/game-animation-craft/` | generic lenses and reference studies |
+| Agent | `.claude/agents/<director>.md` (`three-d-artist`, `animator`, `ui-director`, `ui-artist`, `vfx-director`) | generic role, one-pass flow, report format |
+| Craft | `.claude/skills/game-<role>-craft/` (`game-mesh-craft`, `game-animation-craft`, `game-ui-craft`, `game-ui-art-craft`, `game-vfx-craft`) | generic lenses and reference studies |
 | Config | `<repo>/.claude/directors.mjs` | `DIRECTORS` rows: `title`, `director`, `brief`, `ledger`, `paths`, `commands`, `tools` |
 | Brief | `<repo>/.claude/skills/<brief>/` | the repo's pillars, lens checks, `## Evidence`, `## Gates`, `## Crew`, `## Routing`, `## Writes`, `## Never`, and `## Rounds` when the repo sets its own round rules |
 | Ledger | `<repo>/<ledger>` | past verdicts, written by the main loop only |

@@ -2,7 +2,7 @@
 name: merge-craft
 description: >-
   Curator workflow to review pending Hive Mind craft proposals from ezg MCP (`craft_inbox`),
-  merge approved 3D / FigCraft UI / Director lessons in-place into `PackageStore/ezg-packages`,
+  merge approved 3D / FigCraft UI / VFX / Director lessons in-place into `PackageStore/ezg-packages`,
   publish to EZG Feature Hub via git push `main`, and broadcast the upgrade changelog to Discord
   via `craft_decide`. Use when owner or curator says `/merge-craft`, "duyệt hive mind", or
   "merge craft".
@@ -10,18 +10,18 @@ description: >-
 
 # Merge Craft — duyệt & gộp tri thức Hive Mind vào EZG Feature Hub
 
-Dành cho **Owner / Admin / Curator** (được cấu hình trong `craft_config`). Biến các đề xuất từ `craft_propose` thành bản nâng cấp chính thức của các bộ skill `3D Director`, `FigCraft UI`, và `Director Core` trên Feature Hub.
+Dành cho **Owner / Admin / Curator** (được cấu hình trong `craft_config`). Biến các đề xuất từ `craft_propose` thành bản nâng cấp chính thức của các bộ skill `3D Director`, `FigCraft UI`, `VFX Director`, và `Director Core` trên Feature Hub.
 
 ## Quy trình 6 bước
 
 1. **Kéo hàng đợi Hive Mind:**
-   - Gọi MCP `ezg` → `craft_inbox` (`status: "pending"`, có thể lọc `domain: "3d" | "figcraft" | "director"`).
+   - Gọi MCP `ezg` → `craft_inbox` (`status: "pending"`, có thể lọc `domain: "3d" | "figcraft" | "vfx" | "director"`).
    - Gom nhóm theo `(domain, key)`, ưu tiên các mục có `corroborations >= 2` hoặc `strength == "strong"`.
 
 2. **Chuẩn bị nguồn sự thật (`PackageStore/ezg-packages`):**
    - Tìm clone local (`~/Projects/ezg-packages` hoặc `~/ezg-packages`, chưa có thì clone `git@github.com:PackageStore/ezg-packages.git`).
    - Chạy `git checkout main && git pull --rebase` để đồng bộ `index.json` do CI tạo.
-   - Đọc các file đích liên quan trong `templates/AIFeatures/Skills/` (`game-mesh-craft`, `game-animation-craft`, `game-ui-craft`, `game-ui-art-craft`, `ezg-figcraft-bridge`, `figcraft-*`, `director-review`, `game-profile`).
+   - Đọc các file đích liên quan trong `templates/AIFeatures/Skills/` (`game-mesh-craft`, `game-animation-craft`, `game-ui-craft`, `game-ui-art-craft`, `game-vfx-craft`, `ezg-figcraft-bridge`, `figcraft-*`, `director-review`, `game-profile`).
 
 3. **Phân loại & lập bản nháp gộp (CHƯA ghi file vội):**
    - **Đã có trong craft:** chỉ cập nhật số liệu xác nhận (`· N repos`) hoặc mở rộng `when`/tag khi bằng chứng mới bao phủ thêm game; không hạ thấp count.

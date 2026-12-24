@@ -1,14 +1,14 @@
 ---
 name: share-craft
 description: >-
-  Submit reusable 3D, FigCraft UI, or Director lessons learned during real game production to
+  Submit reusable 3D, FigCraft UI, VFX, or Director lessons learned during real game production to
   EZG's shared Hive Mind knowledge base via ezg MCP (`craft_propose`), with automatic game/secret
   redaction and Discord Art review notification. Use when an artist says `/share-craft`,
-  "đẩy bài học lên hive mind", "chia sẻ kinh nghiệm 3D / FigCraft", or after catching a repeated
+  "đẩy bài học lên hive mind", "chia sẻ kinh nghiệm 3D / FigCraft / VFX", or after catching a repeated
   AI mistake, tool trap, or verified budget.
 ---
 
-# Share Craft — đóng góp tri thức lên Hive Mind (3D / FigCraft UI / Director)
+# Share Craft — đóng góp tri thức lên Hive Mind (3D / FigCraft UI / VFX / Director)
 
 Biến bài học thực chiến trong dự án game thành quy tắc dùng chung cho toàn team mà **không cần GitHub account hay git push** (chỉ cần đã đăng nhập MCP `ezg` bằng tài khoản `@easygoing.vn`).
 
@@ -23,11 +23,11 @@ Biến bài học thực chiến trong dự án game thành quy tắc dùng chun
 
 ## Quy trình 5 bước
 
-1. **Rút trích bài học** từ cuộc hội thoại hiện tại, file brief/ledger của repo (`.claude/directors.mjs`, brief của `three-d-artist` / `animator` / `ui-artist` / `ui-director`), hoặc mô tả trực tiếp của artist:
-   - `domain`: `3d` | `figcraft` | `director`
-   - `key`: định danh ngắn dạng `kebab-case` cố định (vd `glb-export-axis`, `figcraft-variant-holes`)
+1. **Rút trích bài học** từ cuộc hội thoại hiện tại, file brief/ledger của repo (`.claude/directors.mjs`, brief của `three-d-artist` / `animator` / `ui-artist` / `ui-director` / `vfx-director`), hoặc mô tả trực tiếp của artist:
+   - `domain`: `3d` | `figcraft` | `vfx` | `director`
+   - `key`: định danh ngắn dạng `kebab-case` cố định (vd `glb-export-axis`, `figcraft-variant-holes`, `vfx-capture-time-freeze`)
    - `kind`: `rule` | `method` | `tool-fact` | `trap` | `budget`
-   - `lens`: tên lens tương ứng trong `game-mesh-craft`, `game-animation-craft`, `game-ui-craft`, hoặc `game-ui-art-craft` (nếu có)
+   - `lens`: tên lens tương ứng trong `game-mesh-craft`, `game-animation-craft`, `game-ui-craft`, `game-ui-art-craft`, hoặc `game-vfx-craft` (nếu có)
    - `lesson`: **1 câu mệnh lệnh hành động rõ ràng**, kèm số đo cụ thể nếu có (10–1000 ký tự)
    - `why`: tác động lên người chơi hoặc chi phí kỹ thuật (1 vế)
    - `tags`: tag `game-profile` nếu chỉ đúng với một số dòng game (bỏ trống nếu đúng cho mọi game)
