@@ -1,14 +1,6 @@
 ---
 name: ezg-figcraft-bridge
-description: >-
-  Base skill for live work in FigCraft (the FigCraft desktop design app and its
-  .figcraft files) over the FigCraft MCP server (figcraft-app /
-  claude-ssot_figcraft-app) and figcraft-cli. Covers connecting, files and tabs,
-  inspecting, building with batch, undo and versions, export and screenshots to
-  verify, many sessions, and moving existing Figma work into FigCraft. Use when
-  the user says "FigCraft", "figcraft", "figcraft-cli", names a .figcraft file,
-  or another figcraft-* skill sends you here. Not for Figma files: those use
-  figma-bridge.
+description: Base skill for live work in FigCraft (the FigCraft desktop design app and its .figcraft files) over the FigCraft MCP server (figcraft-app / figcraft) and figcraft-cli. Covers installing FigCraft and figcraft-cli, connecting, files and tabs, inspecting, building with batch, archive hygiene, Live Collab, undo and versions, export and screenshots to verify, and moving existing Figma work into FigCraft. Use when the user says "FigCraft", "figcraft", "figcraft-cli", names a .figcraft file, or another figcraft-* skill sends you here. Not for Figma files: those use figma-bridge.
 ---
 
 # ezg-figcraft-bridge
@@ -17,16 +9,32 @@ FigCraft is a native desktop design app (frames, auto layout, components and var
 
 Facts (checked on `0.20.0`):
 
-- App: `/Applications/FigCraft.app`. CLI: `~/.local/bin/figcraft-cli` (716 CLI commands, 25 MCP tools).
+- App: `/Applications/FigCraft.app` (macOS) / `figcraft.exe` (Windows). CLI: `figcraft-cli` (716 CLI commands, 25 MCP tools).
 - Key `0.20.0` additions: `icons.{libraries,download,search,insert}`, `design.{audit,fix,assert,rules}`, `component.createSet`, `library.relink`, `inspect.{designContext,compare,contrast}`, `file.exportAssets`, `text.{usedFonts,calculate}`, `image.vectorize`, `motion.*`, `responsive.*`, nested `node.create {children}`, and 6 new MCP tools (`design_context`, `export_assets`, `compare_design`, `component_mappings`, `sync_mappings`, `agent_folders`).
 - FigCraft is alpha. `.fig` opens best effort; Figma REST file JSON opens well (see [references/from-figma.md](references/from-figma.md)).
 - There is no JavaScript eval and no Plugin API. Plugins are sandboxed WebAssembly built from a Rust SDK (`plugin.*` commands). Agents work with commands.
+- Download & install (free, open-source MIT/Apache-2.0): `https://github.com/storytold/figcraft/releases/latest` (website: `https://getartcraft.com/apps/figcraft`). Full macOS/Windows/Linux + MCP setup: [references/install.md](references/install.md).
 - Upgrading FigCraft (stable releases, SHA256, smoke test): see [references/upgrading.md](references/upgrading.md).
+
+## Install FigCraft & `figcraft-cli` (when missing)
+
+**NEVER ask the user "tải FigCraft ở đâu?" or ask for a download link.** FigCraft and `figcraft-cli` are public GitHub releases at **`https://github.com/storytold/figcraft/releases/latest`** (website: `https://getartcraft.com/apps/figcraft`).
+
+If `figcraft-cli` or the FigCraft app is missing on this machine:
+1. **Install it directly** following [references/install.md](references/install.md):
+   - **macOS:** download `figcraft-<v>-macos-universal.dmg` (→ `/Applications/FigCraft.app`) + `figcraft-cli-<v>-macos-universal.zip` (→ `~/.local/share/figcraft-cli/`, symlink `~/.local/bin/figcraft-cli`), verify `SHA256SUMS.txt`. (CLI-only option: `brew install figcraft-cli`.)
+   - **Windows:** download `figcraft-<v>-windows-x64-portable.zip` (or `.msi` — both bundle `figcraft.exe` + `figcraft-cli.exe`), extract to `%LOCALAPPDATA%\FigCraft` and add to user `PATH`.
+   - **Linux:** download `figcraft-<v>-linux-<arch>.{AppImage,deb,rpm,tar.gz,flatpak}` (`figcraft-cli` is bundled; AppImage runs `FigCraft.AppImage cli <args>`).
+2. **Verify:** `figcraft-cli --version`.
+3. **Register MCP:**
+   - Attached (live app on port `7980`): `claude mcp add figcraft-app -s user -- figcraft-cli mcp --attach 7980` and launch the app with `--control 7980 [file.figcraft]`.
+   - Headless (or Live Collab worker): add `figcraft` to project `.mcp.json` (`figcraft-cli mcp --headless --automation-read-root . --automation-write-root .`).
+4. Only ask the user if OS permissions, admin rights, or a CLI session restart for `/mcp` genuinely require human action — and even then give the exact ready-to-run command + URL, never ask where to download.
 
 ## Rules
 
 1. Agents reach live FigCraft only through its MCP tools (`figcraft-app` in Claude Code: `mcp__figcraft-app__*`; in `agy`: `call_mcp_tool` on `claude-ssot_figcraft-app`).
-2. When those tools are missing or the server fails to connect, tag the owner (Discord tag: `.claude/CLAUDE.md` § Discord) with one line that says which server is missing, and wait.
+2. When `FigCraft` app or `figcraft-cli` is not installed yet, **install it from `https://github.com/storytold/figcraft/releases/latest`** (§ Install above) and register MCP instead of asking where to download. When binaries are installed and MCP tools are still missing or fail to connect after starting `--control 7980`, report which MCP server is missing/disconnected and wait for `/mcp` reconnect.
 3. Never drive the FigCraft app, its control server (`--control <port>`), the screen, the mouse or the keyboard in place of the MCP tools. No AppleScript, System Events, or raw socket calls to the control port. Starting the app process is not driving it: when a task needs the app, start it yourself (`/Applications/FigCraft.app/Contents/MacOS/FigCraft --control 7980 [file]`).
 
 Owner, verbatim: "thiếu mcp thì ping tao, đừng điều khiển chiếm quyền máy". / "ezg-figcraft-bridge "Do not start the app yourself" ở đoạn nào thế? vì sao lại có nó? tao thực sự tạo ra rule vô lý vậy á?"
@@ -178,6 +186,7 @@ Refreshed from FigCraft `0.20.0` in `references/`:
 
 | File | Holds |
 | --- | --- |
+| [references/install.md](references/install.md) | First-time install of FigCraft app & `figcraft-cli` (macOS, Windows, Linux) + MCP registration |
 | [references/upgrading.md](references/upgrading.md) | Upgrade SOP (stable releases, SHA256, smoke test) |
 | [references/from-figma.md](references/from-figma.md) | Moving Figma work into FigCraft + `figma-bridge` to FigCraft map (`0.20.0`) |
 | `references/server-instructions.md` | The MCP server's own instructions |

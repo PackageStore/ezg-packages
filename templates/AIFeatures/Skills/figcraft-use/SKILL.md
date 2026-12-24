@@ -5,7 +5,9 @@ description: "Mandatory before writing to a FigCraft file (`.figcraft`) with the
 
 # figcraft-use
 
-FigCraft runs **commands**, not code: every action is a command id with JSON params, run through the MCP tools `run_command` (one command), `batch` (several, one undo step), `create_node` and `set_properties`. There is no JavaScript and no Plugin API. Load `ezg-figcraft-bridge` first for connecting, files, servers, verifying and the rules about MCP access.
+FigCraft runs **commands**, not code: every action is a command id with JSON params, run through the MCP tools `run_command` (one command), `batch` (several, one undo step), `create_node` and `set_properties`. There is no JavaScript and no Plugin API. Load `ezg-figcraft-bridge` first for installing FigCraft/`figcraft-cli`, connecting, files, servers, verifying and the rules about MCP access.
+
+> **Missing `FigCraft` app or `figcraft-cli`?** Never ask the user where to download it — install the latest stable release directly from `https://github.com/storytold/figcraft/releases/latest` (website: `https://getartcraft.com/apps/figcraft`). Full macOS/Windows/Linux install & MCP setup: `.claude/skills/ezg-figcraft-bridge/references/install.md`.
 
 **Companion skills.** Route by target platform — never mix the two library flows:
 - **Unity / single-theme game UI** (one `Semantic` collection, literal values, `Screens`/`Components`/`Icons` pages, no `codeSyntax`): load `figcraft-tokens` + `figcraft-components` (never `figcraft-generate-library`).

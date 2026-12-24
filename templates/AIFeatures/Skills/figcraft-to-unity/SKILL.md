@@ -24,6 +24,8 @@ The reverse route, a design file rebuilt from a running Unity game, is
 prefab instance; a COMPONENT_SET is a folder of prefabs, one per variant.
 Screens contain prefab instances, not baked copies of component internals.
 
+> **Missing `FigCraft` app or `figcraft-cli`?** Never ask the user where to download it — install the latest stable release directly from `https://github.com/storytold/figcraft/releases/latest` (website: `https://getartcraft.com/apps/figcraft`; full macOS/Windows/Linux install & MCP setup in `.claude/skills/ezg-figcraft-bridge/references/install.md`).
+
 ## The importer: com.ezg.figcraft-bridge
 
 A clone of `com.ezg.figma-bridge` 0.8.19 that reads FigCraft directly: no Figma,
