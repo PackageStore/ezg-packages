@@ -1,0 +1,698 @@
+using System;
+using System.Collections.Generic;
+using GameCore;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx
+{
+    /// <summary>Đại chiêu phun lửa (ult_fire — firestorm: mọi quái trên sân + thiêu 3 s, 2 làn). Mọi lửa cùng một kiểu đáy tròn (GBFire).
+    /// Tụ: quả cầu lửa tròn ở miệng (2 lớp xoáy ngược chiều + lớp cộng) lớn dần tới ~1,7 thân, quầng cộng to gấp đôi, tàn lửa + lưỡi lửa nhỏ hút vào miệng,
+    /// quầng ấm nằm sân dưới chân, màn ngả cam, chớp sáng ở miệng ngay trước khi phun.
+    /// Bung: cầu tụ bùng thành muzzle quạt nón MỘT KHỐI LIỀN (mask nón chạy shader luồng) + vòng sóng mảnh + tàn lửa văng; 2 làn luồng phun mỗi làn một khối liền
+    /// (thon ở miệng, phình về phía quái, vết cắn cuộn về mũi); lửa đất đáy tròn mọc đúng lúc mũi luồng đi qua (sau lưng quái + 4 cụm rời dọc làn),
+    /// quái bị châm lửa bám thân ngay khi mũi luồng chạm; cú kết ở cụm quái: loé, sao, chùm tia, vòng. Thiêu 3 s: lửa sau lưng quái bùng lại mỗi ~0,6 s.</summary>
+    public static partial class UltCast
+    {
+        static readonly UlPal BgFire = new UlPal("#7A1A0A", "#E8480E", "#FFB020", "#FFF2B0");
+        static readonly UlPal BgGold = new UlPal("#8A3A10", "#FF9A2A", "#FFE08A", "#FFF8DA");
+        static readonly UlPal BgHot = new UlPal("#9A2A0A", "#FF7A1A", "#FFC23A", "#FFF6D0");
+        static readonly Vector4 BgStreamFlow = new Vector4(1f, 0f, 2.6f, 1.2f); // noise + méo cuộn về phía mũi luồng
+        const int BgUnder = Order.Monster - 6; // dưới mọi quái (quái = Monster + theo y), trên mặt sân
+
+        /// <summary>Atlas mảnh văng: 1 tàn lửa.</summary>
+        static Texture2D BgShapes => GBAtlas("Bg", null, "ember");
+
+        static Sprite bgOrb, bgFan, bgStream;
+
+        static void BgSkill(SynBody b, Action onRelease)
+        {
+            var f = GBBegin(b, BgShapes);
+            b.Play("skill");
+            float rel = b.HitTime("skill");
+            b.HoldFor(rel + 3.6f);
+            float u = b.FxScale, U = b.Unit;
+            BgCharge(b, f, rel, u);
+            b.After(rel, () => BgRelease(b, f, u, U, onRelease));
+        }
+
+        // ================= tụ =================
+
+        /// <summary>Điểm miệng (offset trong khung thân) — trùng điểm bắt đầu luồng phun.</summary>
+        static Vector3 BgMouthOff(SynBody b, float u) => b.Mouth - b.Feet + new Vector3(0.15f, 0.02f, 0f) * u;
+
+        static void BgCharge(SynBody b, UlFx f, float rel, float u)
+        {
+            int bo = GBo;
+            var mo = BgMouthOff(b, u);
+            var tf = b.transform;
+
+            b.Tween(0f, rel, k =>
+            {
+                b.tint = Color.Lerp(Color.white, new Color(1f, 0.8f, 0.64f), k * k);
+                b.scaleMul = 1f + 0.08f * k * k + 0.015f * Mathf.Sin(k * 40f);
+            });
+            b.After(rel, () =>
+            {
+                b.tint = Color.white;
+                b.scaleMul = 1f;
+            });
+            f.EnvTint(new Color(0.6f, 0.22f, 0.04f), 0.12f, rel * 0.6f, rel * 0.4f + 0.1f, 0.3f, bo - 6);
+            BgEnvEmbers(f, 12, rel, u, 0f);
+
+            // cỡ theo thân Sấu (H = cao thân world)
+            float H = Mathf.Max(0.5f, (b.Head - b.Feet).y);
+            // quầng ấm nằm sân rộng dưới chân, sáng dần
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, follow = tf, size = H * 3.6f, thin = 0.42f, start = 0.4f, pk = 1f, tPop = rel * 0.9f, grow = UlFx.Still, endAt = 0.92f, endS = 1.05f,
+                fadeEnd = true, c0 = new Color(1f, 0.5f, 0.15f, 0.15f), c1 = new Color(1f, 0.55f, 0.18f, 0.6f), life = rel + 0.25f, order = -90, ground = true, under = true
+            });
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, follow = tf, size = H * 2.8f, thin = 0.4f, start = 0.4f, pk = 1f, tPop = rel * 0.9f, grow = UlFx.Still,
+                endAt = 0.92f, endS = 1.05f, fadeEnd = true, c0 = new Color(1f, 0.6f, 0.2f, 0.1f), c1 = new Color(1f, 0.62f, 0.22f, 0.4f), life = rel + 0.2f, order = -89, ground = true, under = true
+            });
+
+            // cầu lửa tròn xoáy ở miệng + quầng cộng to dần + tàn lửa hút vào từ xa
+            BgOrb(f, b, mo, H, rel, bo);
+            BgGlowGrow(f, b, mo, H * 0.8f, H * 3.2f, 0.5f, rel + 0.06f, 0f, bo + 4);
+            BgSuck(f, b, mo, H * 2f, 44, rel * 0.85f, 0.28f * u, bo + 10);
+            for (int i = 0; i < 8; i++) // lưỡi lửa nhỏ bay vào từ vòng ~2 thân
+            {
+                float a = (i * 45f + Random.Range(-15f, 15f)) * Mathf.Deg2Rad, dl = rel * (0.1f + 0.08f * i);
+                var p0 = mo + new Vector3(Mathf.Cos(a), Mathf.Sin(a) * 0.75f, 0f) * H * 2f;
+                const float lf = 0.3f;
+                f.Spawn(new UlFx.E
+                {
+                    sp = GBFire.Mask, blend = UlFx.Blend.Shape, pal = GBFire.Fire, follow = tf, off = p0, vel = (mo - p0) / lf, size = H * 0.35f, start = 1f, pk = 1f,
+                    grow = -1.5f, endAt = 0.7f, c0 = Color.white, life = lf, delay = dl, order = bo + 9, steps = GBFire.Steps, flow = UlFx.FlameRise, flowAmt = 0.15f,
+                    erode = new Vector4(0.05f, 0.45f, -2.6f, 1f), erodeMode = 1f, erodeScale = 5f
+                });
+            }
+
+            // chớp sáng ở miệng ngay trước khi phun
+            b.After(rel - 0.07f, () =>
+            {
+                var m = b.Feet + BgMouthOff(b, u);
+                float hh = Mathf.Max(0.5f, (b.Head - b.Feet).y);
+                f.Flash(m, hh * 1.0f, bo + 12);
+                f.Glow(m, UlFx.A(GBFire.Fire.hot, 0.5f), hh * 1.8f, 0.12f, bo + 11);
+                f.Glow(m, UlFx.A(GBFire.Halo, 0.35f), hh * 3.6f, 0.18f, bo + 10); // loé cộng to nhưng không cháy trắng thân
+                Fx.ScreenFlash(new Color(1f, 0.85f, 0.6f, 0.2f), 0.04f);
+            });
+        }
+
+        /// <summary>Quầng cộng mềm bám thân, nở dần suốt dur.</summary>
+        static void BgGlowGrow(UlFx f, SynBody b, Vector3 off, float s0, float s1, float a, float dur, float delay, int order)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, follow = b.transform, off = off, size = s1, start = s0 / s1, pk = 1f, tPop = dur * 0.9f, grow = UlFx.Still, endAt = 0.92f,
+                endS = 1.1f, fadeEnd = true, pulseA = 0.06f, pulseW = 18f, c0 = UlFx.A(GBFire.Halo, a), life = dur, delay = delay, order = order
+            });
+        }
+
+        /// <summary>Tàn lửa / cục lửa nhỏ hút vào miệng (mo) từ bán kính r quanh nó, n hạt rải trong dur.</summary>
+        static void BgSuck(UlFx f, SynBody b, Vector3 mo, float r, int n, float dur, float size, int order)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float a = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                var p0 = mo + new Vector3(Mathf.Cos(a), Mathf.Sin(a) * 0.8f, 0f) * r * Random.Range(0.7f, 1.1f);
+                float lf = Random.Range(0.22f, 0.32f);
+                bool hot = i % 3 == 0;
+                f.Spawn(new UlFx.E
+                {
+                    sp = Art.Disc, blend = hot ? UlFx.Blend.Add : UlFx.Blend.Alpha, follow = b.transform, off = p0, vel = (mo - p0) / lf, faceVel = true, stretch = 0.12f,
+                    size = size * Random.Range(0.7f, 1.2f), start = 0.6f, pk = 1.1f, tPop = 0.06f, grow = -0.8f, endAt = 0.7f, c0 = hot ? GBFire.Fire.hot : GBFire.Fire.light,
+                    c1 = GBFire.Fire.body, life = lf, delay = dur * Mathf.Pow((float)i / n, 0.7f), order = order
+                });
+            }
+        }
+
+        /// <summary>Mask cầu lửa tròn: alpha đĩa mềm, viền gợn 12 lưỡi nhỏ; xám = nhiệt (tâm trắng → mép tối).</summary>
+        static Sprite BgOrbSp
+        {
+            get
+            {
+                if (bgOrb) return bgOrb;
+                const int W = 160;
+                var px = new Color32[W * W];
+                for (int y = 0; y < W; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float dx = (x + 0.5f) / W * 2f - 1f, dy = (y + 0.5f) / W * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy), ang = Mathf.Atan2(dy, dx);
+                    float rim = 0.8f + 0.07f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(ang * 12f)), 2f) + 0.025f * Mathf.Sin(ang * 5f + 1.3f);
+                    float a = Mathf.Clamp01((rim - r) / 0.06f);
+                    float lum = Mathf.Clamp01(1.05f - Mathf.Pow(r / rim, 1.6f) * 0.85f);
+                    byte g = (byte)(lum * 255f);
+                    px[y * W + x] = new Color32(g, g, g, (byte)(a * 255f));
+                }
+
+                var t = new Texture2D(W, W, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return bgOrb = Sprite.Create(t, new Rect(0, 0, W, W), new Vector2(0.5f, 0.5f), W);
+            }
+        }
+
+        /// <summary>Một lớp cầu lửa bám thân ở miệng: lớn dần suốt tụ, quay quanh tâm, noise + méo + vết cắn tròn nhẹ ở mép.</summary>
+        static void BgOrbLayer(UlFx f, Transform tf, Vector3 mo, float d, float life, int order, float spin, bool add, float alpha, UlPal pal)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = BgOrbSp, blend = add ? UlFx.Blend.ShapeAdd : UlFx.Blend.Shape, pal = add ? new UlPal { deep = pal.body, body = pal.light, light = pal.hot, hot = Color.white } : pal,
+                appDir = Vector2.right, follow = tf, off = mo, rot = Random.Range(0f, 360f), spin = spin, size = d, start = 0.2f, pk = 1f, tPop = life * 0.95f, grow = UlFx.Still,
+                endAt = 0.97f, endS = 1f, disFrom = 0.98f, c0 = new Color(1f, 1f, 1f, alpha), life = life, order = order, flowAmt = 0.18f, dist = new Vector4(0.03f, 3f, 1.6f, 1f),
+                edge = UlFx.A(pal.light, 1f), steps = GBFire.Steps, erode = new Vector4(0.12f, 0.12f, 1.2f, 1f), erodeMode = 1f, erodeScale = 4f
+            });
+        }
+
+        /// <summary>Cầu lửa tụ: lớp ngoài + lõi xoay ngược (bề mặt xoáy) + lớp cộng, quầng cộng tròn to gấp đôi.</summary>
+        static void BgOrb(UlFx f, SynBody b, Vector3 mo, float H, float rel, int bo)
+        {
+            var tf = b.transform;
+            float D = H * 1.7f, life = rel + 0.03f;
+            BgOrbLayer(f, tf, mo, D, life, bo + 7, 160f, false, 1f, GBFire.Fire);
+            BgOrbLayer(f, tf, mo, D * 0.78f, life, bo + 8, -230f, false, 0.85f, GBFire.FireGold);
+            BgOrbLayer(f, tf, mo, D * 1.04f, life, bo + 9, 120f, true, 0.3f, GBFire.Fire);
+            BgGlowGrow(f, b, mo, H * 0.6f, D * 2f, 0.45f, life, 0f, bo + 4);
+        }
+
+        /// <summary>Tàn lửa bốc khắp dải sân: mảnh hình tàn (viền mực) + chấm cộng sáng.</summary>
+        static void BgEnvEmbers(UlFx f, int n, float dur, float u, float delay)
+        {
+            var emb = GBCell(BgShapes, 1);
+            GBEnv(f, null, new[] { emb }, new[] { BgGold.light, BgFire.light, BgHot.body, BgGold.hot }, n, dur, 0.46f * u, GBo + 13, 1, 0f, delay);
+            GBEnv(f, null, new[] { Art.Soft }, new[] { UlFx.A(BgGold.light, 0.8f), UlFx.A(BgFire.light, 0.7f) }, n / 2, dur, 0.4f * u, GBo + 14, 1, 0f, delay, true);
+        }
+
+        /// <summary>Tàn lửa bốc lên (ps 1 hạt cộng).</summary>
+        static void BgEmbers(UlFx f, Vector3 p, UlPal pal, float radius, int n, float speed, float size)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var q = p + new Vector3(Random.Range(-radius, radius), Random.Range(-0.2f, 0.2f) * radius, 0f);
+                f.Emit(1, q, new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(0.6f, 1.4f), 0f) * speed, size * Random.Range(0.5f, 1.2f), Random.Range(0.6f, 1.2f),
+                    Random.value < 0.5f ? pal.light : pal.hot);
+            }
+        }
+
+        // ================= bung =================
+
+        static void BgRelease(SynBody b, UlFx f, float u, float U, Action onRelease)
+        {
+            int bo = GBo;
+            var foes = GBFoes(b);
+            var mouth = b.Mouth + new Vector3(0.15f, 0.02f, 0f) * u;
+            float xr = GBCamRight() + 1f;
+            const float tL = 0.34f;
+
+            b.Tween(0f, 0.12f, k => b.offset = Vector3.left * 0.35f * U * k, "in");
+            b.Tween(0.5f, 0.4f, k => b.offset = Vector3.left * 0.35f * U * (1f - k), "inout", () => b.offset = Vector3.zero);
+            Fx.ScreenFlash(new Color(1f, 0.8f, 0.5f, 0.32f), 0.045f);
+            BgMuzzle(b, f, mouth);
+            b.After(tL, () =>
+            {
+                onRelease?.Invoke();
+                UlFx.Shake(0.42f);
+                f.EnvTint(new Color(0.75f, 0.28f, 0.04f), 0.12f, 0.05f, 0.4f, 0.45f, bo - 6);
+            });
+
+            BgStorm(b, f, mouth, xr, foes, tL, u);
+            BgEnvEmbers(f, 44, 2.4f, u, tL - 0.1f);
+        }
+
+        /// <summary>Muzzle: loé tròn mềm 1–2 khung + quầng cộng to, quầng sân, cầu tụ bùng ngắn (che thân ≤ 3 khung), quạt nón một khối liền, vòng sóng mảnh, tàn lửa văng.</summary>
+        static void BgMuzzle(SynBody b, UlFx f, Vector3 mouth)
+        {
+            int bo = GBo;
+            float H = Mathf.Max(0.5f, (b.Head - b.Feet).y);
+
+            f.Glow(mouth, UlFx.A(GBFire.Fire.hot, 0.8f), H * 1.6f, 0.07f, bo + 14);
+            f.Glow(mouth + Vector3.right * H * 0.6f, UlFx.A(GBFire.Halo, 0.5f), H * 4.4f, 0.4f, bo + 3);
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, pos = new Vector3(mouth.x + H * 0.6f, b.Feet.y, 0f), size = H * 4f, thin = 0.4f, start = 0.6f, pk = 1.1f, tPop = 0.07f,
+                grow = 0.3f, endAt = 0.35f, endS = 1.1f, fadeEnd = true, c0 = new Color(1f, 0.6f, 0.2f, 0.55f), life = 0.5f, order = -89, ground = true, under = true
+            });
+            BgOrbBurst(f, mouth, H * 1.4f, H * 1.7f, 0.14f, bo + 9);
+
+            // quạt nón: một mask liền chạy shader luồng (như luồng phình ra ở miệng) + một quầng cộng mềm chung
+            float len = H * 2.5f, wid = H * 2.3f;
+            BgStreamDraw(f, BgFanSp, mouth, 0f, len, wid, BgFire, 0.34f, bo + 11, 0f, 0.07f, 0.45f);
+            BgStreamGlow(f, mouth, mouth + Vector3.right * len, wid * 1.15f, new Color(1f, 0.52f, 0.14f, 0.38f), 0.4f, bo + 12, 0f);
+            f.RingShp(mouth + Vector3.right * H * 0.3f, GBFire.FireGold, H * 0.5f, H * 1.9f, 0.3f, bo + 6, 0.02f, false, false, 0.45f, 0f);
+
+            // tàn lửa văng mạnh theo hướng phun (cục tròn cam / vàng, không chấm trắng)
+            for (int i = 0; i < 16; i++)
+            {
+                float a = Random.Range(-55f, 55f);
+                f.Spawn(new UlFx.E
+                {
+                    sp = Art.Disc, pos = mouth, vel = UlFx.Dir(a) * H * Random.Range(5f, 9f), drag = 3.5f, faceVel = true, stretch = 0.05f, size = H * Random.Range(0.08f, 0.16f),
+                    start = 1f, pk = 1.1f, tPop = 0.04f, grow = -0.6f, endAt = 0.6f, c0 = i % 2 == 0 ? GBFire.Fire.light : GBFire.Fire.body, c1 = GBFire.Fire.deep,
+                    life = Random.Range(0.35f, 0.55f), order = bo + 12
+                });
+            }
+
+            UlFx.Shake(0.3f);
+        }
+
+        /// <summary>Cầu tụ vỡ / bùng: cùng mask cầu tụ, nở vượt nhanh rồi ăn mòn tan.</summary>
+        static void BgOrbBurst(UlFx f, Vector3 p, float d0, float d1, float life, int order)
+        {
+            var pal = GBFire.Fire;
+            for (int k = 0; k < 2; k++)
+            {
+                bool add = k == 1;
+                f.Spawn(new UlFx.E
+                {
+                    sp = BgOrbSp, blend = add ? UlFx.Blend.ShapeAdd : UlFx.Blend.Shape, pal = add ? new UlPal { deep = pal.body, body = pal.light, light = pal.hot, hot = Color.white } : pal,
+                    appDir = Vector2.right, pos = p, rot = Random.Range(0f, 360f), spin = 200f, size = d1, start = d0 / d1, pk = 1.12f, tPop = 0.07f, grow = 0.3f, endAt = 0.97f, endS = 1f,
+                    disFrom = 0.18f, c0 = new Color(1f, 1f, 1f, add ? 0.35f : 1f), life = life, order = order + k, flowAmt = 0.2f, dist = new Vector4(0.04f, 3f, 2f, 1.5f),
+                    edge = UlFx.A(pal.light, 1f), steps = GBFire.Steps, erode = new Vector4(0.2f, 0.2f, 2f, 1f), erodeMode = 1f, erodeScale = 4f
+                });
+            }
+        }
+
+        /// <summary>Mask quạt nón (pivot trái = miệng): nửa bề ngang mở từ 0,07 → 0,48, mũi bo tròn gợn lửa; xám = nhiệt (trục giữa sáng → mép tối, giảm nhẹ về mũi).</summary>
+        static Sprite BgFanSp
+        {
+            get
+            {
+                if (bgFan) return bgFan;
+                const int W = 256, Hh = 192;
+                var px = new Color32[W * Hh];
+                for (int y = 0; y < Hh; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W, v = (y + 0.5f) / Hh - 0.5f;
+                    float end = 0.93f + 0.05f * Mathf.Sin(v * 26f + 0.7f) + 0.02f * Mathf.Sin(v * 61f);
+                    float hw = Mathf.Lerp(0.07f, 0.48f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.72f)));
+                    if (u > end - 0.22f) hw *= Mathf.Sqrt(Mathf.Clamp01((end - u) / 0.22f));
+                    float lick = 1f + 0.12f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(u * 24f + (v > 0 ? 0.4f : 2.1f))), 3f) * Mathf.Clamp01(u * 2f);
+                    float r = Mathf.Abs(v) / Mathf.Max(hw * lick, 1e-3f);
+                    float a = Mathf.Clamp01((1f - r) / 0.1f) * Mathf.Clamp01(u / 0.03f);
+                    float lum = Mathf.Clamp01(1f - Mathf.Pow(r, 1.5f) * 0.8f) * Mathf.Lerp(1f, 0.82f, Mathf.Clamp01(u / end));
+                    byte g = (byte)(lum * 255f);
+                    px[y * W + x] = new Color32(g, g, g, (byte)(a * 255f));
+                }
+
+                var t = new Texture2D(W, Hh, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return bgFan = Sprite.Create(t, new Rect(0, 0, W, Hh), new Vector2(0f, 0.5f), W);
+            }
+        }
+
+        /// <summary>Mask luồng lửa (gốc trái = miệng): thon ở miệng, phình về phía mũi, mép trên gợn ngọn, mũi bo tròn; xám = độ sáng từ trục giữa ra mép.</summary>
+        static Sprite BgStreamSp
+        {
+            get
+            {
+                if (bgStream) return bgStream;
+                const int W = 256, H = 96;
+                var px = new Color32[W * H];
+                for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W, v = (y + 0.5f) / H - 0.5f;
+                    float hw = Mathf.Lerp(0.12f, 0.42f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.7f)));
+                    if (u < 0.1f) hw *= Mathf.Sqrt(u / 0.1f);
+                    if (u > 0.86f) hw *= Mathf.Sqrt(Mathf.Clamp01((1f - u) / 0.14f));
+                    float lick = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(u * 30f + 0.6f)), 3f);
+                    float top = hw * (1f + 0.45f * lick * Mathf.Clamp01(u * 2f)), bot = hw * (1f + 0.06f * Mathf.Sin(u * 17f));
+                    float lim = v > 0f ? top : bot;
+                    float r = Mathf.Abs(v) / Mathf.Max(lim, 1e-3f);
+                    float a = Mathf.Clamp01((1f - r) / 0.12f);
+                    float lum = Mathf.Clamp01(1f - Mathf.Pow(r, 1.5f) * 0.8f) * Mathf.Lerp(0.75f, 1f, Mathf.Clamp01(u * 1.5f));
+                    byte g = (byte)(lum * 255f);
+                    px[y * W + x] = new Color32(g, g, g, (byte)(a * 255f));
+                }
+
+                var t = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return bgStream = Sprite.Create(t, new Rect(0, 0, W, H), new Vector2(0f, 0.5f), W);
+            }
+        }
+
+        /// <summary>Hình luồng (sprite gốc trái) chạy shader Shape: ramp lõi kem → cam mép, noise + méo cuộn về mũi, vết cắn tròn cuộn về mũi, quét hiện từ miệng.</summary>
+        static void BgStreamDraw(UlFx f, Sprite sp, Vector3 mouth, float ang, float len, float height, UlPal pal, float life, int order, float delay, float appT, float tailAt)
+        {
+            float asp = sp.bounds.size.y / sp.bounds.size.x;
+            f.Spawn(new UlFx.E
+            {
+                sp = sp, blend = UlFx.Blend.Shape, pal = pal, appDir = Vector2.right, appT = appT, tailAt = tailAt, pos = mouth, rot = ang, size = len, thin = height / (len * asp),
+                start = 0.92f, pk = 1.03f, tPop = 0.1f, grow = 0.04f, endAt = 0.97f, endS = 1f, disFrom = 0.72f, c0 = Color.white, life = life, delay = delay, order = order,
+                flow = BgStreamFlow, flowAmt = 0.2f, dist = new Vector4(0.03f, 3f, 2.6f, 1.5f), edge = UlFx.A(pal.light, 1f),
+                steps = new Vector4(0.25f, 0.62f, 0.86f, 0f), erode = new Vector4(0.22f, 0.32f, -2.4f, 1.2f), erodeMode = 1f, erodeScale = 3.2f
+            });
+        }
+
+        /// <summary>Quầng cộng mềm dài dọc luồng (Art.Soft kéo dãn theo trục luồng).</summary>
+        static void BgStreamGlow(UlFx f, Vector3 a, Vector3 b, float h, Color c, float life, int order, float delay)
+        {
+            var d = b - a;
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, pos = (a + b) * 0.5f, rot = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, size = h, sx = d.magnitude / h, start = 0.6f, pk = 1.05f,
+                tPop = 0.14f, grow = 0.05f, endAt = 0.5f, endS = 1.05f, fadeEnd = true, c0 = c, life = life, delay = delay, order = order
+            });
+        }
+
+        /// <summary>Luồng phun một làn: một hình liền chạy shader + quầng cộng dọc luồng + lõi kem, tàn lửa.</summary>
+        static void BgBreath(UlFx f, Vector3 mouth, Vector3 end, UlPal pal, float tL, int L, float u, int bo)
+        {
+            var d = end - mouth;
+            float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, len = d.magnitude, dl = L * 0.05f;
+            BgStreamDraw(f, BgStreamSp, mouth, ang, len, 3.0f * u, pal, tL + 0.42f, bo + 4, dl, tL * 0.85f, 0.5f);
+            BgStreamGlow(f, mouth + d * 0.1f, end, 3.2f * u, new Color(1f, 0.5f, 0.12f, 0.3f), tL + 0.4f, bo + 6, dl + 0.06f);
+            BgStreamGlow(f, mouth + d * 0.15f, mouth + d * 0.9f, 0.8f * u, new Color(1f, 0.9f, 0.6f, 0.32f), tL + 0.3f, bo + 7, dl + 0.1f);
+            BgEmbers(f, mouth + d * 0.6f, BgFire, len * 0.3f, 6, 3f * u, 0.2f * u);
+        }
+
+        /// <summary>Danh sách làn có quái (y tâm), tối đa n, theo số quái giảm dần.</summary>
+        static List<float> BgLanes(List<FxUnit> foes, int n, float tol)
+        {
+            var ys = new List<float>();
+            var cnt = new List<int>();
+            foreach (var e in foes)
+            {
+                int k = ys.FindIndex(y => Mathf.Abs(y - e.Center.y) < tol);
+                if (k < 0)
+                {
+                    ys.Add(e.Center.y);
+                    cnt.Add(1);
+                }
+                else cnt[k]++;
+            }
+
+            var idx = new List<int>();
+            for (int i = 0; i < ys.Count; i++) idx.Add(i);
+            idx.Sort((a, b) => cnt[b].CompareTo(cnt[a]));
+            var r = new List<float>();
+            for (int i = 0; i < idx.Count && i < n; i++) r.Add(ys[idx[i]]);
+            return r;
+        }
+
+        /// <summary>Giây (tính từ lúc phun) mũi luồng tới hoành độ x trên làn gần y nhất — lửa đất mọc đúng lúc luồng đi qua.
+        /// Luồng quét hiện từ miệng theo OutCubic(t / appT) × 1,05, appT = tL × 0,85, làn L trễ L × 0,05 s (BgBreath).</summary>
+        static float BgHeadT(float x, float y, Vector3 mouth, float xr, List<float> lanes, float tL)
+        {
+            int L = 0;
+            for (int i = 1; i < lanes.Count; i++)
+                if (Mathf.Abs(lanes[i] - y) < Mathf.Abs(lanes[L] - y)) L = i;
+            float p = Mathf.Clamp01((x - mouth.x) / Mathf.Max(0.01f, xr - mouth.x)) / 1.05f;
+            return L * 0.05f + tL * 0.85f * (1f - Mathf.Pow(1f - p, 1f / 3f));
+        }
+
+        /// <summary>Luồng phun 2 làn → lửa đất châm theo mũi luồng (sau lưng quái + 4 cụm rời dọc làn, đều vẽ dưới quân) → cú kết ở cụm quái.</summary>
+        static void BgStorm(SynBody b, UlFx f, Vector3 mouth, float xr, List<FxUnit> foes, float tL, float u)
+        {
+            int bo = GBo;
+            UlPal[] pals = { BgFire, BgHot };
+
+            // ---- luồng lửa phun 2 làn ----
+            var lanes = BgLanes(foes, 2, 0.5f * u);
+            while (lanes.Count < 2) lanes.Add(mouth.y + (lanes.Count == 0 ? 0.2f : -0.8f) * u);
+            for (int L = 0; L < 2; L++)
+            {
+                var end = new Vector3(xr, lanes[L], 0f);
+                var d = end - mouth;
+                float ang = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+                BgBreath(f, mouth, end, pals[L], tL, L, u, bo);
+                f.Wind(mouth + UlFx.Dir(ang) * 1.6f * u, BgGold, 2.6f * u, ang, bo + 7, 0.35f, L * 0.05f);
+            }
+
+            // ---- vùng bão ----
+            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+            foreach (var e in foes)
+            {
+                var q = e.transform.position;
+                x0 = Mathf.Min(x0, q.x);
+                x1 = Mathf.Max(x1, q.x);
+                y0 = Mathf.Min(y0, q.y);
+                y1 = Mathf.Max(y1, q.y);
+            }
+
+            if (foes.Count == 0)
+            {
+                x0 = mouth.x + 1f * u;
+                x1 = x0 + 3f * u;
+                y0 = y1 = mouth.y - 0.6f * u;
+            }
+
+            x0 = Mathf.Max(x0 - 0.6f * u, b.Feet.x + 1.5f * u);
+            x1 = Mathf.Max(x1 + 1.5f * u, xr - 1.4f);
+            // thứ tự vẽ theo hàng (tất cả dưới quân): hàng sau · cụm quái · hàng trước
+            const int OB = Order.Monster - 14, OM = Order.Monster - 10, OF = Order.Monster - 6;
+
+            // ---- quái: châm lửa bám thân + quầng mềm khi mũi luồng chạm, đùi gà nảy lên, cụm lửa sau lưng (gộp quái sát nhau, tối đa 2) ----
+            var drum = new[] { UlFx.Shp("drum_1"), UlFx.Shp("drum_2") };
+            var placed = new List<Vector3>();
+            for (int i = 0; i < foes.Count; i++)
+            {
+                var e = foes[i];
+                float dl = BgHeadT(e.transform.position.x, e.Center.y, mouth, xr, lanes, tL) + 0.04f;
+                var tr = e.transform;
+                float hh = Mathf.Max(0.3f, (e.Center.y - tr.position.y) * 2f);
+                Tw.Delay(dl, () =>
+                {
+                    if (f && tr) GBFire.Flame(f, new Vector3(Random.Range(-0.25f, 0.2f) * hh, 0.12f * hh, 0f), GBFire.Fire, hh * 1.15f, 0.7f, BgUnder, 0f, tr, true, 0.72f, 0.14f);
+                });
+
+                var c = e.Center;
+                Tw.Delay(dl, () => { if (f) f.Glow(c, UlFx.A(GBFire.Halo, 0.45f), 2.0f * u, 0.22f, bo + 8); });
+                if (i < 5) GBObj(f, drum[i % 2], c, new Vector3(Random.Range(-1.5f, 1.5f), Random.Range(5f, 6.5f), 0f) * u, Vector3.down * 13f * u, 0.8f * u, 0.8f, bo + 11, dl + 0.05f,
+                    Random.Range(-500f, 500f));
+
+                var ft = e.transform.position + new Vector3(0.1f * u, 0.4f * u, 0f);
+                bool near = false;
+                foreach (var q in placed)
+                    if (Mathf.Abs(q.x - ft.x) < 1.4f * u && Mathf.Abs(q.y - ft.y) < 0.8f * u) near = true;
+                if (near || placed.Count >= 2) continue;
+                placed.Add(ft);
+                BgClump(f, ft, Random.Range(3.2f, 3.6f) * u, 1.05f, dl, OM, u);
+            }
+
+            // ---- 4 cụm lửa rời dọc làn: hàng sau cao + hàng trước thấp xen kẽ theo x, cỡ theo bước cụm → giữa các cụm luôn hở thấy nền sân ----
+            const int NB = 4;
+            float bx0 = x0 + 1.4f * u, ly0 = y0 - 0.5f * u, ly1 = y1 - 0.1f * u;
+            for (int i = 0; i < NB; i++)
+            {
+                float k = (i + 0.5f + Random.Range(-0.08f, 0.08f)) / NB;
+                bool backRow = i % 2 == 0;
+                var bp = new Vector3(Mathf.Lerp(bx0, x1, k), backRow ? Mathf.Lerp(ly0, ly1, Random.Range(0.62f, 1f)) : Mathf.Lerp(ly0, ly1, Random.Range(0f, 0.15f)), 0f);
+                float h = Mathf.Min((backRow ? Random.Range(4.0f, 4.5f) : Random.Range(3.2f, 3.6f)) * u, (x1 - bx0) / NB * 2.2f);
+                float dl = BgHeadT(bp.x, bp.y, mouth, xr, lanes, tL) + 0.05f; // mọc ngay sau mũi luồng đi qua
+                BgClump(f, bp, h, Random.Range(0.95f, 1.05f), dl, backRow ? OB : OF, u);
+            }
+
+            // ---- cú kết ở cụm quái ----
+            var cl = foes.Count > 0 ? GBMean(foes, mouth) + Vector3.up * 0.4f * u : new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f + 0.6f * u, 0f);
+            Tw.Delay(tL, () =>
+            {
+                if (!f) return;
+                f.Flash(cl, 1.8f * u, bo + 10);
+                f.Burst(cl, BgFire, 3.0f * u, bo + 7, 0.36f);
+            });
+            f.RaysShp(cl, BgGold, 5.4f * u, 0.42f, bo + 8, tL + 0.02f);
+            f.RingShp(new Vector3(cl.x, (y0 + y1) * 0.5f, 0f), BgFire, 0.5f * u, 4.2f * u, 0.6f, -90, tL + 0.04f);
+            Tw.Delay(tL, () =>
+            {
+                if (!f) return;
+                f.Debris(cl, 1, 1, 8, 6f * u, 0.45f * u, BgGold.light, 0.9f, 0.9f);
+                f.Sparks(cl, BgGold.light, 10, 6, 9f * u, 0.35f * u, 0.5f);
+            });
+        }
+
+        /// <summary>Một cụm lửa đất: 1 ngọn đáy tròn (quầng thuôn + quầng sân) + 1 ngọn nhỏ lệch bên, tàn lửa tròn bốc lên.</summary>
+        static void BgClump(UlFx f, Vector3 b, float h, float life, float delay, int order, float u)
+        {
+            var pl = Random.value < 0.5f ? GBFire.Fire : GBFire.FireGold;
+            GBFire.Flame(f, b, pl, h, life, order, delay);
+            float s = Random.value < 0.5f ? -1f : 1f;
+            GBFire.Flame(f, b + new Vector3(s * h * 0.34f, -0.03f * h, 0f), GBFire.Fire, h * 0.55f, life * 0.85f, order, delay + 0.06f, null, true, 0.72f, 0f, false);
+            BgOrbs(f, b + Vector3.up * h * 0.85f, 0.35f * h, 4, u, delay + 0.2f, GBo + 3);
+        }
+
+        /// <summary>Tàn lửa tròn rời: chấm tròn bốc lên, lắc lư, co dần (như cục ngọn lửa tách ra).</summary>
+        static void BgOrbs(UlFx f, Vector3 p, float spread, int n, float u, float delay, int order)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var q = p + new Vector3(Random.Range(-spread, spread), Random.Range(-0.2f, 0.4f) * spread, 0f);
+                bool big = i % 3 == 0;
+                f.Spawn(new UlFx.E
+                {
+                    sp = Art.Disc, pos = q, vel = new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(1.6f, 3.0f), 0f) * u, drag = 0.6f,
+                    orbitR0 = 0.12f * u, orbitR1 = 0.22f * u, orbitW = Random.Range(160f, 260f) * (i % 2 == 0 ? 1f : -1f), orbitA0 = Random.Range(0f, 360f),
+                    size = (big ? 0.22f : 0.13f) * u * Random.Range(0.8f, 1.2f), start = 0.6f, pk = 1.2f, tPop = 0.08f, grow = -0.5f, endAt = 0.55f,
+                    c0 = big ? BgGold.hot : BgGold.light, c1 = BgFire.light, c2 = BgFire.body, life = Random.Range(0.7f, 1.2f), delay = delay + Random.Range(0f, 0.35f), order = order
+                });
+            }
+        }
+
+        /// <summary>Quầng nằm sân dưới chân lửa: lớp alpha cam ấm + lớp cộng nhẹ → chân lửa hoà vào đất (không vệt xám sẫm).</summary>
+        static void BgFoot(UlFx f, Vector3 p, float w, float life, float delay, int order)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, pos = p, size = w, thin = 0.5f, start = 0.5f, pk = 1.06f, tPop = 0.15f, grow = 0.08f, endAt = 0.6f, endS = 1.05f, fadeEnd = true,
+                c0 = new Color(1f, 0.52f, 0.16f, 0.45f), life = life, delay = delay, order = order, ground = true, under = true
+            });
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, pos = p, size = w * 0.8f, thin = 0.4f, start = 0.5f, pk = 1.08f, tPop = 0.15f, grow = 0.1f, endAt = 0.5f, endS = 1.05f,
+                fadeEnd = true, c0 = new Color(1f, 0.62f, 0.22f, 0.3f), life = life * 0.9f, delay = delay, order = order + 1, ground = true, under = true
+            });
+        }
+
+        /// <summary>Impact trên quái: gai + tia; thiêu 3 s — nhịp đầu đã châm theo mũi luồng (BgStorm), 3 nhịp sau lửa sau lưng quái bùng lại mỗi ~0,6 s + tàn tròn; quầng cam ấm dưới chân.</summary>
+        static void BgHit(UlFx f, FxUnit t, bool crit)
+        {
+            if (GBDup(t, 0.12f)) return;
+            float h = Mathf.Max(0.3f, (t.Center.y - t.transform.position.y) * 2f);
+            var p = t.Center;
+            GBSpike(f, p, h * (crit ? 1.3f : 1f), GBo + 16);
+            f.Sparks(p, BgGold.light, 3, 3, h * 5f, h * 0.2f, 0.35f);
+            var tr = t.transform;
+            for (int k = 1; k < 4; k++)
+            {
+                float dl = 0.15f + (k - 1) * 0.6f + 0.45f + Random.Range(0f, 0.1f);
+                float hh = h * Random.Range(1.0f, 1.3f);
+                Tw.Delay(dl, () =>
+                {
+                    if (!f || !tr) return;
+                    GBFire.Flame(f, new Vector3(Random.Range(-0.25f, 0.2f) * h, 0.12f * h, 0f), GBFire.Fire, hh, 0.7f, BgUnder, 0f, tr, true, 0.72f, 0.14f);
+                    BgOrbs(f, tr.position + Vector3.up * h * 0.9f, h * 0.3f, 2, h, 0.15f, GBo + 3);
+                });
+            }
+
+            BgFoot(f, tr.position, h * 1.6f, 2.4f, 0.3f, BgUnder + 1);
+        }
+
+        /// <summary>Lửa đáy tròn nhóm B: một ngọn = 3 lớp —
+        /// (1) hình lửa đáy tròn vẽ code (mask 128×192: quả cầu sáng ở đáy + lưỡi chính nhọn + 2 lưỡi phụ nghiêng; xám = nhiệt) chạy shader Shape:
+        ///     ramp lõi kem đáy → vàng → cam → cam đỏ ngọn, mọc từ đáy 0,12 s, noise + méo + vết cắn tròn cuộn lên, ngọn ăn nhẹ để giữ lưỡi nhọn;
+        /// (2) quầng cộng mềm thuôn dọc bao cả ngọn, nhấp nháy nhẹ; (3) quầng ấm nằm sân ở chân (bỏ khi lửa bám thân).</summary>
+        static class GBFire
+        {
+            public static readonly UlPal Fire = new UlPal("#E2461A", "#FF7A22", "#FFB238", "#FFF2C4");
+            public static readonly UlPal FireGold = new UlPal("#E85A1E", "#FF9628", "#FFC848", "#FFF6D6");
+            public static readonly Color Halo = new Color(1f, 0.5f, 0.14f, 1f);
+            public static readonly Vector4 Steps = new Vector4(0.34f, 0.56f, 0.78f, 0f);
+
+            static Sprite _mask;
+
+            /// <summary>Mask lửa đáy tròn (pivot sát đáy, 128 px = 1 đv bề ngang → cao 1,5).</summary>
+            public static Sprite Mask => _mask ? _mask : (_mask = Sprite.Create(MakeMask(), new Rect(0, 0, 128, 192), new Vector2(0.5f, 0.03f), 128));
+
+            /// <summary>Một ngọn lửa, gốc (đáy quả cầu) ở p. height ≈ chiều cao nhìn thấy (world). under = vẽ ở Default (dưới quân).
+            /// follow ≠ null: p là offset trong khung follow. eat = mức ăn ở ngọn. halo = độ đục quầng cộng (0 = bỏ). foot = quầng sân ở chân.</summary>
+            public static void Flame(UlFx f, Vector3 p, UlPal pal, float height, float life, int order, float delay = 0f, Transform follow = null, bool under = true,
+                float eat = 0.72f, float halo = 0.18f, bool foot = true)
+            {
+                if (!f) return;
+                f.Spawn(new UlFx.E
+                {
+                    sp = Mask, blend = UlFx.Blend.Shape, pal = pal, appDir = Vector2.up, appT = 0.12f, pos = follow ? Vector3.zero : p, follow = follow, off = follow ? p : Vector3.zero,
+                    vel = Vector3.up * height * 0.12f, drag = 3f, rot = Random.Range(-6f, 6f), spin = Random.Range(-7f, 7f), size = height * 0.7f, thin = 1f, start = 0.7f, pk = 1.1f,
+                    grow = 0.06f, endAt = 0.97f, endS = 1f, disFrom = 0.6f, c0 = Color.white, life = life, delay = delay, order = order, under = under,
+                    flowAmt = 0.2f, dist = new Vector4(0.035f, 3f, 2.4f, 1.5f), edge = UlFx.A(pal.light, 1f), streak = new Vector4(0.3f, 3f, -2.8f, 0.55f), steps = Steps,
+                    erode = new Vector4(0.04f, eat * 0.6f, -2.6f, 1f), erodeMode = 1f, erodeScale = 5f, flow = UlFx.FlameRise
+                });
+
+                var up = Vector3.up * height;
+                if (halo > 0f)
+                    f.Spawn(new UlFx.E
+                    {
+                        sp = Art.Soft, blend = UlFx.Blend.Add, pos = follow ? Vector3.zero : p + up * 0.5f, follow = follow, off = follow ? p + up * 0.5f : Vector3.zero,
+                        size = height * 1.5f, thin = 1.3f, start = 0.55f, pk = 1.06f, tPop = 0.14f, grow = 0.06f, endAt = 0.55f, endS = 1.04f, fadeEnd = true,
+                        pulseA = 0.05f, pulseW = 17f + Random.Range(-3f, 3f), c0 = UlFx.A(Halo, halo), life = life * 1.1f, delay = delay, order = order - 3, under = under
+                    });
+
+                if (foot && !follow)
+                    f.Spawn(new UlFx.E
+                    {
+                        sp = Art.Soft, pos = p + up * 0.03f, size = height * 1.1f, thin = 0.42f, start = 0.5f, pk = 1.06f, tPop = 0.15f, grow = 0.08f, endAt = 0.6f, endS = 1.05f,
+                        fadeEnd = true, c0 = new Color(1f, 0.55f, 0.18f, 0.42f), life = life * 1.15f, delay = delay, order = order - 2, ground = true, under = true
+                    });
+            }
+
+            static Texture2D MakeMask()
+            {
+                const int w = 128, h = 192;
+                var lumA = new float[w * h];
+                var alA = new float[w * h];
+                // (cx, đáy y, r, cao) theo đơn vị bề ngang; lean = độ nghiêng ngọn
+                var tears = new[] { new Vector4(0.5f, 0.34f, 0.3f, 1.15f), new Vector4(0.3f, 0.44f, 0.15f, 0.58f), new Vector4(0.7f, 0.43f, 0.14f, 0.5f) };
+                float[] lean = { 0.05f, -0.12f, 0.11f };
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float X = (x + 0.5f) / w, Y = (y + 0.5f) / w;
+                    float best = -1f;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var tr = tears[k];
+                        float tt = (Y - tr.y) / tr.w;
+                        float d;
+                        if (tt <= 0f) d = 1f - Mathf.Sqrt((X - tr.x) * (X - tr.x) + (Y - tr.y) * (Y - tr.y)) / tr.z;
+                        else if (tt < 1f)
+                        {
+                            float ccx = tr.x + lean[k] * tt * tt + 0.025f * Mathf.Sin(tt * 7f + k);
+                            float hw = tr.z * Mathf.Pow(1f - tt, 1.1f) * (1f + 0.12f * Mathf.Sin(tt * 9f + k * 2f));
+                            d = hw > 1e-4f ? 1f - Mathf.Abs(X - ccx) / hw : -1f;
+                            d = Mathf.Min(d, 1f - Mathf.Max(0f, tt - 0.97f) * 30f);
+                        }
+                        else d = -1f;
+
+                        best = Mathf.Max(best, d * (k == 0 ? 1f : 0.85f));
+                    }
+
+                    float ty = Mathf.Clamp01((Y - 0.1f) / 1.3f);
+                    alA[y * w + x] = Mathf.Clamp01(best * 18f);
+                    lumA[y * w + x] = Mathf.Clamp01(Mathf.Pow(Mathf.Clamp01(best), 0.55f) * (1.08f - 0.95f * Mathf.Pow(ty, 1.1f)) + 0.1f);
+                }
+
+                // làm mềm nhiệt (box blur 9 px, 2 lượt) — xoá đường nối giữa quả cầu đáy và các lưỡi
+                var tmp = new float[w * h];
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float sum = 0f;
+                        for (int k = -4; k <= 4; k++) sum += lumA[y * w + Mathf.Clamp(x + k, 0, w - 1)];
+                        tmp[y * w + x] = sum / 9f;
+                    }
+
+                    for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float sum = 0f;
+                        for (int k = -4; k <= 4; k++) sum += tmp[Mathf.Clamp(y + k, 0, h - 1) * w + x];
+                        lumA[y * w + x] = sum / 9f;
+                    }
+                }
+
+                var px = new Color32[w * h];
+                for (int i = 0; i < w * h; i++)
+                {
+                    byte g = (byte)(Mathf.Clamp01(lumA[i]) * 255f);
+                    px[i] = new Color32(g, g, g, (byte)(alA[i] * 255f));
+                }
+
+                var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return t;
+            }
+        }
+    }
+}

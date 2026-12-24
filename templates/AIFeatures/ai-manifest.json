@@ -55,10 +55,11 @@
     {
       "id": "vfx-director",
       "name": "VFX Director Pack (Craft, Review & Motion Tools)",
-      "description": "Trọn bộ VFX Director: vfx-director, game-vfx-craft (hỗ trợ companion gamevfx-core), /vfx-review, script đo chuyển động & ghép tờ soát .webp (vfx-motion-check.py, vfx-stills-sheet.py), Director Core và Hive Mind share-craft.",
+      "description": "Trọn bộ VFX Director: vfx-director, game-vfx-craft, gamevfx-core (luật thẩm mỹ, công thức, shader, code mẫu, script quay/đo), /vfx-review, script đo chuyển động & ghép tờ soát .webp (vfx-motion-check.py, vfx-stills-sheet.py), Director Core và Hive Mind share-craft.",
       "includes": ["director-core"],
       "items": [
         "Skills/game-vfx-craft",
+        "Skills/gamevfx-core",
         "Skills/vfx-review",
         "Agents/vfx-director",
         "Scripts/vfx-motion-check.py",

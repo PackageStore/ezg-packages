@@ -1,0 +1,119 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+using GameFx.Meta;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx.EditorTools.FxRec
+{
+    /// <summary>Cảnh quay Lab đại chiêu nhân vật hợp thể (KHÔNG commit, xoá khi chốt): map sáng (stage 3), seed 7, SuperSize 2, 30 fps (FxRec.Step 2),
+    /// 6 quái bất tử, thân nhân vật hợp thể ở chỗ hợp thể, chạy THẬT các bước "ult" qua FxLinkCast (Ctx.fx = ViewId → UltCast.Hit trên từng quái).
+    /// Bản Lab chọn bằng cờ tĩnh HyLab.Set(viewId, ver) (0 = bản đang trong game). Id cảnh: lab_ul_<key>_skill_map_b_v<N>.
+    /// Chạy: vào Play rồi FxRec.Run(outRoot, "group:labult", false). Đổi Beasts / vers cho từng vòng.</summary>
+    public static class FxScenesLabUlt
+    {
+        const string G = "labult";
+
+        // key, ViewId, tên, giây quay sau khung bung, vùng cắt (px màn 1080×2400), các bản
+        static readonly (string key, string id, string name, float tail, RectInt crop, int[] vers)[] Beasts =
+        {
+            ("fireburst", "ult_fire", "phun lửa", 3.0f, new RectInt(0, 380, 1080, 1000), new[] { 0, 1, 2 }),
+        };
+
+        [FxSceneProvider]
+        static IEnumerable<FxDyn> All()
+        {
+            var list = new List<FxDyn>();
+            foreach (var b in Beasts)
+            foreach (var v in b.vers)
+            {
+                var x = b;
+                int ver = v;
+                list.Add(new FxDyn($"lab_ul_{x.key}_skill_map_b_v{v}", G, x.name, $"v{v}", "", c => Run(c, x.id, x.tail, x.crop, ver)));
+            }
+
+            return list;
+        }
+
+        public static IEnumerator Run(FxCtx c, string id, float tail, RectInt crop, int ver)
+        {
+            Random.InitState(7);
+            UnityEditor.ShaderUtil.allowAsyncCompilation = false; // không vẽ khung xanh lơ tạm lúc shader đang biên dịch
+            FxRec.Step = 2;
+            c.SuperSize = 2;
+            c.Crop = crop;
+            HyLab.Set(id, ver);
+            try
+            {
+                yield return FxStage.Battle(c, 3, false);
+                var g = c.Game;
+                var b = g.battle;
+                foreach (var a in b.allies.ToArray()) if (a) Object.Destroy(a.gameObject);
+                b.allies.Clear();
+                foreach (var a in b.reserve.ToArray()) if (a) Object.Destroy(a.gameObject);
+                b.reserve.Clear();
+                var hero = b.CreateAlly(FxColors.All[0], 1);
+                b.Deploy(hero);
+                hero.lx = hero.homeLx;
+                hero.ly = hero.homeLy;
+                hero.maxHp = 1e9f;
+                hero.hp = 1e9f;
+                for (int i = 0; i < 6; i++)
+                {
+                    var e = (FxUnit)FxCtx.Call(b, "SpawnEnemy", "grunt", i % FxBattle.Cols);
+                    if (!e) continue;
+                    e.maxHp = 1e9f;
+                    e.hp = 1e9f;
+                    e.damage = 1f;
+                    e.ly = 260f + (i / FxBattle.Cols) * 40f + (i % 2) * 15f;
+                    e.RefreshBar();
+                }
+
+                yield return c.Until(() => FxCtx.Get<bool>(g, "BattleReady"), 8f);
+                g.StartBattle();
+                FxCtx.Set(b, "plan", null);
+                FxCtx.Get<List<string>>(b, "spawnQueue").Clear();
+                FxCtx.Set(b, "bigPending", false);
+                yield return c.Wait(1.0f);
+                hero.gameObject.SetActive(false);
+                var spot = SynView.MergeSpot();
+                var body = SynBody.Create(b, id, spot.x, spot.y);
+                yield return c.Wait(0.5f);
+                var d = SynViewData.H(id);
+                var foes = new List<FxUnit>();
+                foreach (var e in b.enemies) if (e && !e.dead) foes.Add(e);
+                foes.Sort((p, q) => p.ly.CompareTo(q.ly));
+                var anchor = d != null && d.anchor == "target" && foes.Count > 0 ? foes[0].Center : SynView.ClusterCenter(b);
+                BondHybrid hb = null;
+                foreach (var hid in new[] { "H1", "H2", "H3", "H4", "H5", "H6", "H7", "h8", "h9", "h10", "h11", "h12" })
+                    if (FxBonds.Hybrid(hid) is { } hh && FxUniteRules.ViewId(hh) == id) hb = hh;
+                var steps = FxUniteRules.Steps(hb?.raw, "ult");
+                UlFx.For(b).Prewarm(body.Feet);
+                yield return c.Wait(0.4f);
+                c.StartRec();
+                yield return c.Wait(0.2f);
+                body.Skill(anchor, () =>
+                {
+                    var x = new FxLinkCast.Ctx
+                    {
+                        b = b, caster = null, from = body.Center, atk = 120f, col = new Color(1f, 0.82f, 0.3f), enemySide = false, members = new List<FxUnit>(),
+                        hit = new FxSkillHit(b, null, 3), critMul = 1.5f, fx = id,
+                    };
+                    FxLinkCast.Run(x, steps);
+                });
+                float rel = body.HitTime("skill");
+                yield return c.Wait(rel + 0.4f + tail);
+                c.Note($"đo: sprite tối đa {UlFx.PeakSprites} (cộng {UlFx.PeakAdd}) · hạt tối đa {UlFx.PeakParticles}");
+                c.StopRec();
+            }
+            finally
+            {
+                HyLab.Set(id, 0);
+                FxRec.Step = 1;
+                UnityEditor.ShaderUtil.allowAsyncCompilation = true;
+            }
+        }
+    }
+}
+#endif

@@ -1,0 +1,76 @@
+// Thân hàm dán vào mcp__unity__unity_execute_code (port 7893). Sửa 4 chỗ đánh dấu ★ rồi chạy.
+// Quay preview scene (không đụng scene đang mở): sàn arena, hero, quái (đẩy lùi theo nhịp gameplay nếu PUSH > 0),
+// mỗi phương án × mỗi khung → PNG f0000.. ở <BASE>\<khung>\<bản>. Sau đó: scripts/compose.py + ffmpeg.
+var log = new System.Text.StringBuilder();
+string BASE = @"<SCRATCHPAD>\fx\";                                   // ★ thư mục ra
+string VIS = "Assets/_Project/Features/MyGame/";
+string LAB = "Assets/_Project/Features/MyGame/Combat/Visuals/Vfx/Lab/<Hệ>/"; // ★ prefab Lab (FX_Lab_<…>.prefab)
+var map = new System.Collections.Generic.Dictionary<string, MyGame.Combat.ParticleFx>();
+var cat = Resources.Load<SdVfxCatalog>("SdVfxCatalog"); foreach (var p in cat.inkEffects) if (p != null) map[p.Key] = p;
+foreach (var k in new[] { "Tide_U9", "TideHit_H13" })                // ★ prefab Lab cần nạp (tên sau "FX_Lab_")
+{ var pf = AssetDatabase.LoadAssetAtPath<MyGame.Combat.ParticleFx>(LAB + "FX_Lab_" + k + ".prefab"); if (pf != null) map[k] = pf; else log.Append("no " + k + "; "); }
+string gen = MyGame.Combat.SkillFxKeys.UNLEASH;
+// ★ phương án: (tên thư mục, key lúc tung, key vùng / sóng (scale = REACH; "" = bỏ), key trúng quái ("" = bỏ))
+var vers = new (string name, string unl, string wave, string hit)[] {
+  ("cur", gen, MyGame.Combat.SkillFxKeys.TIDE_WAVE, MyGame.Combat.SkillFxKeys.TIDE_HIT),
+  ("v1", "Tide_U9", MyGame.Combat.SkillFxKeys.TIDE_WAVE, "TideHit_H13") };
+// khung: rt = toàn phòng (realtime) · cu = cận lúc tung · ch = cận trúng quái (1 quái, đẩy hướng (0,6;0,8))
+var setups = new (string dir, int W, int H, int frames, float ortho, Vector2 cam, bool showHero, bool wave, Vector2[] en, string[] art)[] {
+  ("rt", 360, 800, 120, 7.9f, new Vector2(0, 0.4f), true, true,
+     new Vector2[] { new Vector2(-1.4f,2.4f), new Vector2(0.2f,3.4f), new Vector2(1.9f,2.6f), new Vector2(2.3f,0.6f), new Vector2(1.2f,-0.6f), new Vector2(-0.9f,-0.2f), new Vector2(-1.9f,1.0f), new Vector2(0.6f,1.6f), new Vector2(-2.6f,-2.2f), new Vector2(2.6f,-2.6f) },
+     new[] { "enemy_guard","enemy_archer","enemy_slime","enemy_imp","enemy_brute","enemy_minion","enemy_knight","enemy_bomb","enemy_imp","enemy_minion" }),
+  ("cu", 480, 640, 70, 2.3f, new Vector2(0, -2.0f), true, true, new Vector2[0], new string[0]),
+  ("ch", 480, 640, 60, 1.9f, new Vector2(0.75f, 0.55f), false, false, new Vector2[] { new Vector2(0f, -0.3f) }, new[] { "enemy_imp" }) };
+const float T0 = 0.1f, HITSTOP = 0.09f, PUSH = 2f, PUSHT = 0.35f, REACH = 11.179f; const int FPS = 60;   // ★ nhịp gameplay của chiêu
+string HERO_SPRITE = "Hero/Visuals/hero_11_idle_0.png";                                                   // ★ hero của chiêu
+Vector2 hero = new Vector2(0f, -3f); var roomFloor = new Rect(-6.1f, -7.4f, 12.2f, 14.8f);  // khung artifact: dùng (-4.1,-7.4,8.2,14.8)
+foreach (var su in setups) foreach (var v in vers) {
+ string outDir = BASE + su.dir + "\\" + v.name; if (System.IO.Directory.Exists(outDir)) System.IO.Directory.Delete(outDir, true); System.IO.Directory.CreateDirectory(outDir);
+ var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+ try {
+  var root = new GameObject("capture_root"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+  var cam = new GameObject("cam").AddComponent<Camera>(); cam.transform.SetParent(root.transform);
+  cam.scene = scene; cam.orthographic = true; cam.orthographicSize = su.ortho; cam.transform.position = new Vector3(su.cam.x, su.cam.y, -10f);
+  cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.05f, 0.04f, 0.07f, 1f);
+  var rt = new RenderTexture(su.W, su.H, 24, RenderTextureFormat.ARGB32); rt.antiAliasing = 4; cam.targetTexture = rt;
+  var tile = AssetDatabase.LoadAssetAtPath<Sprite>(VIS + "Room/Visuals/Arena/arena_floor_1_a.png");
+  { var ts = tile.bounds.size; float sx = 2f / ts.x; var step = ts.x * sx;
+    for (float x = roomFloor.xMin; x < roomFloor.xMax; x += step) for (float y = roomFloor.yMin; y < roomFloor.yMax; y += step) {
+      var gg = new GameObject("floor"); gg.transform.SetParent(root.transform); var sr = gg.AddComponent<SpriteRenderer>(); sr.sprite = tile; sr.sortingOrder = 0;
+      gg.transform.localScale = new Vector3(sx, sx, 1f); gg.transform.position = new Vector3(x + step * 0.5f - (tile.bounds.center.x * sx), y + step * 0.5f - (tile.bounds.center.y * sx), 0f); } }
+  var en0 = su.en; var units = new Transform[en0.Length]; var offs = new Vector3[en0.Length];
+  for (int i = 0; i < en0.Length; i++) {
+    var sp = AssetDatabase.LoadAssetAtPath<Sprite>(VIS + "Enemy/Visuals/" + su.art[i] + ".png"); if (sp == null) continue;
+    var gg = new GameObject("unit"); gg.transform.SetParent(root.transform); var sr = gg.AddComponent<SpriteRenderer>(); sr.sprite = sp; sr.sortingOrder = 400 + i;
+    float s = 0.9f / sp.bounds.size.y; gg.transform.localScale = new Vector3(s, s, 1f);
+    offs[i] = new Vector3(-sp.bounds.center.x * s, -sp.bounds.min.y * s, 0f); gg.transform.position = (Vector3)en0[i] + offs[i]; units[i] = gg.transform; }
+  if (su.showHero) { var sp = AssetDatabase.LoadAssetAtPath<Sprite>(VIS + HERO_SPRITE);
+    var gg = new GameObject("hero"); gg.transform.SetParent(root.transform); var sr = gg.AddComponent<SpriteRenderer>(); sr.sprite = sp; sr.sortingOrder = 500;
+    float s = 1.25f / sp.bounds.size.y; gg.transform.localScale = new Vector3(s, s, 1f);
+    var feetY = sp.bounds.min.y + 0.06f * sp.bounds.size.y; gg.transform.position = new Vector3(hero.x - sp.bounds.center.x * s, hero.y - feetY * s, 0f); }
+  var live = new System.Collections.Generic.List<MyGame.Combat.ParticleFx>();
+  System.Func<string, Vector2, float, float, MyGame.Combat.ParticleFx> play = (key, p0, scale, ang) => {
+    if (string.IsNullOrEmpty(key)) return null;
+    if (!map.TryGetValue(key, out var prefab) || prefab == null) { log.Append("NO " + key + "; "); return null; }
+    var fx = UnityEngine.Object.Instantiate(prefab, root.transform); fx.Play(p0, scale, ang, Color.white);
+    fx.GetComponent<ParticleSystem>().Simulate(0f, true, false, false); live.Add(fx); return fx; };
+  var tex = new Texture2D(su.W, su.H, TextureFormat.RGB24, false);
+  float dt = 1f / FPS, simT = 0f; bool spawned = false, cast = false;
+  for (int f = 0; f < su.frames; f++) {
+    float t = f * dt;
+    if (t >= T0 - 1e-4f && !spawned) { spawned = true; if (su.showHero) play(v.unl, hero, 1f, 0f); }
+    if (spawned && t > T0 + HITSTOP && !cast) { cast = true; if (su.wave) play(v.wave, hero, REACH, 0f);
+      for (int i = 0; i < en0.Length; i++) { var d = (su.dir == "ch") ? new Vector2(0.6f, 0.8f) : en0[i] - hero; play(v.hit, en0[i], 1f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg); } }
+    if (cast) { simT += dt; float k = Mathf.Clamp01(simT / PUSHT); float ke = 1f - (1f - k) * (1f - k);
+      for (int i = 0; i < en0.Length; i++) if (units[i] != null) { var d = ((su.dir == "ch") ? new Vector2(0.6f, 0.8f) : en0[i] - hero).normalized; units[i].position = (Vector3)(en0[i] + d * PUSH * ke) + offs[i]; } }
+    if (spawned) foreach (var fx in live) fx.GetComponent<ParticleSystem>().Simulate(dt, true, false, false);
+    Shader.SetGlobalFloat("_FxCaptureTime", t);      // hình theo _Time chạy được khi quay tay
+    cam.Render();
+    RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, su.W, su.H), 0, 0, false); RenderTexture.active = null;
+    System.IO.File.WriteAllBytes(outDir + "\\f" + f.ToString("0000") + ".png", tex.EncodeToPNG());
+  }
+  UnityEngine.Object.DestroyImmediate(tex); cam.targetTexture = null; rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+ } finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); Shader.SetGlobalFloat("_FxCaptureTime", 0f); }
+}
+log.Append("ok");
+return log.ToString();

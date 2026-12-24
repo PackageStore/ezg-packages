@@ -1,0 +1,76 @@
+// Thân hàm dán vào mcp__unity__unity_execute_code (luôn truyền port khi mở nhiều Editor). Sửa các chỗ ★ rồi chạy.
+// Quay prefab FX (Lab hoặc chính thức) trong PREVIEW SCENE, không Play, không đụng scene đang mở: nền = ảnh map làn ngang, nhân vật + quái
+// sprite thật, camera trực giao (sân phẳng — để soát dáng / nhịp / màu; độ sâu 2.5D thật thì quay bằng FxRec trong Play, capture.md §B).
+// Mỗi bản × mỗi khung → PNG f0000.. ở <BASE>\<khung>\<bản>. Sau đó: compose.py + ffmpeg (capture.md §C).
+var log = new System.Text.StringBuilder();
+string BASE = @"<SCRATCHPAD>\fx\";                                                  // ★ thư mục ra
+string ART = "Assets/_Game/Resources/Art/";
+string MAP = ART + "art_map_ngang_1.jpg";                                            // ★ map: _1 cỏ · _rungthu_1 thu · _tuyet_1 tuyết · _damsen_1 · _vuonrau_1
+// ★ phương án: (tên thư mục, prefab lúc tung ở chân nhân vật, prefab trúng ở quái, prefab vùng / sàn ở tâm cụm quái) — "" = bỏ
+var vers = new (string name, string cast, string hit, string area)[] {
+  ("cur", "", "Assets/_Game/VFX/Combat/fx_hit_star_pink.prefab", ""),
+  ("v1",  "", "Assets/_Game/VFX/Combat/fx_hit_explode_fire.prefab", "Assets/_Game/VFX/Combat/fx_skill_bomb_m.prefab") };
+// khung: rt = cả sân (realtime) · ch = cận trúng 1 quái · cu = cận lúc tung quanh nhân vật
+var setups = new (string dir, int W, int H, int frames, float ortho, Vector2 cam, Vector2[] foes)[] {
+  ("rt", 540, 600, 90, 3.4f, new Vector2(0.6f, 0f), new[] { new Vector2(1.8f, 1.2f), new Vector2(2.6f, 0.1f), new Vector2(1.6f, -1.1f), new Vector2(3.2f, -1.6f) }),
+  ("ch", 480, 480, 60, 1.3f, new Vector2(1.9f, 0.2f), new[] { new Vector2(1.9f, -0.1f) }) };
+Vector2 hero = new Vector2(-1.8f, -0.3f);                                            // nhân vật đứng bên trái, quái đi từ phải sang
+string HERO = ART + "art_bear.png";                                                  // ★ nhân vật của chiêu (art_<id>.png, dạng sao: art_<id>_<n>star.png)
+string FOE = ART + "art_grunt.png";                                                  // ★ quái (art_grunt · art_runner · art_guard · art_milktea · art_bun · art_pepper · art_elite · art_boss)
+const float HERO_H = 1.15f, FOE_H = 1.1f, LANE_BAND = 4.8f;                         // cỡ world: quái thường 1,1 (squad_balance heightWorld), dải 4 làn ~4,8
+const float T0 = 0.1f, HIT_AT = 0.25f, KNOCK = 0.25f, KNOCK_T = 0.18f; const int FPS = 60;  // ★ nhịp: lúc tung · lúc trúng · bật lùi (world, giây)
+const float HIT_SCALE = 1f, AREA_SCALE = 1f;                                        // ★ scale truyền vào Fx.Play
+// ★ prefab xám tô màu lúc chạy (chiêu nộ, hợp thể): nhân Start Color mọi lớp với màu hệ; trắng = giữ nguyên. Tô theo vai lớp (squad_skills.json
+//   vfx.tint) chỉ đúng khi quay trong Play bằng FxRec — ở đây là xấp xỉ để soát dáng / nhịp.
+Color TINT = Color.white;   // vd đỏ hệ new Color(1f, 0.45f, 0.35f)
+foreach (var su in setups) foreach (var v in vers) {
+ string outDir = BASE + su.dir + "\\" + v.name; if (System.IO.Directory.Exists(outDir)) System.IO.Directory.Delete(outDir, true); System.IO.Directory.CreateDirectory(outDir);
+ var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+ try {
+  var root = new GameObject("capture_root"); UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, scene);
+  var cam = new GameObject("cam").AddComponent<Camera>(); cam.transform.SetParent(root.transform); cam.scene = scene;
+  cam.orthographic = true; cam.orthographicSize = su.ortho; cam.transform.position = new Vector3(su.cam.x, su.cam.y, -10f);
+  cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.8f, 0.89f, 0.71f, 1f);
+  var rt = new RenderTexture(su.W, su.H, 24, RenderTextureFormat.ARGB32); rt.antiAliasing = 4; cam.targetTexture = rt; cam.aspect = (float)su.W / su.H;
+  { var sp = AssetDatabase.LoadAssetAtPath<Sprite>(MAP); var go = new GameObject("map"); go.transform.SetParent(root.transform);
+    var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = sp; sr.sortingLayerName = "Default"; sr.sortingOrder = -100;
+    float s = LANE_BAND / (sp.bounds.size.y * 0.30f); go.transform.localScale = new Vector3(s, s, 1f);           // dải làn ≈ 30 % chiều cao ảnh map
+    go.transform.position = new Vector3(0.6f - sp.bounds.center.x * s, 0.15f - sp.bounds.center.y * s, 0f); }
+  System.Func<string, Vector2, float, int, Transform> unit = (path, feet, h, order) => {
+    var sp = AssetDatabase.LoadAssetAtPath<Sprite>(path); if (sp == null) { log.Append("no sprite " + path + "; "); return null; }
+    var go = new GameObject("unit"); go.transform.SetParent(root.transform); var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = sp; sr.sortingOrder = order;
+    float s = h / sp.bounds.size.y; go.transform.localScale = new Vector3(s, s, 1f);
+    go.transform.position = new Vector3(feet.x - sp.bounds.center.x * s, feet.y - sp.bounds.min.y * s, 0f); return go.transform; };
+  if (su.dir != "ch") unit(HERO, hero, HERO_H, 500);
+  var foes = new Transform[su.foes.Length]; var foe0 = new Vector3[su.foes.Length];
+  for (int i = 0; i < su.foes.Length; i++) { foes[i] = unit(FOE, su.foes[i], FOE_H, 100 - i); if (foes[i]) { foes[i].localScale = new Vector3(-foes[i].localScale.x, foes[i].localScale.y, 1); foe0[i] = foes[i].position; } }
+  var live = new System.Collections.Generic.List<ParticleSystem>();
+  System.Action<string, Vector2, float, float> play = (path, p, scale, ang) => {
+    if (string.IsNullOrEmpty(path)) return;
+    var pf = AssetDatabase.LoadAssetAtPath<GameObject>(path); if (pf == null) { log.Append("NO " + path + "; "); return; }
+    var fx = (GameObject)UnityEngine.Object.Instantiate(pf, root.transform); fx.transform.SetPositionAndRotation(new Vector3(p.x, p.y, 0), Quaternion.Euler(0, 0, ang)); fx.transform.localScale = Vector3.one * scale;
+    if (TINT != Color.white) foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>(true)) { var mm = ps.main; var g = mm.startColor; g.color = g.color * TINT; g.colorMin = g.colorMin * TINT; g.colorMax = g.colorMax * TINT; mm.startColor = g; }
+    foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>(true))
+      if (ps.transform.parent == null || ps.transform.parent.GetComponentInParent<ParticleSystem>() == null) { ps.Simulate(0f, true, true, false); live.Add(ps); } };
+  var tex = new Texture2D(su.W, su.H, TextureFormat.RGB24, false);
+  float dt = 1f / FPS; bool cast = false, hit = false; float hitT = 0f;
+  for (int f = 0; f < su.frames; f++) {
+    float t = f * dt;
+    if (!cast && t >= T0 - 1e-4f) { cast = true; if (su.dir != "ch") play(v.cast, hero, 1f, 0f); }
+    if (!hit && t >= HIT_AT - 1e-4f) { hit = true; hitT = t;
+      Vector2 c0 = Vector2.zero; foreach (var e in su.foes) c0 += e; c0 /= Mathf.Max(1, su.foes.Length);
+      play(v.area, c0, AREA_SCALE, 0f);
+      for (int i = 0; i < su.foes.Length; i++) { var d = su.foes[i] - hero; play(v.hit, su.foes[i] + new Vector2(0, FOE_H * 0.45f), HIT_SCALE, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg); } }
+    if (hit) { float k = Mathf.Clamp01((t - hitT) / KNOCK_T); float back = KNOCK * (k < 1 ? 1f - (1f - k) * (1f - k) : 1f) * (1f - Mathf.Clamp01((t - hitT - KNOCK_T) / 0.3f));
+      for (int i = 0; i < foes.Length; i++) if (foes[i]) foes[i].position = foe0[i] + new Vector3(back, 0, 0); }
+    if (f > 0) foreach (var ps in live) if (ps) ps.Simulate(dt, true, false, false);
+    Shader.SetGlobalFloat("_FxCaptureTime", t); Shader.SetGlobalFloat("_FxCaptureTime", t);  // hình theo _Time chạy được khi Render tay
+    cam.Render();
+    RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, su.W, su.H), 0, 0, false); RenderTexture.active = null;
+    System.IO.File.WriteAllBytes(outDir + "\\f" + f.ToString("0000") + ".png", tex.EncodeToPNG());
+  }
+  UnityEngine.Object.DestroyImmediate(tex); cam.targetTexture = null; rt.Release(); UnityEngine.Object.DestroyImmediate(rt);
+ } finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); Shader.SetGlobalFloat("_FxCaptureTime", 0f); Shader.SetGlobalFloat("_FxCaptureTime", 0f); }
+}
+log.Append("ok");
+return log.ToString();

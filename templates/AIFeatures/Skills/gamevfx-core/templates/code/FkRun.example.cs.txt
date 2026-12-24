@@ -1,0 +1,13 @@
+using UnityEngine;
+
+namespace GameFx
+{
+    /// <summary>Bước các lớp FX của bộ FxKit2 (FxHost.FxKit2) mỗi khung — gắn lười vào GameObject của FxHost lúc gọi Fk* đầu tiên, mất cùng trận.
+    /// Tách riêng để không phải sửa Update của FxHost (bộ kit chép nguyên sang worktree khác được).</summary>
+    public sealed class FkRun : MonoBehaviour
+    {
+        void Update() => FxHost.FkStep(Time.deltaTime);
+
+        void OnDestroy() => FxHost.FkClear();
+    }
+}

@@ -1,0 +1,639 @@
+using System;
+using System.Collections.Generic;
+using GameCore;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx
+{
+    /// <summary>Đại chiêu nước — sóng nước khối có bọt chân (shader VfxCore/FX/Water: vòm nước hơi trong, vân chạy ngược hướng sóng,
+    /// viền sáng mép trên, bọt mép trước, cuối đời sẫm + tan noise).
+    /// Tụ: cầu nước một khối (shader Water, lõi xoáy ngược + lớp cộng xoáy) lớn dần tới 1,5 thân ngay trước đầu vòi, vũng nước loang dưới chân,
+    /// nước bị hút vào bằng TRAIL xoắn ốc (chuỗi đốt cùng quỹ đạo trễ nhịp, đầu dày sáng, đuôi mảnh tan, sọc chảy dọc dải) + giọt / bọt cuốn theo,
+    /// bọt sủi trong cầu, quầng cộng chung, chớp tròn mềm ngay trước khi bung. Muzzle: cầu vỡ thành nón nước một khối + quầng chung, vòng sóng, bọt, bong bóng.
+    /// Bung (bước sóng chấn, hất lùi): 3 làn × đoàn 3 sóng trượt từ vòi xuyên cụm quái tới mép phải, nhấp nhô mạnh, bọt trắng chạy dọc chân sóng,
+    /// mũi sóng toé vương miện + giọt, vệt nước để lại sau sóng đầu (dưới quân); cột nước giữa cụm; sóng đầu đập cuối sân thành cột nước + toé.
+    /// Mỗi quái sóng đi qua (đợi mũi sóng tới): gai trắng · toé vương miện · tia bọt · vòng sáng · giọt. Buff: hào quang vàng chanh toả lên 3 nhịp.</summary>
+    public static partial class UltCast
+    {
+        // nước soda: sâu chàm · thân xanh nước · viền xanh nhạt · vân trắng
+        static readonly UlPal StWater = new UlPal("#1C48BE", "#2496E8", "#86E0FF", "#FFFFFF");
+        static readonly UlPal StBack = new UlPal("#2452C4", "#33A2EC", "#9EE8FF", "#FFFFFF");
+        static readonly UlPal StFoam = new UlPal("#6FB8EE", "#DDF7FF", "#FFFFFF", "#FFFFFF");
+        static readonly UlPal StPuddle = new UlPal("#173E9E", "#2484D8", "#7CD2FF", "#E8FBFF");
+        // dải nước cuộn lúc tụ + bọt soda
+        static readonly UlPal StRib = new UlPal("#2F6FDC", "#4AB2FF", "#A8EEFF", "#F4FFFF");
+        static readonly UlPal StRibLt = new UlPal("#3A8FE8", "#86D8FF", "#D2F8FF", "#FFFFFF");
+        static readonly Color StBub = new Color(0.88f, 0.98f, 1f, 0.95f);
+        static readonly UlPal StBuff = new UlPal("#C9A512", "#FFE66B", "#FFF6B0", "#FFFFFF");
+
+        // sóng đang chạy (impact trên quái đợi mũi sóng tới)
+        static float stX0, stSpd = 1f, stHalf;
+        static int stO = 80;
+
+        static Texture2D stAtlas;
+        static Sprite stMask, stRing;
+
+        /// <summary>Atlas 1 ô: sao 4 cánh (hình bay lên trong hào quang buff).</summary>
+        static void StAtlas()
+        {
+            if (!stAtlas) stAtlas = GCAtlas("UltCastSt", new Func<float, float, float>[] { (x, y) => GCInside(GCStar4, x, y) });
+        }
+
+        /// <summary>Vòng sáng mảnh mềm (vẽ code) — vòng loé ở bọt vỡ / impact.</summary>
+        static Sprite StRing()
+        {
+            if (stRing) return stRing;
+            const int N = 64;
+            var px = new Color32[N * N];
+            for (int j = 0; j < N; j++)
+                for (int i = 0; i < N; i++)
+                {
+                    float x = (i + 0.5f) / N * 2f - 1f, y = (j + 0.5f) / N * 2f - 1f;
+                    float r = Mathf.Sqrt(x * x + y * y);
+                    float a = Mathf.Exp(-Mathf.Pow((r - 0.8f) / 0.1f, 2f)) * Mathf.Clamp01((1f - r) * 6f);
+                    px[j * N + i] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+                }
+
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "UltCastStRing" };
+            t.SetPixels32(px);
+            t.Apply();
+            return stRing = Sprite.Create(t, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), N);
+        }
+
+        /// <summary>Mask sóng: mũi phải dựng cao bo tròn, lưng thoải dài, đuôi trái thành tấm nước mỏng sát đất; lưỡi nước mỏng lấn trước mũi.
+        /// Alpha mềm ~20 % vào trong (shader lấy làm viền sáng).</summary>
+        static Sprite StMask()
+        {
+            if (stMask) return stMask;
+            const int w = 320, h = 128;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (x + 0.5f) / w, v = (y + 0.5f) / h;
+                    const float pk = 0.7f;
+                    float hh = u < pk ? 0.95f * Mathf.Pow(Mathf.Sin(Mathf.PI * 0.5f * u / pk), 1.6f) : 0.95f * (1f - Mathf.Pow(Mathf.Clamp01((u - pk) / 0.28f), 2f)); // mũi vòm tròn, chân mũi nghiêng tới
+                    hh = Mathf.Max(hh, 0.06f * Mathf.Clamp01(u / 0.1f) * Mathf.Clamp01((0.995f - u) / 0.04f)); // tấm nước mỏng đuôi + lưỡi nước trước mũi
+                    hh += 0.025f * Mathf.Sin(u * 31f) * Mathf.Clamp01(1f - u);
+                    float m = v > hh ? 0f : Mathf.Clamp01(Mathf.Min((hh - v) / 0.2f, u / 0.05f)) * Mathf.Clamp01(v / 0.02f + 0.2f);
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(m) * 255));
+                }
+
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "UltCastStWave" };
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return stMask = Sprite.Create(t, new Rect(0, 0, w, h), new Vector2(0.62f, 0.02f), w);
+        }
+
+        /// <summary>Khối sóng nước (gốc đáy dưới mũi): trượt đều từ a theo vel, nhấp nhô bob / bobW, vân chạy ngược hướng sóng.</summary>
+        static void StWave(UlFx f, Vector3 a, Vector3 vel, UlPal pal, float width, float height, float life, int order, float delay, float bob, float bobW)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = StMask(), blend = UlFx.Blend.Water, pal = pal, pos = a, vel = vel, drag = 0f, size = width, thin = height / (width * 0.4f), sx = vel.x < 0f ? -1f : 1f,
+                start = 0.35f, pk = 1.08f, tPop = 0.15f, grow = 0.05f, endAt = 0.8f, endS = 0.75f, pulseA = bob, pulseW = bobW, disFrom = 0.72f, c0 = new Color(1f, 1f, 1f, 0.62f),
+                life = life, delay = delay, order = order, flowDir = vel.x < 0f ? Vector2.left : Vector2.right
+            });
+        }
+
+        /// <summary>Vệt nước để lại sau sóng (mask vũng của kit, nằm sân DƯỚI quân): nhạt, vân chạy chậm, sẫm rồi tan noise.</summary>
+        static void StPool(UlFx f, Vector3 p, float size, float life, float delay)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = UlFx.WaterPool, blend = UlFx.Blend.Water, pal = StPuddle, pos = p, size = size, thin = 0.8f, start = 0.5f, pk = 1.05f, tPop = 0.12f, grow = 0.15f, endAt = 0.85f, endS = 0.9f, disFrom = 0.4f,
+                c0 = new Color(1f, 1f, 1f, 0.78f), life = life, delay = delay, order = -88, ground = true, under = true, flowDir = Vector2.right
+            });
+        }
+
+        /// <summary>Bọt trắng chân sóng: mảng bọt dẹt hình khói tô trắng nằm đè chân sóng, trôi theo sóng rồi tụt lại sau, tan — che vết cắt thân sóng với mặt đất.</summary>
+        static void StFoamFx(UlFx f, Vector3 p, float size, float spd, int order, float life)
+        {
+            var e = GCE(GCPick("dust"), p, StFoam, size, life, order);
+            e.vel = Vector3.right * spd * Random.Range(0.8f, 0.95f); // trôi cùng sóng, tụt lại chậm
+            e.drag = 0.4f;
+            e.thin = 0.5f;
+            e.rot = Random.Range(-6f, 6f);
+            e.sx = Random.value < 0.5f ? -1f : 1f;
+            e.start = 0.5f;
+            e.pk = 1.1f;
+            e.tPop = 0.08f;
+            e.grow = 0.5f;
+            e.disFrom = 0.35f;
+            e.flowAmt = 0.25f;
+            e.flow = new Vector4(-1f, 0f, 2.5f, 1.5f);
+            e.dist = new Vector4(0.03f, 3f, 2.5f, 1.5f);
+            e.steps = new Vector4(0.25f, 0.5f, 0.8f, 0f);
+            GCShp(f, e, 0f);
+        }
+
+        /// <summary>Bọt soda: bong bóng có viền trôi lên lắc, to dần nhẹ rồi VỠ (vòng cộng nhỏ + chấm) — không mờ dần.</summary>
+        static void StBubble(UlFx f, Vector3 p, float size, float life, int order, Vector3 vel)
+        {
+            const float dr = 1.2f, wob = 0.1f;
+            f.Spawn(new UlFx.E
+            {
+                sp = StRing(), pos = p, vel = vel, drag = dr, orbitR0 = wob * size, orbitR1 = wob * size, orbitA0 = Random.Range(0f, 360f), orbitW = Random.Range(160f, 300f) * (Random.value < 0.5f ? 1f : -1f),
+                size = size, start = 0.5f, pk = 1.2f, tPop = 0.08f, grow = 0.22f, endAt = 0.92f, endS = 1.0f, c0 = StBub, life = life, order = order
+            });
+            f.Spawn(new UlFx.E { sp = Art.Soft, pos = p, vel = vel, drag = dr, orbitR0 = wob * size, orbitR1 = wob * size, orbitA0 = Random.Range(0f, 360f), orbitW = 200f, size = size * 0.9f, start = 0.5f, pk = 1.2f, tPop = 0.08f, grow = 0.22f, endAt = 0.92f, endS = 1.0f, c0 = UlFx.A(StRib.body, 0.35f), life = life, order = order - 1 });
+            var q = p + vel * ((1f - Mathf.Exp(-dr * life * 0.97f)) / dr); // chỗ vỡ (vị trí có hãm)
+            f.Spawn(new UlFx.E { sp = Art.Ring, blend = UlFx.Blend.Add, pos = q, size = size * 1.5f, start = 0.5f, pk = 1.3f, tPop = 0.05f, grow = 0.3f, endAt = 0.3f, endS = 1f, fadeEnd = true, c0 = UlFx.A(StRib.light, 0.8f), life = 0.16f, delay = life * 0.95f, order = order + 1 });
+            f.Spawn(new UlFx.E { sp = Art.Disc, pos = q, size = size * 0.45f, start = 1f, pk = 1.4f, tPop = 0.04f, grow = UlFx.Still, endAt = 0.4f, c0 = UlFx.A(StRib.hot, 0.9f), life = 0.1f, delay = life * 0.95f, order = order + 1 });
+        }
+
+        /// <summary>Quái đang sống, sắp theo y.</summary>
+        static List<FxUnit> StUnits(SynBody b)
+        {
+            var r = new List<FxUnit>();
+            if (b.Battle != null)
+                foreach (var e in b.Battle.enemies)
+                    if (e && !e.dead) r.Add(e);
+            r.Sort((p, q) => p.Center.y.CompareTo(q.Center.y));
+            return r;
+        }
+
+        static void StSkill(SynBody b, Action onRelease)
+        {
+            StAtlas();
+            var f = GCBegin(b, stAtlas, 1, 0.55f);
+            int bo = b.BodyOrder;
+            b.Play("skill");
+            float rel = b.HitTime("skill");
+            b.HoldFor(rel + 2.3f);
+            float u = b.FxScale;
+            var v = GCField(f, b);
+            float W = v.width;
+
+            // ---- TỤ: cầu nước trước đầu vòi + trail nước xoắn hút vào ----
+            f.EnvTint(new Color(0.04f, 0.22f, 0.48f), 0.12f, rel * 0.6f, rel * 0.4f + 0.1f, 0.3f, bo - 6);
+            GCShake(b, 0.08f, rel - 0.08f, 0.04f * u, 70f);
+            b.Tween(0f, rel, k => b.tint = Color.Lerp(Color.white, new Color(0.84f, 0.95f, 1f), k * k), "linear", () => b.tint = Color.white);
+            StCharge(b, f, rel, bo);
+
+            // ---- BUNG: đoàn sóng trên 3 làn sân (cao ≈ 1,5 × thân quái), sinh trước mặt nhân vật, chạy hết sân ----
+            b.After(rel, () =>
+            {
+                var mouth = b.Mouth;
+                var ft = b.Feet;
+                int o = bo + 10;
+                StMuzzle(b, f, bo);
+
+                // thân quái + làn
+                var units = StUnits(b);
+                float h = 0f, yMin = float.MaxValue, yMax = float.MinValue;
+                foreach (var t in units)
+                {
+                    h += GCH(t);
+                    yMin = Mathf.Min(yMin, t.transform.position.y);
+                    yMax = Mathf.Max(yMax, t.transform.position.y);
+                }
+
+                h = units.Count > 0 ? h / units.Count : 1.2f * u;
+                float cy = units.Count > 0 ? (yMin + yMax) * 0.5f : ft.y;
+                float ww = 3.6f * h, hh = 1.5f * h;
+                const float life = 1.25f;
+                float x0 = mouth.x + 0.55f * ww, x1 = v.xMax - 0.04f * W;
+                float spd = (x1 - x0) / (life * 0.85f);
+                stX0 = x0;
+                stO = o;
+                stSpd = spd;
+                stHalf = 0.36f * ww;
+                if (units.Count > 0) // cột nước giữa cụm, đúng lúc mũi sóng tới
+                {
+                    var cl = new Vector3((units[0].transform.position.x + units[units.Count - 1].transform.position.x) * 0.5f, cy, 0f);
+                    float tg = Mathf.Max(0f, (cl.x - (x0 + stHalf)) / spd) + 0.04f;
+                    FxHost.StWaterFx("geyser", cl, hh * 2.1f, 0.8f, tg, false, 5);
+                    FxHost.StWaterFx("geyser2", cl + Vector3.left * 1.4f * h, hh * 1.5f, 0.7f, tg + 0.05f, true, 4);
+                    FxHost.StWaterFx("geyser2", cl + Vector3.right * 1.4f * h, hh * 1.5f, 0.7f, tg + 0.08f, false, 4);
+                }
+
+                // 3 làn trải hết mặt đường sân (đáy y, trễ, order — làn trên vẽ dưới), làn giữa qua cụm quái
+                float yTop = ft.y + 0.07f * W, yBot = ft.y - 0.19f * W;
+                var lanes = new[] { (y: yTop, dl: 0.06f, ord: o - 4), (y: (yTop + yBot) * 0.5f, dl: 0f, ord: o - 2), (y: yBot, dl: 0.1f, ord: o) };
+                foreach (var ln in lanes)
+                    for (int j = 0; j < 3; j++) // đoàn 3 sóng nối nhau, nhỏ dần
+                    {
+                        float sc = 1f - j * 0.15f;
+                        float wd = ln.dl + j * 0.15f;
+                        float rw = ww * sc, rh = hh * sc, ry = ln.y;
+                        StWave(f, new Vector3(x0, ry, 0f), Vector3.right * spd, j == 0 ? StWater : StBack, rw, rh, life, ln.ord - j, wd, Random.Range(0.09f, 0.13f), Random.Range(7f, 10f));
+                        bool lead = j == 0;
+                        if (lead) // sóng đầu đập cuối sân: cột nước + toé vương miện lớn rồi tan
+                        {
+                            float te = wd + life * 0.8f;
+                            var endP = new Vector3(Mathf.Min(x1, x0 + spd * life * 0.8f) + rw * 0.25f, ry, 0f);
+                            b.After(te, () =>
+                            {
+                                FxHost.StWaterFx("geyser2", endP, rh * 2.0f, 0.65f, 0f, Random.value < 0.5f, 5);
+                                FxHost.StWaterFx("splash", endP, rh * 1.8f, 0.5f, 0.03f, Random.value < 0.5f, 6);
+                                GCDrops(f, endP + Vector3.up * rh, StFoam, 5, rh * 5f, rh * 0.14f, o + 3, 0.6f, 1.4f, 0f, 90f, 80f);
+                            });
+                        }
+
+                        int n = 0;
+                        int ord = ln.ord - j;
+                        for (float x = x0; x <= x1; x += 0.07f * W, n++)
+                        {
+                            float ts = wd + (x - x0) / spd;
+                            float px = x;
+                            int k = n;
+                            if (lead || k % 2 == 0) // bọt trắng chạy dọc chân sóng (đè lên mép dưới thân sóng)
+                                b.After(ts, () =>
+                                {
+                                    for (int q = 0; q < (lead ? 3 : 2); q++)
+                                        StFoamFx(f, new Vector3(px + rw * Random.Range(-0.5f, 0.45f), ry + rh * 0.01f, 0f), rw * Random.Range(0.22f, 0.36f), spd, ord + 1, Random.Range(0.4f, 0.55f));
+                                });
+                            if (!lead && k % 2 == 1) continue;
+                            b.After(ts, () =>
+                            {
+                                // vệt nước để lại sau sóng đầu (dưới quân)
+                                if (lead) StPool(f, new Vector3(px - rw * 0.2f, ry + 0.05f * h, 0f), rw * Random.Range(0.75f, 0.95f), Random.Range(0.85f, 1.15f), 0.06f);
+                                // toé vương miện ở mũi sóng + giọt trắng
+                                var nose = new Vector3(px + rw * 0.3f, ry, 0f);
+                                FxHost.StWaterFx("splash", nose, rh * Random.Range(1.0f, 1.3f), 0.42f, 0f, k % 2 == 0, 6);
+                                GCDrops(f, nose + Vector3.up * rh * 0.3f, StFoam, 2, rh * 4f, rh * 0.11f, o + 3, 0.5f, 1.4f, 0f, 70f, 55f);
+                            });
+                        }
+                    }
+
+                // môi trường toàn màn: tông nước · giọt rơi chéo
+                f.EnvTint(new Color(0.05f, 0.3f, 0.6f), 0.14f, 0.06f, 0.35f, 0.45f, bo - 6);
+                GCRain(f, v, UlFx.Drop, new[] { StWater.light, StWater.body, StFoam.body }, 12, 1.0f, 0.4f * u, o + 6, 0.15f, true);
+                onRelease?.Invoke();
+                // buff: hào quang vàng chanh toả lên, mỗi nhịp phát lúc tới giờ (lớp chờ không giữ chỗ pool)
+                var star = UlFx.Cell(stAtlas, 1, 1, 0);
+                for (int i = 0; i < 3; i++)
+                    b.After(0.45f + i * 0.75f, () => GCAura(f, b, StBuff, u, bo, 0f, 1, 0.75f, star));
+            });
+        }
+
+        /// <summary>Impact trên quái khi mũi sóng tới: gai trắng 1–2 khung → toé vương miện ở chân → tia bọt → vòng sáng → giọt trắng bắn theo hướng sóng → vệt nước.</summary>
+        static void StHit(UlFx f, FxUnit t, bool crit)
+        {
+            if (!t) return;
+            float pw = crit ? 1.4f : 1f;
+            float h = GCH(t);
+            bool full = GCHitFull();
+            float dl = Mathf.Clamp((t.transform.position.x - (stX0 + stHalf)) / stSpd, 0f, 0.6f) + Random.Range(0f, 0.04f);
+            var p = t.Center + new Vector3(Random.Range(-0.1f, 0.1f), Random.Range(-0.08f, 0.1f), 0f) * h;
+            var ft = t.transform.position;
+            float s = h * pw;
+            f.Spawn(new UlFx.E { sp = UlFx.Spike, pos = p, size = s * 1.2f, rot = Random.Range(0f, 360f), start = 0.9f, pk = 1.2f, tPop = 0.03f, grow = 0.8f, endAt = 0.3f, endS = 0.2f, c0 = Color.white, life = 0.09f, delay = dl, order = stO + 16 });
+            FxHost.StWaterFx("splash", ft + Vector3.down * 0.05f * h, h * (full ? 2.4f : 1.8f) * pw, Random.Range(0.45f, 0.6f), dl, Random.value < 0.5f, 8);
+            f.RaysShp(p, StFoam, s * (full ? 1.8f : 1.2f), 0.22f, stO + 11, dl);
+            f.Spawn(new UlFx.E { sp = StRing(), blend = UlFx.Blend.Add, pos = p, size = s * 1.6f, start = 0.4f, pk = 1.2f, tPop = 0.05f, grow = 0.6f, endAt = 0.3f, endS = 1f, fadeEnd = true, c0 = UlFx.A(Color.white, 0.75f), life = 0.2f, delay = dl, order = stO + 15 });
+            GCDrops(f, ft + Vector3.up * h * 0.4f, StFoam, full ? 8 : 4, h * 5.5f, h * 0.2f, stO + 14, 0.6f, 1.2f, dl + 0.02f, 80f, 60f);
+            if (full) StPool(f, ft + new Vector3(0.2f, -0.05f, 0f) * h, h * 2.4f, 1.1f, dl + 0.05f);
+        }
+    }
+
+    // ================= tụ + muzzle: cầu nước Water + trail hút vào · nón nước một khối (các hàm St* dưới đây dùng chung cho các đại chiêu khác) =================
+    public static partial class UltCast
+    {
+        static Sprite stOrbSp, stJetSp;
+
+        /// <summary>Cao thân world (đo lúc tung).</summary>
+        static float StH(SynBody b) => Mathf.Max(0.5f, (b.Head - b.Feet).y);
+
+        /// <summary>Đầu vòi (offset trong khung thân): vòi cuộn trước mặt, thấp hơn miệng.</summary>
+        static Vector3 StTipOff(float H) => new Vector3(0.44f * H, 0.36f * H, 0f);
+
+        /// <summary>Tâm cầu tụ: ngay trước đầu vòi (cầu ôm đầu vòi, không che mặt nhân vật).</summary>
+        static Vector3 StOrbOff(float H) => StTipOff(H) + new Vector3(0.32f * H, 0.06f * H, 0f);
+
+        /// <summary>Mask cầu nước mềm (alpha 1 lõi → 0 mép, dải mềm ~30 % bán kính để shader Water lấy làm viền sáng), mép gợn nhẹ.</summary>
+        static Sprite StOrbSp
+        {
+            get
+            {
+                if (stOrbSp) return stOrbSp;
+                const int W = 160;
+                var px = new Color32[W * W];
+                for (int y = 0; y < W; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float dx = (x + 0.5f) / W * 2f - 1f, dy = (y + 0.5f) / W * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy), ang = Mathf.Atan2(dy, dx);
+                    float rim = 0.84f + 0.035f * Mathf.Sin(ang * 5f + 1.3f) + 0.02f * Mathf.Sin(ang * 9f);
+                    float a = Mathf.Clamp01((rim - r) / 0.3f);
+                    px[y * W + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+
+                var t = new Texture2D(W, W, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "UltCastStOrb" };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return stOrbSp = Sprite.Create(t, new Rect(0, 0, W, W), new Vector2(0.5f, 0.5f), W);
+            }
+        }
+
+        /// <summary>Mask nón / luồng nước mềm (pivot trái = miệng): nửa bề ngang hw0 → hw1, mũi bo tròn gợn, mép mềm cho viền sáng Water.</summary>
+        static Sprite StConeMask(float hw0, float hw1, string nm)
+        {
+            const int W = 256, Hh = 160;
+            var px = new Color32[W * Hh];
+            for (int y = 0; y < Hh; y++)
+            for (int x = 0; x < W; x++)
+            {
+                float u = (x + 0.5f) / W, v = (y + 0.5f) / Hh - 0.5f;
+                float end = 0.94f + 0.04f * Mathf.Sin(v * 22f + 0.7f);
+                float hw = Mathf.Lerp(hw0, hw1, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / 0.7f)));
+                if (u > end - 0.24f) hw *= Mathf.Sqrt(Mathf.Clamp01((end - u) / 0.24f));
+                hw *= 1f + 0.06f * Mathf.Sin(u * 19f + (v > 0 ? 0.3f : 2f));
+                float r = Mathf.Abs(v) / Mathf.Max(hw, 1e-3f);
+                float a = Mathf.Clamp01((1f - r) / 0.4f) * Mathf.Clamp01(u / 0.05f);
+                px[y * W + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+
+            var t = new Texture2D(W, Hh, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = nm };
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return Sprite.Create(t, new Rect(0, 0, W, Hh), new Vector2(0f, 0.5f), W);
+        }
+
+        /// <summary>Nón nước mở rộng (muzzle).</summary>
+        static Sprite StJetSp => stJetSp ? stJetSp : (stJetSp = StConeMask(0.09f, 0.46f, "UltCastStJet"));
+
+        /// <summary>Một lớp cầu nước (shader Water) bám thân: lớn dần suốt đời từ start × d, vân caustic chạy, viền sáng, bọt chân cầu.</summary>
+        static void StWOrb(UlFx f, Transform tf, Vector3 off, float d, float life, int order, UlPal pal, float alpha, float spin, float start = 0.18f, float delay = 0f)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = StOrbSp, blend = UlFx.Blend.Water, pal = pal, follow = tf, off = off, spin = spin, size = d, start = start, pk = 1f, tPop = life * 0.95f, grow = UlFx.Still,
+                endAt = 0.97f, endS = 1f, pulseA = 0.035f, pulseW = 15f, disFrom = 0.985f, c0 = new Color(1f, 1f, 1f, alpha), life = life, delay = delay, order = order, flowDir = Vector2.right
+            });
+        }
+
+        /// <summary>Cầu nước vỡ / bùng (không bám thân): cùng mask, nở vượt nhanh rồi tan noise + lớp cộng xoáy.</summary>
+        static void StWBurst(UlFx f, Vector3 p, float d0, float d1, float life, int order, UlPal pal)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = StOrbSp, blend = UlFx.Blend.Water, pal = pal, pos = p, size = d1, start = d0 / d1, pk = 1.12f, tPop = 0.07f, grow = 0.4f, endAt = 0.97f, endS = 1f, disFrom = 0.15f,
+                c0 = new Color(1f, 1f, 1f, 0.95f), life = life, order = order, flowDir = Vector2.right
+            });
+            f.Spawn(new UlFx.E
+            {
+                sp = BgOrbSp, blend = UlFx.Blend.ShapeAdd, pal = new UlPal { deep = pal.body, body = pal.light, light = pal.hot, hot = Color.white }, pos = p, rot = Random.Range(0f, 360f),
+                spin = 220f, size = d1 * 1.04f, start = d0 / d1, pk = 1.12f, tPop = 0.07f, grow = 0.4f, endAt = 0.97f, endS = 1f, disFrom = 0.15f, c0 = new Color(1f, 1f, 1f, 0.22f),
+                life = life, order = order + 1, flowAmt = 0.2f, edge = UlFx.A(pal.light, 1f), erode = new Vector4(0.2f, 0.2f, 2f, 1f), erodeMode = 1f, erodeScale = 4f
+            });
+        }
+
+        /// <summary>Quầng cộng mềm bám thân nở dần s0 → s1 suốt dur.</summary>
+        static void StGlowGrow(UlFx f, Transform tf, Vector3 off, float s0, float s1, Color c, float dur, int order, float delay = 0f)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, follow = tf, off = off, size = s1, start = s0 / s1, pk = 1f, tPop = dur * 0.9f, grow = UlFx.Still, endAt = 0.92f, endS = 1.1f,
+                fadeEnd = true, pulseA = 0.06f, pulseW = 18f, c0 = c, life = dur, delay = delay, order = order
+            });
+        }
+
+        /// <summary>Quầng nằm sân dưới chân sáng dần suốt pha tụ (đế alpha màu chất liệu + cộng nhẹ).</summary>
+        static void StGroundGlow(UlFx f, Transform tf, float H, Color deep, Color lit, float rel)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, follow = tf, size = H * 3.6f, thin = 0.42f, start = 0.4f, pk = 1f, tPop = rel * 0.9f, grow = UlFx.Still, endAt = 0.92f, endS = 1.05f, fadeEnd = true,
+                c0 = UlFx.A(deep, 0.12f), c1 = UlFx.A(deep, 0.45f), life = rel + 0.25f, order = -90, ground = true, under = true
+            });
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, follow = tf, size = H * 2.8f, thin = 0.4f, start = 0.4f, pk = 1f, tPop = rel * 0.9f, grow = UlFx.Still, endAt = 0.92f, endS = 1.05f,
+                fadeEnd = true, c0 = UlFx.A(lit, 0.08f), c1 = UlFx.A(lit, 0.35f), life = rel + 0.2f, order = -89, ground = true, under = true
+            });
+        }
+
+        /// <summary>Giọt chất liệu hút vào điểm tụ mo từ bán kính r (1/3 là chấm cộng sáng), n giọt rải trong dur.</summary>
+        static void StSuck(UlFx f, Transform tf, Vector3 mo, float r, int n, float dur, float size, int order, Color hot, Color light, Color body)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float a = Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                var p0 = mo + new Vector3(Mathf.Cos(a), Mathf.Sin(a) * 0.8f, 0f) * r * Random.Range(0.7f, 1.1f);
+                float lf = Random.Range(0.22f, 0.32f);
+                bool add = i % 3 == 0;
+                f.Spawn(new UlFx.E
+                {
+                    sp = add ? Art.Disc : UlFx.Drop, blend = add ? UlFx.Blend.Add : UlFx.Blend.Alpha, follow = tf, off = p0, vel = (mo - p0) / lf, faceVel = true, rot = add ? 0f : -90f,
+                    stretch = 0.1f, size = size * Random.Range(0.7f, 1.2f) * (add ? 0.7f : 1f), start = 0.6f, pk = 1.1f, tPop = 0.06f, grow = -0.8f, endAt = 0.7f, c0 = add ? hot : light,
+                    c1 = body, life = lf, delay = dur * Mathf.Pow((float)i / n, 0.7f), order = order
+                });
+            }
+        }
+
+        /// <summary>Chớp tròn mềm ở điểm tụ ngay trước khi bung (không gai nhọn).</summary>
+        static void StPreFlash(UlFx f, Vector3 m, float H, Color lit, Color halo, int order)
+        {
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, pos = m, size = H * 1.0f, start = 0.6f, pk = 1.15f, tPop = 0.03f, grow = UlFx.Still, endAt = 0.45f, fadeEnd = true,
+                c0 = new Color(1f, 1f, 1f, 0.6f), life = 0.067f, order = order + 2
+            });
+            f.Glow(m, UlFx.A(lit, 0.38f), H * 1.9f, 0.12f, order + 1);
+            f.Glow(m, UlFx.A(halo, 0.28f), H * 3.6f, 0.18f, order);
+        }
+
+        /// <summary>Loé bung chung ở điểm phát: đĩa sáng mềm 1–2 khung, quầng cộng to lệch theo hướng, quầng sân loé.</summary>
+        static void StReleaseGlow(UlFx f, SynBody b, Vector3 m, float H, float ang, Color lit, Color ground, int bo)
+        {
+            f.Glow(m, UlFx.A(Color.white, 0.5f), H * 1.2f, 0.067f, bo + 14);
+            f.Glow(m + UlFx.Dir(ang) * H * 0.6f, UlFx.A(lit, 0.38f), H * 4.4f, 0.4f, bo + 3);
+            f.Spawn(new UlFx.E
+            {
+                sp = Art.Soft, blend = UlFx.Blend.Add, pos = new Vector3(m.x + H * 0.6f, b.Feet.y, 0f), size = H * 4f, thin = 0.4f, start = 0.6f, pk = 1.1f, tPop = 0.07f,
+                grow = 0.3f, endAt = 0.35f, endS = 1.1f, fadeEnd = true, c0 = UlFx.A(ground, 0.5f), life = 0.5f, order = -89, ground = true, under = true
+            });
+        }
+
+        /// <summary>Một khối nước liền (mask nón / luồng, gốc = miệng) chạy shader Water: mọc từ miệng, nảy vượt, trôi nhẹ theo hướng, tan noise.</summary>
+        static void StWJet(UlFx f, Sprite sp, Vector3 m, float ang, float len, float wid, UlPal pal, float life, int order, float drift, float disFrom)
+        {
+            float asp = sp.bounds.size.y / sp.bounds.size.x;
+            var d = UlFx.Dir(ang);
+            f.Spawn(new UlFx.E
+            {
+                sp = sp, blend = UlFx.Blend.Water, pal = pal, pos = m, vel = d * drift, drag = 3f, rot = ang, size = len, thin = wid / (len * asp), start = 0.3f, pk = 1.1f, tPop = 0.08f,
+                grow = 0.35f, endAt = 0.97f, endS = 1f, disFrom = disFrom, pulseA = 0.03f, pulseW = 30f, c0 = new Color(1f, 1f, 1f, 0.92f), life = life, order = order, flowDir = Vector2.right
+            });
+        }
+
+        /// <summary>Mảng bọt trắng bung toả từ p theo hướng ang (±spread), hãm, nở, tan — che mép khối nước.</summary>
+        static void StFoamBurst(UlFx f, Vector3 p, float H, int n, float ang, float spread, float spd, int order)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float a = ang + Random.Range(-spread, spread);
+                var e = GCE(GCPick("dust"), p, StFoam, H * Random.Range(0.45f, 0.75f), Random.Range(0.35f, 0.5f), order);
+                e.vel = UlFx.Dir(a) * H * spd * Random.Range(0.7f, 1.2f);
+                e.drag = 4f;
+                e.rot = a;
+                e.thin = 0.6f;
+                e.start = 0.5f;
+                e.pk = 1.15f;
+                e.tPop = 0.06f;
+                e.grow = 0.6f;
+                e.disFrom = 0.3f;
+                e.flowAmt = 0.25f;
+                e.dist = new Vector4(0.03f, 3f, 2.5f, 1.5f);
+                e.steps = new Vector4(0.25f, 0.5f, 0.8f, 0f);
+                GCShp(f, e, 0f);
+            }
+        }
+
+                /// <summary>Tụ: quầng sân sáng dần · cầu nước MỘT KHỐI chạy shader Water trước đầu vòi (lớp ngoài + lõi xoáy ngược + lớp cộng xoáy), lớn dần tới 1,5 thân ·
+        /// vũng nước loang dưới chân · giọt hút vào + trail nước xoắn ốc · bọt sủi trong cầu · chớp tròn mềm ngay trước khi bung.</summary>
+        static void StCharge(SynBody b, UlFx f, float rel, int bo)
+        {
+            var tf = b.transform;
+            float H = StH(b);
+            var tip = StOrbOff(H);
+            float D = H * 1.5f, life = rel + 0.03f;
+            StGroundGlow(f, tf, H, StWater.body, StRib.light, rel);
+            // vũng nước loang dưới chân (dưới quân)
+            f.Spawn(new UlFx.E
+            {
+                sp = UlFx.WaterPool, blend = UlFx.Blend.Water, pal = StPuddle, follow = tf, off = new Vector3(0.2f * H, 0f, 0f), size = H * 2.8f, thin = 0.8f, start = 0.3f, pk = 1f,
+                tPop = rel * 0.9f, grow = UlFx.Still, endAt = 0.95f, endS = 1f, disFrom = 0.9f, c0 = new Color(1f, 1f, 1f, 0.7f), life = rel + 0.15f, order = -88, ground = true, under = true,
+                flowDir = Vector2.right
+            });
+            StWOrb(f, tf, tip, D, life, bo + 7, StWater, 0.92f, 0f);
+            StWOrb(f, tf, tip, D * 0.64f, life, bo + 8, StRibLt, 0.7f, -200f);
+            BgOrbLayer(f, tf, tip, D * 1.02f, life, bo + 9, 150f, true, 0.15f, StRib);
+            StGlowGrow(f, tf, tip, H * 0.6f, D * 2f, UlFx.A(StRib.light, 0.3f), life, bo + 4);
+            StSuck(f, tf, tip, H * 2f, 36, rel * 0.85f, 0.22f * H, bo + 10, StRib.hot, StRib.light, StRib.body);
+            StSuckTrails(f, tf, tip, H, rel, bo);
+            for (int i = 0; i < 6; i++) // bọt sủi trong cầu
+            {
+                float dl = rel * (0.25f + 0.11f * i);
+                b.After(dl, () =>
+                {
+                    float h2 = StH(b);
+                    var p = b.Feet + StOrbOff(h2) + new Vector3(Random.Range(-0.3f, 0.3f), Random.Range(-0.35f, 0f), 0f) * h2;
+                    StBubble(f, p, h2 * Random.Range(0.12f, 0.2f), 0.3f, bo + 10, Vector3.up * h2 * Random.Range(1.2f, 2f));
+                });
+            }
+
+            b.After(rel - 0.07f, () => StPreFlash(f, b.Feet + StOrbOff(StH(b)), H, StRib.light, StRib.body, bo + 10));
+        }
+
+        static Sprite stTrailSp;
+
+        /// <summary>Mask một đốt trail nước: viên nang dẹt mép mềm, xám sáng ở trục giữa → tối ra mép (ramp 3 tông + sọc chảy dọc).</summary>
+        static Sprite StTrailSp
+        {
+            get
+            {
+                if (stTrailSp) return stTrailSp;
+                const int W = 128, Hh = 48;
+                var px = new Color32[W * Hh];
+                for (int y = 0; y < Hh; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W * 2f - 1f, v = (y + 0.5f) / Hh * 2f - 1f;
+                    float hw = Mathf.Sqrt(Mathf.Clamp01(1f - u * u)) * 0.9f;
+                    float r = Mathf.Abs(v) / Mathf.Max(hw, 1e-3f);
+                    float a = Mathf.Clamp01((1f - r) / 0.35f) * Mathf.Clamp01((1f - Mathf.Abs(u)) / 0.25f);
+                    byte g = (byte)(Mathf.Clamp01(1f - r * r * 0.75f) * 255f);
+                    px[y * W + x] = new Color32(g, g, g, (byte)(a * 255f));
+                }
+
+                var t = new Texture2D(W, Hh, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "UltCastStTrail" };
+                t.SetPixels32(px);
+                t.Apply(false, true);
+                return stTrailSp = Sprite.Create(t, new Rect(0, 0, W, Hh), new Vector2(0.5f, 0.5f), W);
+            }
+        }
+
+        /// <summary>Nước hút vào bằng TRAIL: mỗi dải là chuỗi đốt cùng quỹ đạo xoắn ốc nhưng trễ nhịp nhau → uốn cong đúng theo đường xoắn;
+        /// đầu dày sáng (+ lớp cộng), đuôi mảnh tan; mỗi đốt chạy shader Shape (sọc chảy dọc dải, méo, tan noise). Giọt + bọt bị cuốn theo đầu dải.</summary>
+        static void StSuckTrails(UlFx f, Transform tf, Vector3 tip, float H, float rel, int bo)
+        {
+            const int segs = 9;
+            const float gap = 0.015f, lf = 0.5f;
+            for (int w = 0; w < 2; w++)
+            for (int i = 0; i < 4; i++)
+            {
+                float d0 = rel * (0.04f + 0.4f * w) + i * 0.06f;
+                float a0 = i * 90f + w * 45f + Random.Range(-12f, 12f);
+                float r0 = H * Random.Range(1.9f, 2.3f), ow = Random.Range(560f, 640f);
+                bool front = i % 2 == 0;
+                for (int s = 0; s < segs; s++)
+                {
+                    float k = s / (float)(segs - 1); // 0 đầu → 1 đuôi
+                    var pal = s < 2 ? StRib : StWater;
+                    var e = new UlFx.E
+                    {
+                        sp = StTrailSp, blend = UlFx.Blend.Shape, pal = pal, follow = tf, off = tip, orbitR0 = r0, orbitR1 = 0.2f * H, orbitA0 = a0, orbitW = ow, orbitSquash = 0.7f,
+                        faceVel = true, rot = 22f, size = H * Mathf.Lerp(0.85f, 0.5f, k), thin = Mathf.Lerp(1.25f, 0.4f, k), start = 0.7f, pk = 1.08f, tPop = 0.06f, grow = -0.45f,
+                        endAt = 0.7f, endS = 0.2f, disFrom = Mathf.Lerp(0.75f, 0.35f, k), c0 = new Color(1f, 1f, 1f, Mathf.Lerp(1f, 0.75f, k)), life = lf, delay = d0 + s * gap,
+                        order = (front ? bo + 6 : bo + 3) - s / 3, edge = UlFx.A(StRib.hot, 1f), flowAmt = 0.3f, flow = new Vector4(-1f, 0f, 3f, 2f),
+                        dist = new Vector4(0.03f, 3f, 2.5f, 1.5f), streak = new Vector4(0.6f, 5f, 4f, 0.5f), steps = new Vector4(0.5f, 0.82f, 0.97f, 0f),
+                        erode = new Vector4(0.35f, 0.05f, 2.5f, 1.5f), erodeScale = 5f
+                    };
+                    f.Spawn(e);
+                    if (s != 0) continue;
+                    e.blend = UlFx.Blend.ShapeAdd; // đầu dải sáng
+                    e.pal = new UlPal { deep = StRib.body, body = StRib.light, light = StRib.hot, hot = Color.white };
+                    e.size *= 1.15f;
+                    e.c0 = new Color(1f, 1f, 1f, 0.3f);
+                    e.order += 1;
+                    f.Spawn(e);
+                    // giọt + bọt bị cuốn theo đầu dải
+                    f.Spawn(new UlFx.E
+                    {
+                        sp = i % 2 == 0 ? StRing() : UlFx.Drop, follow = tf, off = tip, orbitR0 = r0 * 1.08f, orbitR1 = 0.25f * H, orbitA0 = a0 + 14f, orbitW = ow, orbitSquash = 0.7f,
+                        faceVel = i % 2 != 0, rot = 90f, size = H * 0.16f, start = 0.6f, pk = 1.2f, tPop = 0.06f, grow = -0.8f, endAt = 0.7f, c0 = i % 2 == 0 ? StBub : StRib.light,
+                        c1 = i % 2 == 0 ? StBub : StRib.body, life = lf, delay = d0 + 0.03f, order = bo + 7
+                    });
+                }
+            }
+        }
+
+        // ---------- bung ----------
+
+        /// <summary>Muzzle: loé tròn mềm + quầng sân, cầu tụ vỡ thành nón nước MỘT KHỐI (shader Water) + quầng cộng chung, vòng sóng mảnh, bọt mép,
+        /// giọt + bong bóng văng.</summary>
+        static void StMuzzle(SynBody b, UlFx f, int bo)
+        {
+            float H = StH(b);
+            var m = b.Feet + StTipOff(H);
+            var mc = b.Feet + StOrbOff(H);
+            StReleaseGlow(f, b, mc, H, 0f, StRib.light, StRib.light, bo);
+            Fx.ScreenFlash(new Color(0.85f, 0.97f, 1f, 0.2f), 0.045f);
+            StWBurst(f, mc, H * 1.4f, H * 1.75f, 0.16f, bo + 9, StWater);
+            float len = H * 2.7f, wid = H * 2.3f;
+            StWJet(f, StJetSp, m, 0f, len, wid, StWater, 0.38f, bo + 11, H * 1.2f, 0.35f);
+            BgStreamGlow(f, m, m + Vector3.right * len, wid * 1.1f, UlFx.A(StRib.light, 0.35f), 0.4f, bo + 12, 0f);
+            f.RingShp(m + Vector3.right * H * 0.3f, StRib, H * 0.5f, H * 1.9f, 0.3f, bo + 6, 0.02f, false, false, 0.5f, 0.3f);
+            StFoamBurst(f, m + Vector3.right * H * 1.6f, H, 4, 0f, 35f, 4f, bo + 13);
+            for (int i = 0; i < 8; i++) StBubble(f, m, H * Random.Range(0.15f, 0.26f), Random.Range(0.35f, 0.5f), bo + 13, UlFx.Dir(Random.Range(-50f, 50f)) * H * Random.Range(3f, 6f));
+            GCDrops(f, m, StFoam, 12, 7f * H, 0.2f * H, bo + 13, 0.6f, 0.3f, 0f, 110f, 0f);
+            UlFx.Shake(0.3f);
+        }
+    }
+
+    public partial class FxHost
+    {
+        /// <summary>Nước flipbook của đại chiêu — chạy material nước đã duyệt (VfxCore/FX/CelParticle: nước trong, mọc từ đáy, méo chảy, tan noise mép sáng)
+        /// qua PfSheetFx. kind: splash (toé vương miện) · burst (khối nước bùng) · geyser · geyser2 (cột nước). feet = đáy hình (world), worldW = bề ngang world.</summary>
+        public static bool StWaterFx(string kind, Vector3 feet, float worldW, float life, float delay, bool flip, int orderAdd = 0)
+        {
+            if (!I || !I.root) return false;
+            Sprite[] fr;
+            float dis;
+            switch (kind)
+            {
+                case "burst": fr = PfSheet("vfx_unit_burst_4x3", 4, 3, 8, 0.22f); dis = 0.6f; break;
+                case "geyser": fr = PfSheet("vfx_unit_geyser_6x5", 6, 5, 28, 0.02f); dis = 0.75f; break;
+                case "geyser2": fr = PfSheet("vfx_unit_geyser2_6x4", 6, 4, 22, 0.02f); dis = 0.78f; break;
+                default: fr = WalrusSplashF; dis = 0.58f; break;
+            }
+
+            I.PfSheetFx(fr, WalrusWater, feet, worldW / Mathf.Max(0.01f, I.root.lossyScale.x), life, 0.14f, dis, OFx - 1 + orderAdd, true, 0f, flip, 0.022f, delay);
+            return true;
+        }
+    }
+}

@@ -1,0 +1,1257 @@
+using System.Collections.Generic;
+using GameCore;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx
+{
+    /// <summary>Bảng 4 tông cho bộ FxKit2: deep = đế alpha / mép trong · body = thân · light = sáng · hot = highlight trắng. Đổi ngầm từ UlPal;
+    /// KaPal / PfPal (riêng FxHost) đổi bằng FxHost.FkOf. Có sẵn màu nước theo món.</summary>
+    public struct FkPal
+    {
+        public Color deep, body, light, hot;
+
+        public FkPal(Color deep, Color body, Color light, Color hot)
+        {
+            this.deep = deep;
+            this.body = body;
+            this.light = light;
+            this.hot = hot;
+        }
+
+        public FkPal(string deep, string body, string light, string hot = "#FFFFFF") : this(UlFx.Hex(deep), UlFx.Hex(body), UlFx.Hex(light), UlFx.Hex(hot))
+        {
+        }
+
+        public static implicit operator FkPal(UlPal p) => new FkPal(p.deep, p.body, p.light, p.hot);
+
+        // nước theo món (3 tông + trắng) — thân trong, mép trong sâu, rim / gạch sáng trắng
+        public static readonly FkPal Water = new FkPal("#2E86D6", "#5CBDF4", "#B2EAFF");     // nước / soda xanh
+        public static readonly FkPal Soda = new FkPal("#2FA6C9", "#6FDCEB", "#C8F8FF");      // soda xanh ngọc
+        public static readonly FkPal Melon = new FkPal("#E04C78", "#FF8EAA", "#FFD3DE");     // nước dưa hồng
+        public static readonly FkPal Cane = new FkPal("#8EA834", "#CFD964", "#F3F6B4");      // nước mía vàng lục
+        public static readonly FkPal Kiwi = new FkPal("#4A9636", "#8BCB4C", "#D3F29C");      // nước kiwi lục
+        public static readonly FkPal Pine = new FkPal("#DE9A1E", "#FFD045", "#FFF1A6");      // nước dứa vàng
+        public static readonly FkPal HealWarm = new FkPal("#62B850", "#B6EC72", "#FFF4C2");  // hồi: lục ấm → kem
+        public static readonly FkPal Earth = new FkPal("#7E5A40", "#C49C78", "#EEDCBF");     // bụi đất
+    }
+
+    /// <summary>Bộ FX chung đợt 2 (tiền tố Fk): (1) họ vòng toả đa dạng — mỗi chất liệu / vai một kiểu, nằm mặt
+    /// sân elip, nở out-cubic chậm dần, dày → mỏng, chạm max là tan dọc vành (FkRingHeal mềm có lá / ✦ · FkRingWater vành nước lổm nhổm đứt cung ·
+    /// FkRingDust cụm bụi + mảnh đá · FkRingShock sóng mảnh tán sắc · FkRingPetal vòng hình chủ đề xoay rồi bung · FkRingSpiral cung xoáy); (2) FkWaterBurst
+    /// nước nổ toả theo ref (gom → gai cộng sáng dẹt theo sân → vương miện lưỡi nước → giọt bay có bóng → vành loang); (3) FkSparkle / FkSparkleRise lấp
+    /// lánh tự nhiên (cỡ / tốc / trễ / hướng lệch, hãm + rơi khác nhau, nháy lệch pha).
+    /// Vòng chạy shader VfxCore/FX/Ring (FX_SH_Ring), lưỡi / giọt / bụi / mảnh chạy VfxCore/FX/Shape trên hình vẽ code. Cỡ theo đơn vị sân (× root.lossyScale
+    /// như GkRing), vị trí world. Mọi lớp là SpriteRenderer mượn pool (RentSr / ReturnSr) bước trong FkRun — không tạo GameObject, không closure mỗi cú.</summary>
+    public partial class FxHost
+    {
+        // ---------------- bảng màu ----------------
+
+        static FkPal FkOf(KaPal c) => new FkPal(c.edge, c.body, c.light, Color.white);
+
+        static FkPal FkOf(PfPal c) => new FkPal(c.deep, c.body, c.light, Color.white);
+
+        /// <summary>Độ dẹt nhìn thấy của lớp nằm sân (cao / rộng) — khớp KaFloorFlat.</summary>
+        const float FkFlat = 0.5f;
+
+        static float FkK => I ? I.root.lossyScale.x : 1f;
+
+        static Color FkA(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+        /// <summary>Đế alpha của ✦: màu sâu lùi 40 % về thân — deep sẫm của món (sô-cô-la, nâu cháy) thành chấm đen trên nền sáng.</summary>
+        static Color FkDeepSoft(FkPal c) => Color.Lerp(c.deep, c.body, 0.4f);
+
+        /// <summary>Điểm trên mặt sân quanh tâm: góc a (độ, 0 = phải, 90 = vào sâu), bán kính r (world) — elip phối cảnh như lớp nằm sân.</summary>
+        static Vector3 FkGround(float aDeg, float r)
+        {
+            float a = aDeg * Mathf.Deg2Rad;
+            return FxDepth.GroundRot * new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * FkFlat * FxDepth.GroundFlat, 0f);
+        }
+
+        // ---------------- vòng toả ----------------
+
+        /// <summary>Vòng HỒI mềm: dải sáng gradient không nét cứng (đế alpha thân + lớp cộng sáng), mép tan noise trôi, vòng vọng nhỏ trễ 0,12 s, quầng sân ấm;
+        /// lá (leaf, mặc định lá nhọn) + ✦ trôi dọc vành theo vòng nở rồi tách bay lên lắc lư. r = bán kính cuối (đơn vị sân).</summary>
+        public static void FkRingHeal(Vector3 feet, FkPal c, float r, float life = 0.95f, float delay = 0f, Sprite leaf = null, int nLeaf = 5)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            var warm = new FkPal(c.deep, c.body, c.light, c.hot);
+            FkRing(RHeal, feet, warm, R * 0.16f, R, R * 0.46f, R * 0.12f, life, delay, ODecal + 1, false, 0.72f, 0.42f);
+            FkRing(RHeal, feet, warm, R * 0.15f, R * 0.97f, R * 0.3f, R * 0.06f, life, delay, ODecal + 2, true, 0.6f, 0.45f);
+            // vòng vọng phía trong: trễ, nhỏ, mảnh, tan sớm
+            FkRing(RHeal, feet, warm, R * 0.1f, R * 0.6f, R * 0.24f, R * 0.05f, life * 0.75f, delay + 0.12f, ODecal + 2, true, 0.6f, 0.3f);
+            var g = FkPlain(Art.Soft, Art.Additive, ODecal + 1, FkA(c.light, 0.26f), R * 1.2f, life * 0.7f, delay);
+            g.ground = true;
+            g.thin = FkFlat;
+            g.s0 = R * 0.6f;
+            g.tPk = life * 0.25f;
+            g.grow = 0.4f;
+            g.endAt = 0.5f;
+            g.endS = 1f;
+            g.fadeAt = 0.3f;
+
+            var sp = leaf ? leaf : PfLeaf;
+            float a0 = Random.Range(0f, 360f);
+            for (int i = 0; i < nLeaf; i++)
+            {
+                float a = a0 + i * 360f / nLeaf + Random.Range(-22f, 22f);
+                float sz = R * (i % 3 == 0 ? 0.26f : i % 3 == 1 ? 0.18f : 0.13f) * Random.Range(0.85f, 1.15f);
+                float lf = life * Random.Range(1.0f, 1.35f);
+                var it = FkPlain(sp, null, OFx - 1, FkA(i % 2 == 0 ? c.body : c.light, 1f), sz, lf, delay + Random.Range(0.02f, 0.12f));
+                FkOrbit(it, feet, a, Random.Range(50f, 120f) * (i % 2 == 0 ? 1f : -1f), R * 0.2f, R * 0.92f, R * Random.Range(1.0f, 1.2f), Random.Range(0.32f, 0.5f),
+                    R * Random.Range(0.7f, 1.3f), false);
+                it.oSway = R * 0.12f;
+                it.oSwW = Random.Range(5f, 9f);
+                it.rot = Random.Range(0f, 360f);
+                it.spin = Random.Range(-160f, 160f);
+                it.endAt = Random.Range(0.62f, 0.78f);
+                it.fadeAt = 0.75f;
+                FkBack(it, sp, FkA(c.deep, 0.85f), 1.22f, OFx - 2);
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                float a = a0 + 60f + i * 120f + Random.Range(-30f, 30f);
+                float sz = R * (i == 0 ? 0.22f : 0.13f);
+                var it = FkPlain(SealStar, Art.Additive, OFx + 1, FkA(i == 0 ? c.hot : c.light, 0.95f), sz, life * Random.Range(0.8f, 1.1f),
+                    delay + Random.Range(0.05f, 0.18f));
+                FkOrbit(it, feet, a, Random.Range(-80f, 80f), R * 0.3f, R * 0.95f, R * 1.05f, Random.Range(0.4f, 0.55f), R * Random.Range(0.6f, 1.1f), false);
+                it.flA = 0.35f;
+                it.flW = Random.Range(18f, 30f);
+                it.flP = Random.Range(0f, 6.28f);
+                it.endAt = 0.6f;
+                FkBack(it, SealStar, FkA(c.deep, 0.7f), 1.3f, OFx);
+            }
+        }
+
+        /// <summary>Vành NƯỚC loang (ref nước toả): vành lổm nhổm dày mỏng không đều, mép ngoài gợn, 3 gợn đồng tâm khác tốc phía trong, lòng vũng trong đậm
+        /// dần về tâm, màu đi từ sáng sang thân, cuối đời ăn mòn đứt thành cung; bong bóng nổ lách tách trên sân + vết ướt tan sau cùng.</summary>
+        public static void FkRingWater(Vector3 feet, FkPal c, float r, float life = 1.05f, float delay = 0f, bool bubbles = true)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            var it = FkRing(RWater, feet, c, R * 0.22f, R, R * 0.34f, R * 0.11f, life, delay, ODecal + 2, false, 1f, 0.5f);
+            if (it != null)
+            {
+                it.ripF = new Vector4(0.74f, 0.5f, 0.28f, 0.035f);
+                it.pool = 0.42f;
+                it.lightEarly = true;
+            }
+
+            var st = FkPlain(Art.Soft, null, ODecal + 1, FkA(c.deep, 0.16f), R * 2.3f, life + 0.4f, delay);
+            st.ground = true;
+            st.thin = FkFlat;
+            st.s0 = R * 0.8f;
+            st.tPk = life * 0.5f;
+            st.endAt = 0.55f;
+            st.endS = 1.05f;
+            st.fadeAt = 0.45f;
+            if (!bubbles) return;
+            int nb = Mathf.Clamp(Mathf.RoundToInt(r * 4f), 4, 9);
+            for (int i = 0; i < nb; i++)
+            {
+                float a = Random.Range(0f, 360f), rr = R * Mathf.Sqrt(Random.Range(0.12f, 1f));
+                float sz = R * Random.Range(0.14f, 0.26f);
+                float bl = Random.Range(0.3f, 0.45f);
+                var b = FkPlain(FkBubble, null, OFx - 4, FkA(c.hot, 0.95f), sz, bl, delay + life * Random.Range(0.25f, 0.8f));
+                b.p = feet + FkGround(a, rr) + Vector3.up * sz * 0.35f; // vòm bóng ngồi trên mặt nước
+                b.thin = 0.86f;
+                b.s0 = sz * 0.25f;
+                b.tPk = bl * 0.55f;     // phồng chậm
+                b.endAt = 0.78f;
+                b.endS = 1.7f;          // nổ: bung to 2 khung rồi mất
+                b.fadeAt = 0.8f;
+                FkBack(b, FkBubble, FkA(c.deep, 0.75f), 1.08f, OFx - 5);
+            }
+        }
+
+        /// <summary>Vòng BỤI ĐẤT cho đập đất: cụm bụi rời 3 cỡ (khoảng cách so le, có khe) trượt ra theo vành + bốc lên rồi tan noise, mảnh đá văng vồng có bóng,
+        /// vết đất sẫm nằm sân. Không nét vòng liền. n = số cụm bụi.</summary>
+        public static void FkRingDust(Vector3 feet, FkPal c, float r, float life = 0.8f, float delay = 0f, int n = 12)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            var sc = FkPlain(Art.Soft, null, ODecal + 1, FkA(c.deep, 0.3f), R * 2f, life * 1.1f, delay);
+            sc.ground = true;
+            sc.thin = FkFlat;
+            sc.s0 = R * 0.6f;
+            sc.tPk = 0.12f;
+            sc.endAt = 0.5f;
+            sc.endS = 1.1f;
+            sc.fadeAt = 0.4f;
+            float a0 = Random.Range(0f, 360f), acc = 0f;
+            float[] tier = { 1f, 0.45f, 0.7f, 0.4f, 0.85f, 0.5f, 0.6f };
+            var puffPal = new FkPal(c.body, c.light, Color.Lerp(c.light, Color.white, 0.55f), Color.white); // bụi: sáng hơn đất một bậc
+            for (int i = 0; i < n; i++)
+            {
+                acc += 360f / n * Random.Range(0.55f, 1.45f); // khoảng so le, có khe
+                float a = a0 + acc;
+                float sz = R * 0.62f * tier[i % tier.Length] * Random.Range(0.85f, 1.15f);
+                bool front = Mathf.Sin(a * Mathf.Deg2Rad) < 0f;
+                var it = FkShape(FkPuff, front ? OFx - 3 : Order.Monster - 4, puffPal, sz, life * Random.Range(0.65f, 1f), delay + Random.Range(0f, 0.06f));
+                FkOrbit(it, feet, a, 0f, R * 0.28f, R * Random.Range(0.8f, 1.05f), R * 1.1f, 0.6f, R * Random.Range(0.3f, 0.7f), false);
+                it.s0 = sz * 0.4f;
+                it.tPk = 0.1f;
+                it.grow = 0.8f;
+                it.endAt = 0.7f;
+                it.endS = 0.8f;
+                it.disFrom = Random.Range(0.4f, 0.6f);
+                it.edge = c.light;
+                it.rot = Random.Range(-15f, 15f);
+                it.steps = new Vector4(0.6f, 0.84f, 0.95f, 0f);
+            }
+
+            int nc = Mathf.Max(4, n / 2);
+            for (int i = 0; i < nc; i++)
+            {
+                float a = a0 + i * 360f / nc + Random.Range(-20f, 20f);
+                float sz = R * (i % 3 == 0 ? 0.17f : i % 3 == 1 ? 0.11f : 0.08f);
+                var ch = FkShape(FkChip, OFx - 2, c, sz, 0.9f, delay + Random.Range(0f, 0.04f));
+                FkBall(ch, feet + FkGround(a, R * 0.3f), FkGround(a, R * Random.Range(1.4f, 2.6f)), R * Random.Range(2.6f, 4.6f), R * 16f, c, 0);
+                ch.spin = Random.Range(-600f, 600f);
+                ch.rot = Random.Range(0f, 360f);
+                ch.endAt = 0.8f;
+                ch.endS = 0.6f;
+                ch.disFrom = 0.95f;
+                ch.steps = new Vector4(0.45f, 0.7f, 0.86f, 0f);
+                ch.edge = c.deep;
+            }
+        }
+
+        /// <summary>Vòng SÓNG năng lượng mảnh: mép trước sắc, đuôi trong mềm, tán sắc nhẹ 3 kênh, có chỗ đứt, nhấp nháy; đế alpha màu sâu + lớp cộng — rất nhanh.
+        /// ground = nằm sân (elip), false = đứng quanh điểm trúng.</summary>
+        public static void FkRingShock(Vector3 p, FkPal c, float r, float life = 0.28f, float delay = 0f, bool ground = true)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            int o = ground ? ODecal + 2 : OFx + 3;
+            var b = FkRing(RShock, p, c, R * 0.22f, R, R * 0.2f, R * 0.05f, life, delay, o, false, 0.55f, 0.55f);
+            var a = FkRing(RShock, p, c, R * 0.22f, R, R * 0.12f, R * 0.025f, life, delay, o + 1, true, 1f, 0.55f);
+            if (!ground)
+            {
+                if (b != null)
+                {
+                    b.ground = false;
+                    b.thin = 1f;
+                }
+
+                if (a != null)
+                {
+                    a.ground = false;
+                    a.thin = 1f;
+                }
+            }
+        }
+
+        /// <summary>Vòng HÌNH CHỦ ĐỀ: n hình (petal — cánh hoa, lá, kẹo, món…) xếp elip quanh chân, xoay trong mặt sân, rồi bung ra ngoài vồng lên, tự xoay,
+        /// co + mờ lệch nhịp. Có bóng viền màu sâu phía sau mỗi hình.</summary>
+        public static void FkRingPetal(Vector3 feet, FkPal c, Sprite petal, float r, int n = 8, float life = 1f, float delay = 0f, float spinDeg = 140f)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            var sp = petal ? petal : PfLeaf;
+            float a0 = Random.Range(0f, 360f);
+            for (int i = 0; i < n; i++)
+            {
+                float a = a0 + i * 360f / n + Random.Range(-10f, 10f);
+                float sz = R * 0.34f * (i % 3 == 0 ? 1.15f : i % 3 == 1 ? 0.85f : 0.7f);
+                var it = FkPlain(sp, null, OFx - 1, FkA(i % 2 == 0 ? c.body : c.light, 1f), sz, life * Random.Range(0.85f, 1.1f), delay + i * 0.022f);
+                FkOrbit(it, feet, a, spinDeg, R * 0.38f, R * 0.5f, R * Random.Range(0.95f, 1.25f), Random.Range(0.42f, 0.52f), R * Random.Range(0.25f, 0.55f), true);
+                it.s0 = 0f;
+                it.tPk = 0.1f;
+                it.rot = a + 90f;
+                it.spin = spinDeg * 0.6f + Random.Range(-90f, 90f);
+                it.endAt = Random.Range(0.62f, 0.8f);
+                it.fadeAt = 0.8f;
+                it.depthSort = true;
+                FkBack(it, sp, FkA(c.deep, 0.9f), 1.2f, OFx - 2);
+            }
+
+            FkRingShock(feet, c, r * 1.05f, 0.3f, delay + life * 0.45f);
+        }
+
+        /// <summary>Cung XOÁY không khép (chiêu xoáy): arms cung, đầu dày nóng → đuôi mảnh sâu, xoắn theo bán kính, quay dir (±1) rồi nở + tan đuôi trước.</summary>
+        public static void FkRingSpiral(Vector3 feet, FkPal c, float r, float life = 0.6f, float delay = 0f, int arms = 3, float dir = 1f)
+        {
+            if (!I) return;
+            float R = r * FkK;
+            for (int k = 0; k < 2; k++)
+            {
+                var it = FkRing(RSpiral, feet, c, R * 0.35f, R, R * (k == 0 ? 0.24f : 0.15f), R * 0.05f, life, delay, ODecal + 1 + k, k == 1, k == 0 ? 0.75f : 0.9f, 0.55f);
+                if (it == null) continue;
+                it.spiral = new Vector4(arms, 1.1f * dir, Random.value, 0.7f);
+                it.spiralTurns = -0.75f * dir;
+            }
+        }
+
+        // ---------------- nước nổ toả ----------------
+
+        /// <summary>Kiểu cú toé của FkWaterBurst: Code = vương miện một tấm liền vẽ code (thành sau + thành trước) — bản đã duyệt · Hydra / Lib = 2
+        /// phương án thử (hoạt hoạ hydra · texture thư viện); texture của 2 kiểu này đã gỡ khỏi Resources nên gọi chúng sẽ rơi về Code.</summary>
+        public const int FkWaterHydra = 0, FkWaterCode = 1, FkWaterLib = 2;
+
+        /// <summary>Kiểu mặc định khi không truyền style.</summary>
+        public const int FkWaterDefault = FkWaterCode;
+
+        /// <summary>Nước NỔ TOẢ theo ref (≈ 1,4 s): gom 0,07 s → gai cộng sáng dẹt theo sân (dài ngắn lệch, tán sắc) 2–8 khung → vương miện nước
+        /// (TẤM NƯỚC LIỀN cong toé ra ngoài, mép gợn thành lưỡi tròn, ngọn tách giọt tròn, rồi sụp xuống loang ra — theo style) → giọt tròn 3 cỡ bay vồng
+        /// có bóng, chạm sân toé nhỏ → FkRingWater loang + vết ướt. size: 1 = đòn thường, 1,6–2 = chiêu nộ. Màu theo c (ramp 4 tông trên hình xám).</summary>
+        public static void FkWaterBurst(Vector3 feet, FkPal c, float size = 1f, float delay = 0f, int style = FkWaterDefault)
+        {
+            if (!I) return;
+            float S = size * FkK;
+            bool big = size >= 1.4f;
+            // 1. gom: vài giọt lao vào tâm + chấm sâu
+            for (int i = 0; i < 5; i++)
+            {
+                float a = Random.Range(0f, 360f);
+                var from = feet + FkGround(a, S * Random.Range(0.55f, 0.8f)) + Vector3.up * S * Random.Range(0.05f, 0.35f);
+                var d = FkShape(FkDrop, OFx + 1, c, S * Random.Range(0.08f, 0.13f), 0.08f, delay);
+                d.p = from;
+                d.v = (feet + Vector3.up * S * 0.15f - from) / 0.075f;
+                d.align = true;
+                d.stretch = 0.02f / Mathf.Max(0.01f, S);
+                d.endAt = 0.5f;
+                d.disFrom = 1f;
+                d.steps = DropSteps;
+            }
+
+            var dot = FkPlain(Art.Disc, null, ODecal + 3, FkA(c.deep, 0.6f), S * 0.4f, 0.1f, delay + 0.02f);
+            dot.p = feet;
+            dot.ground = true;
+            dot.thin = FkFlat;
+            dot.endAt = 0.5f;
+
+            // 2. gai cộng sáng dẹt theo sân + tán sắc + loé trắng 1–2 khung
+            float d1 = delay + 0.07f, rot = Random.Range(-15f, 15f), sp = S * (big ? 3.4f : 2.9f);
+            var at = feet + Vector3.up * S * 0.12f;
+            FkSpikeLayer(at, null, FkA(c.body, 0.55f), sp * 1.06f, rot, 0.16f, d1, OFx + 2);
+            FkSpikeLayer(at + Vector3.left * S * 0.05f, Art.Additive, new Color(1f, 0.45f, 0.62f, 0.4f), sp * 1.02f, rot + 2f, 0.11f, d1, OFx + 3);
+            FkSpikeLayer(at + Vector3.right * S * 0.05f, Art.Additive, new Color(0.35f, 0.95f, 1f, 0.45f), sp * 1.02f, rot - 2f, 0.11f, d1, OFx + 3);
+            FkSpikeLayer(at, Art.Additive, FkA(c.light, 0.95f), sp, rot, 0.14f, d1, OFx + 4);
+            var core = FkPlain(Art.Soft, Art.Additive, OFx + 5, FkA(c.hot, 0.85f), S * 1.05f, 0.12f, d1);
+            core.p = at;
+            core.thin = 0.6f;
+            core.tPk = 0.025f;
+            core.endAt = 0.3f;
+            var fl = FkPlain(Art.Soft, Art.Additive, OFx + 6, new Color(1f, 1f, 1f, 0.6f), S * 1.4f, 2f / 60f, d1);
+            fl.p = at;
+            fl.thin = 0.55f;
+            fl.tPk = 0.001f;
+            fl.endAt = 1f;
+
+            // 3. vương miện nước theo kiểu
+            float d2 = delay + 0.08f;
+            float ringAt = 0.11f;
+            int nd = big ? 12 : 8;
+            if (style == FkWaterHydra && FkSheetOk("vfx_fk_wsplash_8x4", 8, 4, 32, 0.2f))
+            {
+                // chuỗi toé hydra: vương miện → ngọn tách giọt → sụp → vành loang (đã có trong khung) — mọc từ đáy + nảy giãn + tan noise cuối
+                var w = FkFlip(FkSheet("vfx_fk_wsplash_8x4", 8, 4, 32, 0.2f), feet, OFx + 1, c, S * 4.2f, 0.95f, d2);
+                w.appT = 0.08f;
+                w.disFrom = 0.66f;
+                ringAt = 0.42f; // vành shader nối tiếp khi vành trong khung đã loang
+                nd = big ? 6 : 3;
+            }
+            else if (style == FkWaterLib && FkSheetOk("vfx_fk_lgsplash_4x4", 4, 4, 13, 0.04f))
+            {
+                // toé nằm sân 2 lớp (trước + sau lật, lệch nhịp) cho tròn vành + vương miện giọt mưa ở giữa
+                var f = FkFlip(FkSheet("vfx_fk_lgsplash_4x4", 4, 4, 13, 0.04f), feet + FkGround(-90f, S * 0.08f), OFx + 1, c, S * 2.6f, 0.62f, d2);
+                f.disFrom = 0.7f;
+                var b = FkFlip(FkSheet("vfx_fk_lgsplash_4x4", 4, 4, 13, 0.04f), feet + FkGround(90f, S * 0.18f), Order.Monster - 4, c, S * 2.1f, 0.6f, d2 + 0.04f);
+                b.flip = true;
+                b.disFrom = 0.7f;
+                var r = FkFlip(FkSheet("vfx_fk_lrain_3x3", 3, 3, 9, 0.19f), feet, OFx + 2, c, S * 1.7f, 0.6f, d2 + 0.01f);
+                r.disFrom = 0.75f;
+            }
+            else
+            {
+                // vẽ code: thành sau (sau quân) + thành trước (trước quân) cùng nhịp — một tấm liền mép gợn
+                // chiêu nộ (size lớn): vương miện to + cao hơn so với vành, sống lâu hơn một nhịp (gần cỡ ref)
+                float cw = S * (big ? 3.4f : 3.2f), cl = big ? 0.8f : 0.7f;
+                var b = FkFlip(FkSheet("vfx_fk_crownb_4x3", 4, 3, 12, 0.255f), feet, Order.Monster - 4, c, cw, cl, d2);
+                var f = FkFlip(FkSheet("vfx_fk_crownf_4x3", 4, 3, 12, 0.255f), feet, OFx + 1, c, cw, cl, d2);
+                if (b != FkDummy)
+                {
+                    b.disFrom = 0.8f;
+                    if (big) b.thin = 1.06f; // cao hơn chút
+                }
+
+                if (f != FkDummy)
+                {
+                    f.disFrom = 0.8f;
+                    if (big) f.thin = 1.06f;
+                    f.orderLate = Order.Monster - 4; // sụp thành vành loang thì xuống dưới quân — không che chân quái
+                    f.lateAt = 0.55f;
+                }
+            }
+
+            // 4. giọt tròn 3 cỡ bay vồng có bóng (to chậm thấp, nhỏ nhanh cao), chạm sân toé nhỏ
+            float d3 = delay + 0.1f, b0 = Random.Range(0f, 360f);
+            for (int i = 0; i < nd; i++)
+            {
+                int tier = i % 7 == 0 ? 0 : i % 7 < 3 ? 1 : 2;
+                float sz = S * (tier == 0 ? 0.3f : tier == 1 ? 0.2f : 0.13f) * Random.Range(0.85f, 1.15f);
+                float a = b0 + i * 360f / nd + Random.Range(-25f, 25f);
+                float spd = S * (tier == 0 ? Random.Range(1.3f, 2f) : tier == 1 ? Random.Range(1.8f, 2.8f) : Random.Range(2.2f, 3.6f)) * (big ? 1.25f : 1f);
+                var dr = FkShape(FkDrop, OFx + 2, c, sz, 1.4f, d3 + Random.Range(0f, 0.08f));
+                FkBall(dr, feet + FkGround(a, S * 0.3f) + Vector3.up * S * 0.35f, FkGround(a, spd), S * Random.Range(3f, 5f) * (tier == 2 ? 1.1f : 0.9f), S * 17f, c, 1);
+                dr.align = true;
+                dr.stretch = 0.012f / Mathf.Max(0.01f, S); // giọt tròn, chỉ kéo nhẹ theo tốc
+                dr.steps = DropSteps;
+                dr.disFrom = 1f;
+                dr.endAt = 1f;
+                dr.s0 = sz * 0.5f;
+                dr.tPk = 0.05f;
+            }
+
+            // 5. vành nước loang + vết ướt
+            FkRingWater(feet, c, 1.55f * size, big ? 1.3f : 1.1f, delay + ringAt);
+        }
+
+        static readonly Vector4 DropSteps = new Vector4(0.6f, 0.82f, 0.95f, 0f);
+        static readonly Vector4 SheetSteps = new Vector4(0.6f, 0.8f, 0.94f, 0f);
+
+        static Sprite[] FkSheet(string name, int cols, int rows, int n, float pivotY) => PfSheet(name, cols, rows, n, pivotY);
+
+        static bool FkSheetOk(string name, int cols, int rows, int n, float pivotY)
+        {
+            var f = FkSheet(name, cols, rows, n, pivotY);
+            return f != null && f.Length > 0 && f[0];
+        }
+
+        /// <summary>Flipbook xám chạy VfxCore/FX/Shape tô 4 tông theo pal: khung lật theo đời, nảy giãn kiểu nước phun lúc mọc, tan noise mép sáng cuối đời.
+        /// width = bề ngang khung (world), gốc ở pivot của sheet (đáy hình).</summary>
+        static FkIt FkFlip(Sprite[] frames, Vector3 p, int order, FkPal c, float width, float life, float delay)
+        {
+            if (frames == null || frames.Length == 0 || !frames[0]) return FkDummy;
+            var it = FkShape(frames[0], order, c, width, life, delay);
+            if (it == FkDummy) return it;
+            it.frames = frames;
+            it.p = p;
+            it.s0 = it.sPk * 0.82f;
+            it.tPk = 0.09f;
+            it.grow = 0.05f;
+            it.endAt = 1f;
+            it.endS = 1f;
+            it.steps = SheetSteps;
+            it.edge = c.light;
+            it.flowAmt = 0.05f;
+            it.squash = false;
+            it.appDir = Vector2.up;
+            return it;
+        }
+
+        static void FkSpikeLayer(Vector3 p, Material mat, Color c, float size, float rot, float life, float delay, int order)
+        {
+            var s = FkPlain(FkSpikes, mat, order, c, size, life, delay);
+            s.p = p;
+            s.rot = rot;
+            s.thin = 0.36f; // dẹt theo mặt sân
+            s.s0 = size * 0.35f;
+            s.tPk = 0.035f;
+            s.grow = 0.6f;
+            s.endAt = 0.3f;
+            s.endS = 0.55f;
+            s.fadeAt = 0.4f;
+        }
+
+        // ---------------- lấp lánh tự nhiên ----------------
+
+        /// <summary>✦ bay ra TỰ NHIÊN: 1–2 hạt to + vài vừa + nhiều nhỏ; tốc lệch mạnh (đa số chậm, vài hạt rất nhanh), trễ 0–0,12 s lệch, hướng theo nón
+        /// quanh dir (null = bán cầu trên nghiêng ngẫu nhiên) dồn về giữa nón, hãm + rơi khác nhau, nháy co giãn lệch pha, tan ở thời điểm khác nhau.
+        /// Mỗi hạt: đế alpha màu sâu / thân phía sau + ✦ cộng sáng; hạt to thêm quầng mềm.</summary>
+        public static void FkSparkle(Vector3 p, FkPal c, int n = 9, float power = 1f, Vector2? dir = null, float delay = 0f)
+        {
+            if (!I) return;
+            float K = FkK, pw = Mathf.Sqrt(Mathf.Max(0.2f, power));
+            float baseAng = dir.HasValue ? Mathf.Atan2(dir.Value.y, dir.Value.x) * Mathf.Rad2Deg : 90f + Random.Range(-28f, 28f);
+            float cone = dir.HasValue ? 55f : 92f;
+            int nBig = n >= 8 ? 2 : 1, nMed = Mathf.Max(1, Mathf.RoundToInt(n * 0.3f));
+            for (int i = 0; i < n; i++)
+            {
+                int tier = i < nBig ? 0 : i < nBig + nMed ? 1 : 2;
+                float sz = K * pw * (tier == 0 ? 0.62f : tier == 1 ? 0.38f : 0.21f) * Random.Range(0.8f, 1.2f);
+                float ang = baseAng + cone * (Random.value + Random.value - 1f);
+                float sk = Mathf.Pow(Random.value, 1.6f);
+                float spd = K * power * (tier == 0 ? Random.Range(3.2f, 5f) : tier == 1 ? Mathf.Lerp(4.5f, 11f, sk) : Mathf.Lerp(3.5f, 16f, sk));
+                float life = tier == 0 ? Random.Range(0.55f, 0.78f) : tier == 1 ? Random.Range(0.36f, 0.6f) : Random.Range(0.2f, 0.5f);
+                float dl = delay + (tier == 0 ? Random.Range(0f, 0.03f) : 0.12f * Mathf.Pow(Random.value, 1.4f));
+                var v = new Vector3(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad), 0f) * spd;
+                float drag = Random.Range(2.8f, 6.5f), grav = K * (tier == 0 ? Random.Range(0.3f, 1.2f) : Random.Range(1f, 5f));
+                var col = tier == 0 ? c.hot : Random.value < 0.5f ? c.light : Random.value < 0.6f ? c.hot : c.body;
+                var it = FkPlain(SealStar, Art.Additive, OFx + 6, FkA(col, 0.95f), sz, life, dl);
+                FkSparkMotion(it, p, v, drag, grav, Random.Range(-12f, 12f));
+                FkBack(it, SealStar, FkA(tier == 2 && Random.value < 0.4f ? c.body : FkDeepSoft(c), 0.92f), 1.45f, OFx + 5);
+                if (tier != 0) continue;
+                var g = FkPlain(Art.Soft, Art.Additive, OFx + 4, FkA(c.light, 0.4f), sz * 1.6f, life * 0.8f, dl);
+                FkSparkMotion(g, p, v, drag, grav, 0f);
+                g.flA = 0f;
+                g.endAt = 0.4f;
+            }
+        }
+
+        /// <summary>✦ BAY LÊN cho hồi / buff: mọc từ mặt sân quanh p (spread đơn vị sân), bay lên nhanh chậm khác nhau, lắc nhẹ sang bên, nháy lệch pha,
+        /// trễ rải 0–0,35 s; 3 cỡ.</summary>
+        public static void FkSparkleRise(Vector3 p, FkPal c, int n = 8, float spread = 0.6f, float delay = 0f)
+        {
+            if (!I) return;
+            float K = FkK;
+            for (int i = 0; i < n; i++)
+            {
+                int tier = i == 0 ? 0 : i < 1 + n / 3 ? 1 : 2;
+                float sz = K * (tier == 0 ? 0.42f : tier == 1 ? 0.27f : 0.16f) * Random.Range(0.8f, 1.2f);
+                var at = p + FkGround(Random.Range(0f, 360f), spread * K * Mathf.Sqrt(Random.value));
+                var v = new Vector3(Random.Range(-0.35f, 0.35f), Mathf.Lerp(0.9f, 3f, Mathf.Pow(Random.value, 1.5f)), 0f) * K;
+                float life = tier == 0 ? Random.Range(0.7f, 0.95f) : Random.Range(0.4f, 0.8f);
+                float dl = delay + 0.35f * Mathf.Pow(Random.value, 1.3f);
+                var col = tier == 0 ? c.hot : Random.value < 0.55f ? c.light : c.hot;
+                var it = FkPlain(SealStar, Art.Additive, OFx + 6, FkA(col, 0.95f), sz, life, dl);
+                FkSparkMotion(it, at, v, Random.Range(0.5f, 2f), -K * Random.Range(0.3f, 1.4f), Random.Range(-10f, 10f));
+                it.tPk = life * Random.Range(0.15f, 0.3f);
+                FkBack(it, SealStar, FkA(FkDeepSoft(c), 0.8f), 1.3f, OFx + 5);
+            }
+        }
+
+        static void FkSparkMotion(FkIt it, Vector3 p, Vector3 v, float drag, float grav, float rot)
+        {
+            it.p = p;
+            it.v = v;
+            it.drag = drag;
+            it.grav = grav;
+            it.rot = rot;
+            it.s0 = it.sPk * 0.2f;
+            it.tPk = it.life * Random.Range(0.1f, 0.2f);
+            it.grow = -0.4f;
+            it.endAt = Random.Range(0.35f, 0.62f);
+            it.endS = 0f;
+            it.flA = Random.Range(0.18f, 0.4f);
+            it.flW = Random.Range(18f, 36f);
+            it.flP = Random.Range(0f, 6.28f);
+        }
+
+        // ---------------- lớp + pool ----------------
+
+        const int RHeal = 0, RWater = 1, RShock = 2, RSpiral = 3;
+
+        sealed class FkIt
+        {
+            public SpriteRenderer sr, sr2;
+            public MaterialPropertyBlock mpb;
+            public Sprite sp, sp2;
+            public Sprite[] frames; // flipbook: khung lật theo đời
+            public Material mat;
+            public int order, order2, orderLate;
+            public float lateAt;
+            public Color c, c2;
+            public byte kind;   // 0 thường · 1 vòng (VfxCore/FX/Ring) · 2 hình (VfxCore/FX/Shape)
+            public byte sub;    // 0 · 1 bóng đất (dưới vật bay) · 2 bản nền phía sau (cùng transform, to hơn s2 lần)
+            public float s2;
+            public bool on, begun, ground, align, depthSort, squash, flip;
+            public float t, life;
+            public Vector3 p, v;
+            public float grav, drag, rot, spin, stretch, thin;
+            public float s0, sPk, tPk, grow, endAt, endS, fadeAt;
+            public float flA, flW, flP, swayA, swayW, swayP;
+            public byte path;   // 0 tự do · 1 vồng có bóng (độ cao h trên điểm sân g) · 2 quỹ đạo elip quanh oc
+            public Vector3 g, gv;
+            public float h, hv, hg;
+            public byte land;   // 1 = chạm sân toé nước
+            public FkPal pal;
+            public Vector3 oc;
+            public float oA, oW, oR0, oR1, oR2, oBurst, oRise, oSway, oSwW;
+            public bool oArc;
+            public int mode;
+            public float R0, R1, W0, W1, ez0, ringA, pool, spiralTurns;
+            public Vector4 ripF, spiral;
+            public bool add, lightEarly;
+            public float disFrom, appT, tailAt, flowAmt, seed;
+            public Vector2 appDir;
+            public Vector4 steps;
+            public Color edge;
+        }
+
+        static readonly List<FkIt> fkIts = new List<FkIt>(96);
+        static FkRun fkRun;
+        static readonly Material[] fkRingMat = new Material[4];
+        static Material fkShapeMat;
+
+        static readonly int FkIdRing = Shader.PropertyToID("_Ring"), FkIdRip = Shader.PropertyToID("_Rip"), FkIdPool = Shader.PropertyToID("_Pool"),
+            FkIdAdd = Shader.PropertyToID("_Additive"), FkIdAge = Shader.PropertyToID("_Age"), FkIdSeed = Shader.PropertyToID("_Seed"),
+            FkIdDeep = Shader.PropertyToID("_ColDeep"), FkIdBody = Shader.PropertyToID("_ColBody"), FkIdLight = Shader.PropertyToID("_ColLight"),
+            FkIdHot = Shader.PropertyToID("_ColHot"), FkIdUV = Shader.PropertyToID("_UVRect"), FkIdDis = Shader.PropertyToID("_DisFrom"),
+            FkIdSteps = Shader.PropertyToID("_Steps"), FkIdEdge = Shader.PropertyToID("_EdgeCol"), FkIdApp = Shader.PropertyToID("_Appear"),
+            FkIdAppDir = Shader.PropertyToID("_AppDir"), FkIdTail = Shader.PropertyToID("_Tail"), FkIdFlow = Shader.PropertyToID("_Flow"),
+            FkIdFlowAmt = Shader.PropertyToID("_FlowAmt"), FkIdDist = Shader.PropertyToID("_Dist");
+
+        static readonly string[] FkRingName = { "Heal", "Water", "Shock", "Spiral" };
+
+        /// <summary>Material vòng (asset Resources/VfxMat/FX_MT_FkRing&lt;Kiểu&gt; giữ shader trong bản build; thiếu thì dựng tạm).</summary>
+        static Material FkRingMat(int mode)
+        {
+            if (fkRingMat[mode]) return fkRingMat[mode];
+            var m = Resources.Load<Material>("VfxMat/FX_MT_FkRing" + FkRingName[mode]);
+            if (!m)
+            {
+                var sh = Shader.Find("VfxCore/FX/Ring");
+                if (!sh) return null;
+                m = new Material(sh) { name = "FkRing" + FkRingName[mode] };
+                FkSetupRingMat(m, mode);
+            }
+
+            return fkRingMat[mode] = m;
+        }
+
+        /// <summary>Đặt keyword kiểu vòng (dùng cả lúc dựng asset trong Editor).</summary>
+        public static void FkSetupRingMat(Material m, int mode)
+        {
+            foreach (var k in new[] { "_R_HEAL", "_R_WATER", "_R_SHOCK", "_R_SPIRAL" }) m.DisableKeyword(k);
+            m.EnableKeyword(new[] { "_R_HEAL", "_R_WATER", "_R_SHOCK", "_R_SPIRAL" }[mode]);
+            m.SetFloat("_R", mode);
+        }
+
+        static Material FkShapeMat
+        {
+            get
+            {
+                if (fkShapeMat) return fkShapeMat;
+                fkShapeMat = Resources.Load<Material>("VfxMat/FX_MT_FkShape");
+                return fkShapeMat ? fkShapeMat : fkShapeMat = UlFx.ShapeMat;
+            }
+        }
+
+        static FkIt FkNew()
+        {
+            if (!fkRun && I)
+            {
+                fkRun = I.GetComponent<FkRun>();
+                if (!fkRun) fkRun = I.gameObject.AddComponent<FkRun>();
+            }
+
+            foreach (var x in fkIts)
+                if (!x.on)
+                    return x;
+            if (fkIts.Count >= 360) return null;
+            var it = new FkIt { mpb = new MaterialPropertyBlock() };
+            fkIts.Add(it);
+            return it;
+        }
+
+        static readonly FkIt FkDummy = new FkIt { mpb = new MaterialPropertyBlock() };
+
+        /// <summary>Lớp sprite thường (mat null = alpha, Art.Additive = cộng). Mặc định: khung đầu 80 % → nảy OutBack tới size trong 0,07 s → co về 0 từ 60 % đời.
+        /// Hết chỗ pool trả về một bản giả (không vẽ) để nơi gọi khỏi kiểm null.</summary>
+        static FkIt FkPlain(Sprite sp, Material mat, int order, Color c, float size, float life, float delay)
+        {
+            var it = FkNew();
+            if (it == null) return FkDummy;
+            it.on = true;
+            it.begun = false;
+            it.sr = it.sr2 = null;
+            it.sp = sp;
+            it.sp2 = null;
+            it.mat = mat;
+            it.order = order;
+            it.c = c;
+            it.kind = 0;
+            it.sub = 0;
+            it.ground = it.align = it.depthSort = it.squash = it.oArc = it.add = it.lightEarly = it.flip = false;
+            it.frames = null;
+            it.lateAt = 2f;
+            it.t = -delay;
+            it.life = Mathf.Max(0.02f, life);
+            it.p = Vector3.zero;
+            it.v = Vector3.zero;
+            it.grav = it.drag = it.rot = it.spin = it.stretch = 0f;
+            it.thin = 1f;
+            it.sPk = size;
+            it.s0 = size * 0.8f;
+            it.tPk = 0.07f;
+            it.grow = 0f;
+            it.endAt = 0.6f;
+            it.endS = 0f;
+            it.fadeAt = 1f;
+            it.flA = it.flW = it.flP = 0f;
+            it.swayA = it.swayW = it.swayP = 0f;
+            it.path = 0;
+            it.land = 0;
+            it.seed = Random.value * 40f;
+            it.steps = new Vector4(0.6f, 0.84f, 0.95f, 0f);
+            it.flowAmt = 0.1f;
+            it.disFrom = 0.6f;
+            it.appT = it.tailAt = 0f;
+            it.appDir = Vector2.up;
+            it.edge = Color.white;
+            return it; // mượn sprite ở bước kế (FkStep) — nơi gọi còn đặt vị trí / kiểu / bản phụ
+        }
+
+        /// <summary>Lớp hình chạy VfxCore/FX/Shape (ramp 4 tông theo pal + noise chảy + tan noise mép sáng).</summary>
+        static FkIt FkShape(Sprite sp, int order, FkPal pal, float size, float life, float delay)
+        {
+            var mat = FkShapeMat;
+            var it = mat ? FkPlain(sp, mat, order, Color.white, size, life, delay) : FkDummy;
+            if (it == FkDummy) return it;
+            it.kind = 2;
+            it.pal = pal;
+            it.edge = pal.light;
+            return it;
+        }
+
+        /// <summary>Lớp vòng VfxCore/FX/Ring nằm sân: bán kính R0 → R1 (world) out-cubic, dày W0 → W1, ăn mòn dọc vành từ tuổi ez0; quad cố định đủ chứa.</summary>
+        static FkIt FkRing(int mode, Vector3 p, FkPal pal, float R0, float R1, float W0, float W1, float life, float delay, int order, bool add, float alpha, float ez0)
+        {
+            float quad = (R1 + W0 * 1.2f) * 2.2f;
+            var mat = FkRingMat(mode);
+            if (!mat) return null; // thiếu shader: bỏ lớp, không vẽ quad trắng
+            var it = FkPlain(Art.Pixel, mat, order, Color.white, quad, life, delay);
+            if (it == FkDummy) return null;
+            it.kind = 1;
+            it.mode = mode;
+            it.pal = pal;
+            it.p = p;
+            it.ground = true;
+            it.thin = FkFlat;
+            it.s0 = it.sPk = quad;
+            it.endAt = 1f;
+            it.endS = 1f;
+            it.R0 = R0;
+            it.R1 = R1;
+            it.W0 = W0;
+            it.W1 = W1;
+            it.ez0 = ez0;
+            it.add = add;
+            it.ringA = alpha;
+            it.ripF = Vector4.zero;
+            it.pool = 0f;
+            it.spiral = Vector4.zero;
+            it.spiralTurns = 0f;
+            return it;
+        }
+
+        static void FkOrbit(FkIt it, Vector3 c, float a0, float w, float r0, float r1, float r2, float burst, float rise, bool arc)
+        {
+            it.path = 2;
+            it.oc = c;
+            it.oA = a0;
+            it.oW = w;
+            it.oR0 = r0;
+            it.oR1 = r1;
+            it.oR2 = r2;
+            it.oBurst = burst;
+            it.oRise = rise;
+            it.oArc = arc;
+            it.oSway = it.oSwW = 0f;
+        }
+
+        /// <summary>Bay vồng trên mặt sân: g = điểm sân xuất phát, gv = tốc trên sân (world/s), hv0 = tốc lên, hg = trọng lực; land 1 = chạm sân toé nước.
+        /// Bóng đất elip màu sâu tối dưới vật, nhỏ + nhạt khi cao.</summary>
+        static void FkBall(FkIt it, Vector3 g, Vector3 gv, float hv0, float hg, FkPal c, byte land)
+        {
+            if (it == FkDummy) return;
+            it.path = 1;
+            it.g = g;
+            it.gv = gv;
+            it.h = 0.001f;
+            it.hv = hv0;
+            it.hg = hg;
+            it.land = land;
+            it.drag = 0.5f;
+            it.sub = 1;
+            it.sp2 = Art.Disc;
+            it.c2 = new Color(c.deep.r * 0.45f, c.deep.g * 0.45f, c.deep.b * 0.55f, 0.28f);
+            it.s2 = 1.1f;
+            it.order2 = ODecal + 3;
+        }
+
+        /// <summary>Bản nền màu sâu phía sau (cùng vị trí / xoay, to hơn k lần) — đế alpha cho lớp cộng / viền cho hình.</summary>
+        static void FkBack(FkIt it, Sprite sp, Color c, float k, int order)
+        {
+            if (it == FkDummy) return;
+            it.sub = 2;
+            it.sp2 = sp;
+            it.c2 = c;
+            it.s2 = k;
+            it.order2 = order;
+        }
+
+        static void FkBegin(FkIt it)
+        {
+            it.begun = true;
+            it.t = Mathf.Max(0f, it.t);
+            it.sr = RentSr(it.sp, it.order, it.c, it.mat);
+            if (it.sub != 0) it.sr2 = RentSr(it.sp2, it.order2, it.c2, null);
+            if (it.path == 1) it.p = it.g;
+            FkStepIt(it, 0f);
+        }
+
+        static void FkEnd(FkIt it)
+        {
+            it.on = false;
+            if (it.sr)
+            {
+                if (it.kind != 0) it.sr.SetPropertyBlock(null);
+                ReturnSr(it.sr);
+            }
+
+            if (it.sr2) ReturnSr(it.sr2);
+            it.sr = it.sr2 = null;
+        }
+
+        /// <summary>Bước mọi lớp (FkRun.Update).</summary>
+        public static void FkStep(float dt)
+        {
+            for (int i = 0; i < fkIts.Count; i++)
+            {
+                var it = fkIts[i];
+                if (!it.on) continue;
+                if (!it.begun)
+                {
+                    it.t += dt;
+                    if (it.t >= 0f) FkBegin(it);
+                    continue;
+                }
+
+                if (!it.sr || (it.sub != 0 && !it.sr2))
+                {
+                    FkEnd(it); // Tw.StopAll đã xoá
+                    continue;
+                }
+
+                it.t += dt;
+                if (it.t >= it.life)
+                {
+                    FkEnd(it);
+                    continue;
+                }
+
+                if (!FkStepIt(it, dt)) FkEnd(it);
+            }
+        }
+
+        /// <summary>Trả hết lớp (hết trận / FkRun bị huỷ).</summary>
+        public static void FkClear()
+        {
+            foreach (var it in fkIts)
+                if (it.on)
+                    FkEnd(it);
+            fkRun = null;
+        }
+
+        static bool FkStepIt(FkIt it, float dt)
+        {
+            float t = it.t, k = Mathf.Clamp01(t / it.life);
+            Vector3 pos;
+            if (it.path == 1)
+            {
+                it.hv -= it.hg * dt;
+                it.h += it.hv * dt;
+                it.gv *= Mathf.Exp(-it.drag * dt);
+                it.g += it.gv * dt;
+                if (it.h <= 0f && it.hv < 0f)
+                {
+                    if (it.land == 1) FkLand(it);
+                    return false;
+                }
+
+                pos = it.g + Vector3.up * it.h;
+                it.v = it.gv + Vector3.up * it.hv;
+            }
+            else if (it.path == 2)
+            {
+                float r, u = 0f;
+                if (k < it.oBurst) r = Mathf.Lerp(it.oR0, it.oR1, Ease.OutCubic(k / Mathf.Max(0.01f, it.oBurst)));
+                else
+                {
+                    u = (k - it.oBurst) / Mathf.Max(0.01f, 1f - it.oBurst);
+                    r = Mathf.Lerp(it.oR1, it.oR2, Ease.OutCubic(u));
+                }
+
+                float a = it.oA + it.oW * t;
+                float rise = it.oArc ? it.oRise * Mathf.Sin(Mathf.PI * Mathf.Min(1f, u * 1.15f)) : it.oRise * Mathf.Pow(u, 1.3f);
+                pos = it.oc + FkGround(a, r) + Vector3.up * rise + Vector3.right * (Mathf.Sin(t * it.oSwW + it.oA) * it.oSway * u);
+                if (it.depthSort && it.sr)
+                {
+                    bool front = Mathf.Sin(a * Mathf.Deg2Rad) < 0f;
+                    it.sr.sortingOrder = it.order + (front ? 4 : 0);
+                    if (it.sr2) it.sr2.sortingOrder = it.order2 + (front ? 4 : 0);
+                }
+            }
+            else
+            {
+                it.v += Vector3.down * it.grav * dt;
+                if (it.drag > 0f) it.v *= Mathf.Exp(-it.drag * dt);
+                it.p += it.v * dt;
+                pos = it.p;
+            }
+
+            it.rot += it.spin * dt;
+
+            // cỡ: s0 → nảy OutBack tới sPk trong tPk → nở / co grow mỗi giây → từ endAt co về endS (InQuad); nháy co giãn lệch pha
+            float s = t < it.tPk ? Mathf.LerpUnclamped(it.s0, it.sPk, Ease.OutBack(t / it.tPk)) : it.sPk * Mathf.Max(0.05f, 1f + it.grow * (t - it.tPk));
+            if (k > it.endAt)
+            {
+                float e = (k - it.endAt) / Mathf.Max(0.001f, 1f - it.endAt);
+                s *= Mathf.Lerp(1f, it.endS, e * e);
+            }
+
+            float a1 = it.c.a;
+            if (it.flA > 0f)
+            {
+                s *= 1f + it.flA * Mathf.Sin(it.flW * t + it.flP);
+                a1 *= 0.72f + 0.28f * Mathf.Sin(it.flW * 1.37f * t + it.flP * 2f);
+            }
+
+            if (k > it.fadeAt) a1 *= 1f - (k - it.fadeAt) / Mathf.Max(0.01f, 1f - it.fadeAt);
+            var col = it.c;
+            col.a = a1;
+            it.sr.color = col;
+
+            // xoay / kéo dãn / nảy giãn
+            float rr = it.rot + (it.swayA > 0f ? it.swayA * Mathf.Sin(it.swayW * t + it.swayP) * (1f - k * 0.5f) : 0f), st = 1f;
+            if (it.align && it.v.sqrMagnitude > 1e-6f)
+            {
+                rr = Mathf.Atan2(it.v.y, it.v.x) * Mathf.Rad2Deg + it.rot;
+                st = 1f + it.v.magnitude * it.stretch;
+            }
+
+            float sx = 1f, sy = 1f;
+            if (it.squash)
+            {
+                if (k < 0.22f)
+                {
+                    float u = k / 0.22f;
+                    sy = Mathf.LerpUnclamped(0.5f, 1.12f, Ease.OutBack(u));
+                    sx = Mathf.Lerp(1.3f, 0.92f, u);
+                }
+                else
+                {
+                    float u = (k - 0.22f) / 0.78f;
+                    sy = Mathf.Lerp(1.12f, 1f, Ease.OutQuad(Mathf.Min(1f, u * 2f)));
+                    sx = Mathf.Lerp(0.92f, 0.7f, u);
+                }
+            }
+
+            if (it.frames != null)
+            {
+                var fr = it.frames[Mathf.Min(it.frames.Length - 1, (int)(k * it.frames.Length))];
+                if (it.sr.sprite != fr) it.sr.sprite = fr;
+            }
+
+            if (it.flip) sx = -sx;
+            if (k >= it.lateAt && it.sr.sortingOrder != it.orderLate) it.sr.sortingOrder = it.orderLate;
+            var tr = it.sr.transform;
+            tr.position = pos;
+            float sc = s / Mathf.Max(1e-4f, it.sp.bounds.size.x);
+            if (it.ground)
+            {
+                tr.rotation = FxDepth.GroundRot * Quaternion.Euler(0f, 0f, rr);
+                tr.localScale = new Vector3(sc * sx, sc * it.thin * sy * FxDepth.GroundFlat, 1f);
+            }
+            else
+            {
+                tr.rotation = Quaternion.Euler(0f, 0f, rr);
+                tr.localScale = new Vector3(sc * sx * st, sc * it.thin * sy / Mathf.Sqrt(st), 1f);
+            }
+
+            if (it.sub == 1)
+            {
+                var t2 = it.sr2.transform;
+                float hk = 1f / (1f + Mathf.Max(0f, it.h) / Mathf.Max(1e-3f, s * 2.5f));
+                t2.position = it.g;
+                t2.rotation = FxDepth.GroundRot;
+                float s2 = s * it.s2 * (0.55f + 0.45f * hk) / Mathf.Max(1e-4f, it.sp2.bounds.size.x);
+                t2.localScale = new Vector3(s2, s2 * FkFlat * FxDepth.GroundFlat, 1f);
+                var c2 = it.c2;
+                c2.a *= hk * (k > it.fadeAt ? a1 / Mathf.Max(0.01f, it.c.a) : 1f);
+                it.sr2.color = c2;
+            }
+            else if (it.sub == 2)
+            {
+                var t2 = it.sr2.transform;
+                t2.position = pos;
+                t2.rotation = tr.rotation;
+                float kb = it.s2 * it.sp.bounds.size.x / Mathf.Max(1e-4f, it.sp2.bounds.size.x);
+                t2.localScale = new Vector3(tr.localScale.x * kb, tr.localScale.y * kb, 1f);
+                var c2 = it.c2;
+                c2.a *= a1 / Mathf.Max(0.01f, it.c.a);
+                it.sr2.color = c2;
+            }
+
+            if (it.kind == 1) FkRingMpb(it, k);
+            else if (it.kind == 2) FkShapeMpb(it, k, t);
+            return true;
+        }
+
+        static void FkRingMpb(FkIt it, float k)
+        {
+            float half = it.sPk * 0.5f;
+            float R = Mathf.Lerp(it.R0, it.R1, Ease.OutCubic(k)), W = Mathf.Lerp(it.W0, it.W1, Ease.OutQuad(k));
+            float ez = k < it.ez0 ? 0f : Mathf.Pow((k - it.ez0) / Mathf.Max(0.01f, 1f - it.ez0), 1.3f) * 1.05f;
+            float a = it.ringA * (k > 0.9f ? (1f - k) / 0.1f : 1f) * Mathf.Clamp01(it.t / 0.03f + 0.4f);
+            var m = it.mpb;
+            m.Clear();
+            m.SetVector(FkIdRing, new Vector4(R / half, W / half, ez, a));
+            if (it.mode == RWater)
+            {
+                float r1 = it.R1 * it.ripF.x * Ease.OutQuad(k), r2 = it.R1 * it.ripF.y * Mathf.SmoothStep(0f, 1f, k), r3 = it.R1 * it.ripF.z * k;
+                m.SetVector(FkIdRip, new Vector4(r1 > it.R1 * 0.08f ? r1 / half : 0f, r2 > it.R1 * 0.08f ? r2 / half : 0f, r3 > it.R1 * 0.06f ? r3 / half : 0f,
+                    it.R1 * it.ripF.w / half));
+                m.SetVector(FkIdPool, new Vector4(it.pool * (1f - Mathf.SmoothStep(0.45f, 1f, k)), 1f, 1f, 1f));
+            }
+            else if (it.mode == RSpiral)
+                m.SetVector(FkIdRip, new Vector4(it.spiral.x, it.spiral.y, it.spiral.z + it.spiralTurns * Ease.OutCubic(k), it.spiral.w));
+
+            var p = it.pal;
+            if (it.lightEarly)
+            {
+                // màu đi từ trắng-sáng sang thân rồi sâu hơn theo thời gian (ref)
+                float e = Mathf.Clamp01(k * 2.2f);
+                m.SetColor(FkIdBody, Color.Lerp(p.light, p.body, e));
+                m.SetColor(FkIdDeep, Color.Lerp(p.body, p.deep, Mathf.Clamp01(k * 1.6f)));
+                m.SetColor(FkIdLight, Color.Lerp(p.hot, p.light, e));
+            }
+            else
+            {
+                m.SetColor(FkIdBody, p.body);
+                m.SetColor(FkIdDeep, p.deep);
+                m.SetColor(FkIdLight, p.light);
+            }
+
+            m.SetColor(FkIdHot, p.hot);
+            m.SetFloat(FkIdAdd, it.add ? 1f : 0f);
+            m.SetFloat(FkIdAge, k);
+            m.SetFloat(FkIdSeed, it.seed);
+            it.sr.SetPropertyBlock(m);
+        }
+
+        static void FkShapeMpb(FkIt it, float k, float t)
+        {
+            var m = it.mpb;
+            m.Clear();
+            var sp = it.sr.sprite;
+            var tx = sp.texture;
+            var rc = sp.textureRect;
+            m.SetVector(FkIdUV, new Vector4(rc.x / tx.width, rc.y / tx.height, rc.width / tx.width, rc.height / tx.height));
+            m.SetFloat(FkIdAge, k);
+            m.SetFloat(FkIdDis, it.disFrom);
+            m.SetFloat(FkIdSeed, it.seed);
+            m.SetFloat(FkIdAdd, 0f);
+            m.SetColor(FkIdDeep, it.pal.deep);
+            m.SetColor(FkIdBody, it.pal.body);
+            m.SetColor(FkIdLight, it.pal.light);
+            m.SetColor(FkIdHot, it.pal.hot);
+            m.SetVector(FkIdSteps, it.steps);
+            m.SetColor(FkIdEdge, it.edge);
+            m.SetFloat(FkIdApp, it.appT > 0f ? Ease.OutCubic(Mathf.Clamp01(t / it.appT)) * 1.05f : 1.2f);
+            m.SetVector(FkIdAppDir, it.appDir);
+            float kt = it.tailAt > 0f ? Mathf.Clamp01((k - it.tailAt) / Mathf.Max(0.01f, 1f - it.tailAt)) : 0f;
+            m.SetFloat(FkIdTail, kt * kt * 1.1f);
+            m.SetVector(FkIdFlow, new Vector4(0f, 1f, 1.2f, 1f));
+            m.SetFloat(FkIdFlowAmt, it.flowAmt);
+            m.SetVector(FkIdDist, new Vector4(0.012f, 3f, 1f, 0.5f));
+            it.sr.SetPropertyBlock(m);
+        }
+
+        /// <summary>Giọt chạm sân: vết toé dẹt màu sâu co nhanh + vòng sáng nhỏ nở.</summary>
+        static void FkLand(FkIt it)
+        {
+            float s = it.sPk;
+            var d = FkPlain(Art.Disc, null, ODecal + 3, FkA(it.pal.body, 0.6f), s * 1.6f, 0.3f, 0f);
+            d.p = it.g;
+            d.ground = true;
+            d.thin = FkFlat;
+            d.s0 = s * 0.6f;
+            d.tPk = 0.04f;
+            d.endAt = 0.3f;
+            d.fadeAt = 0.3f;
+            var r = FkPlain(Art.Ring, null, ODecal + 3, FkA(it.pal.light, 0.8f), s * 2.6f, 0.24f, 0f);
+            r.p = it.g;
+            r.ground = true;
+            r.thin = FkFlat;
+            r.s0 = s * 0.8f;
+            r.tPk = 0.2f;
+            r.endAt = 1f;
+            r.fadeAt = 0.1f;
+        }
+
+        // ---------------- hình vẽ code (cache static) ----------------
+
+        static Sprite _fkSpikes, _fkDrop, _fkPuff, _fkChip;
+
+        /// <summary>Chùm gai nhọn toả (17 gai, dài ngắn lệch, khoảng so le) + lõi tròn — loé gai nước dẹt theo sân.</summary>
+        static Sprite FkSpikes => _fkSpikes ? _fkSpikes : (_fkSpikes = MakeFkSpikes(256));
+
+        /// <summary>Giọt nước đầu tròn hướng +x, đuôi nhọn về −x; dải sâu phía dưới, chấm highlight trên-trước.</summary>
+        static Sprite FkDrop => _fkDrop ? _fkDrop : (_fkDrop = MakeFkDrop(96, 64));
+
+        /// <summary>Cụm bụi 3 ụ bất đối xứng (to lệch + vừa + nhỏ) có khía, đáy sẫm, đỉnh trên-trái sáng.</summary>
+        static Sprite FkPuff => _fkPuff ? _fkPuff : (_fkPuff = MakeFkPuff(128));
+
+        /// <summary>Mảnh đá nêm 5 cạnh lệch, viền sẫm + mặt sáng.</summary>
+        static Sprite FkChip => _fkChip ? _fkChip : (_fkChip = MakeFkChip(64));
+
+        static Sprite FkSprite(Color32[] px, int w, int h, Vector2 pivot)
+        {
+            var t = NewTex(w, h);
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return Sprite.Create(t, new Rect(0, 0, w, h), pivot, Mathf.Max(w, h), 0, SpriteMeshType.FullRect);
+        }
+
+        static Color32 FkGray(float lum, float a) => new Color32((byte)(Mathf.Clamp01(lum) * 255), (byte)(Mathf.Clamp01(lum) * 255), (byte)(Mathf.Clamp01(lum) * 255),
+            (byte)(Mathf.Clamp01(a) * 255));
+
+        static Sprite MakeFkSpikes(int n)
+        {
+            var rng = new System.Random(23);
+            const int count = 17;
+            float[] pat = { 1f, 0.45f, 0.78f, 0.36f, 0.92f, 0.55f, 0.68f, 0.4f };
+            var ang = new float[count];
+            var len = new float[count];
+            var wid = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                ang[i] = (i + ((float)rng.NextDouble() - 0.5f) * 0.7f) / count * Mathf.PI * 2f;
+                len[i] = 0.97f * pat[(i * 3 + rng.Next(3)) % pat.Length] * (0.55f + 0.45f * Mathf.Abs(Mathf.Cos(ang[i]))) * (Mathf.Sin(ang[i]) < -0.2f ? 0.6f : 1f);
+                wid[i] = 0.045f + 0.05f * (float)rng.NextDouble();
+            }
+
+            var px = new Color32[n * n];
+            float hh = n * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float px0 = (x + 0.5f - hh) / hh, py0 = (y + 0.5f - hh) / hh;
+                float r = Mathf.Sqrt(px0 * px0 + py0 * py0);
+                float m = Mathf.Clamp01((0.2f - r) * hh * 0.15f);
+                for (int i = 0; i < count; i++)
+                {
+                    float dx = Mathf.Cos(ang[i]), dy = Mathf.Sin(ang[i]);
+                    float along = px0 * dx + py0 * dy;
+                    if (along <= 0f || along >= len[i]) continue;
+                    float across = Mathf.Abs(px0 * dy - py0 * dx);
+                    float w = wid[i] * Mathf.Pow(1f - along / len[i], 1.1f) + 0.003f;
+                    m = Mathf.Max(m, Mathf.Clamp01((w - across) * hh * 0.6f));
+                }
+
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(m * 255));
+            }
+
+            return FkSprite(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite _fkBubble;
+
+        /// <summary>Bong bóng: vòng rỗng mảnh + cung sáng trên-trái + lòng rất nhạt.</summary>
+        static Sprite FkBubble => _fkBubble ? _fkBubble : (_fkBubble = MakeFkBubble(96));
+
+        static Sprite MakeFkBubble(int n)
+        {
+            var px = new Color32[n * n];
+            float hh = n * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float fx = (x + 0.5f - hh) / hh, fy = (y + 0.5f - hh) / hh, r = Mathf.Sqrt(fx * fx + fy * fy);
+                float ring = Mathf.Clamp01((0.06f - Mathf.Abs(r - 0.86f)) * hh * 0.9f);
+                float fill = r < 0.86f ? 0.12f : 0f;
+                float ang = Mathf.Atan2(fy, fx);
+                float arc = ang > 1.75f && ang < 2.75f ? Mathf.Clamp01((0.06f - Mathf.Abs(r - 0.65f)) * hh * 0.9f) : 0f;
+                float a = Mathf.Max(ring, Mathf.Max(fill, arc));
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255));
+            }
+
+            return FkSprite(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeFkDrop(int w, int h)
+        {
+            var px = new Color32[w * h];
+            float hx = w * 0.5f, hy = h * 0.5f;
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                // toạ độ: x −1 (đuôi) → 1 (đầu), y theo cùng thang của bề cao
+                float fx = (x + 0.5f - hx) / hx, fy = (y + 0.5f - hy) / hx;
+                float cx = 0.45f, rr = 0.42f;
+                float dh = Mathf.Sqrt((fx - cx) * (fx - cx) + fy * fy);
+                float inside;
+                if (fx >= cx) inside = rr - dh;
+                else
+                {
+                    float u = (cx - fx) / (cx + 0.95f); // 0 ở đầu → 1 ở mũi đuôi
+                    float half = rr * Mathf.Pow(Mathf.Max(0f, 1f - u), 1.4f) * Mathf.Sqrt(Mathf.Max(0f, 1f - u * 0.2f));
+                    inside = Mathf.Min(half - Mathf.Abs(fy), u < 1f ? 1f : -1f);
+                    inside = Mathf.Max(inside, rr - dh);
+                }
+
+                float a = Mathf.Clamp01(inside * hx * 0.9f);
+                float lum = fy < -0.12f ? 0.5f : 0.74f;
+                float hd = Mathf.Sqrt((fx - 0.55f) * (fx - 0.55f) + (fy - 0.17f) * (fy - 0.17f));
+                if (hd < 0.12f) lum = 1f;
+                else if (fy > 0.14f && fx > 0.0f) lum = Mathf.Max(lum, 0.88f);
+                px[y * w + x] = FkGray(lum, a);
+            }
+
+            return FkSprite(px, w, h, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeFkPuff(int n)
+        {
+            var px = new Color32[n * n];
+            float hh = n * 0.5f;
+            Vector3[] lobes = { new Vector3(0.02f, 0.02f, 0.46f), new Vector3(-0.44f, -0.18f, 0.33f), new Vector3(0.42f, -0.22f, 0.3f), new Vector3(0.16f, 0.42f, 0.27f) };
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float fx = (x + 0.5f - hh) / hh, fy = (y + 0.5f - hh) / hh;
+                float d = 9f;
+                foreach (var l in lobes) d = Mathf.Min(d, Mathf.Sqrt((fx - l.x) * (fx - l.x) + (fy - l.y) * (fy - l.y)) - l.z);
+                // khía (hình âm) ở mép trên phải
+                float notch = 0.1f - Mathf.Sqrt((fx - 0.48f) * (fx - 0.48f) + (fy - 0.16f) * (fy - 0.16f));
+                d = Mathf.Max(d, notch);
+                d = Mathf.Max(d, -0.48f - fy); // đáy phẳng nhẹ
+                float a = Mathf.Clamp01(-d * hh * 0.5f);
+                float lum = 0.74f;
+                if (fy < -0.28f + 0.07f * Mathf.Sin(fx * 7f)) lum = 0.5f;              // dải sẫm chân
+                else if (fy > 0.1f + 0.15f * fx && d < -0.05f) lum = 0.89f;             // nửa trên-trái sáng
+                px[y * n + x] = FkGray(lum, a);
+            }
+
+            return FkSprite(px, n, n, new Vector2(0.5f, 0.26f));
+        }
+
+        static Sprite MakeFkChip(int n)
+        {
+            var px = new Color32[n * n];
+            float hh = n * 0.5f;
+            Vector2[] v = { new Vector2(-0.8f, -0.35f), new Vector2(-0.2f, 0.7f), new Vector2(0.55f, 0.55f), new Vector2(0.85f, -0.2f), new Vector2(0.1f, -0.75f) };
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                var q = new Vector2((x + 0.5f - hh) / hh, (y + 0.5f - hh) / hh);
+                float dmin = 9f;
+                int pos = 0, neg = 0;
+                for (int i = 0; i < v.Length; i++)
+                {
+                    var a = v[i];
+                    var b = v[(i + 1) % v.Length];
+                    var e = b - a;
+                    float cr = e.x * (q.y - a.y) - e.y * (q.x - a.x);
+                    if (cr < 0f) neg++;
+                    else pos++;
+                    float tt = Mathf.Clamp01(Vector2.Dot(q - a, e) / e.sqrMagnitude);
+                    dmin = Mathf.Min(dmin, (q - (a + e * tt)).magnitude);
+                }
+
+                float sd = pos == 0 || neg == 0 ? -dmin : dmin;
+                float al = Mathf.Clamp01(-sd * hh * 0.8f);
+                float lum = sd > -0.14f ? 0.2f : q.y > 0.1f && q.x < 0.3f ? 0.9f : 0.74f;
+                px[y * n + x] = FkGray(lum, al);
+            }
+
+            return FkSprite(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+    }
+}

@@ -1,0 +1,180 @@
+using GameCore;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx
+{
+    /// <summary>FX đòn thường mẫu (ném cá), bản đã duyệt sau 3 vòng Lab.
+    /// - Bay: bóng đất màu bóng map dưới đường bay (FxFood.shadow), giọt xanh đậm rỏ dọc đường, vệt màu thân, không bóng mờ trắng.
+    /// - Trúng quái (FxFood.hit, thay trọn splat + FoodHit + chớp sao Impact + vết loang Stain): cá giãn húc 3 khung → chấm xanh đậm 1 khung →
+    ///   sao 4 cánh màu thân nhân vật to cỡ thân quái (đế alpha xanh đậm + xanh trời, lớp cộng sáng xanh, lõi trắng cộng sáng): nảy → giữ ~90 ms
+    ///   → CHỈ CO, không xoay → quầng cộng mềm + vòng nước nở 
+    ///    → 5 sao ✦ lấp lánh 0,35–0,6 s → cá bật ra.
+    /// Lớp cộng sáng luôn có đế alpha bên dưới: trên map sáng, cộng sáng một mình bị trắng xoá mất màu.</summary>
+    public partial class FxHost
+    {
+        // màu nhân vật (đo art_ranger.png): thân xanh trời #80C0F0, mép xanh đậm cùng họ; giọt rỏ đậm hơn để đọc được trên làn sáng
+        static readonly Color SealSky = new Color(0.5f, 0.75f, 0.94f), SealDeep = new Color(0.27f, 0.56f, 0.88f);
+        static readonly Color SealDrop = new Color(0.12f, 0.42f, 0.8f);
+
+        static Sprite _sealStar;
+
+        /// <summary>Sao 4 cánh (kéo dẹt theo thin → 2 cánh dài, 2 cánh ngắn).</summary>
+        static Sprite SealStar => _sealStar ? _sealStar : (_sealStar = MakeStar(128, 4, 0.22f));
+
+        // ---------------- bay ----------------
+
+        /// <summary>Bóng đất dưới món đang bay (mỗi khung một đốm sống 1,5 khung): elip màu bóng map, nhỏ + nhạt khi món bay cao.
+        /// ground = điểm trên sân ngay dưới món, height = món cao hơn điểm đó bao nhiêu (world).</summary>
+        public static void FlyShadow(Vector3 ground, float height)
+        {
+            if (!I) return;
+            var sh = GameRoot.I && GameRoot.I.battle ? GameRoot.I.battle.ShadowColor : new Color(0.26f, 0.33f, 0.16f);
+            float k = Mathf.Clamp01(1f - height / 1.6f);
+            sh.a = 0.5f * Mathf.Lerp(0.45f, 1f, k);
+            var b = I.Spawn(Art.Soft, ground, sh, 1.5f / 60f, Mathf.Lerp(0.34f, 0.52f, k), ODecal + 3);
+            if (b == null) return;
+            b.thin = 0.42f;
+            b.fadeAt = 1f;
+        }
+
+        /// <summary>Giọt xanh đậm rỏ khỏi con cá đang bay, rơi theo trọng lực (FxFood.puff nhân vật).</summary>
+        public static void SealDrip(Vector3 p)
+        {
+            var s = DropS;
+            if (!I || !s) return;
+            var d = I.Spawn(s, p, SealDrop, 0.3f, 0.07f / Mathf.Max(0.01f, s.bounds.size.x), OFx - 1);
+            if (d == null) return;
+            d.v = new Vector3(Random.Range(-0.3f, 0.3f), -0.4f, 0f);
+            d.grav = 9f;
+            d.align = true;
+            d.stretch = 0.03f;
+            d.s1 = d.s0 * 0.5f;
+            d.fadeAt = 0.7f;
+        }
+
+        // ---------------- trúng ----------------
+
+        /// <summary>Cá trúng quái tại p (tâm mục tiêu), dir = hướng bay, s = cỡ (1 = đơn mục tiêu) — FxFood.hit nhân vật.</summary>
+        public static void SealHit(FxFood f, Vector3 p, Vector3 dir, float s)
+        {
+            if (!I || f == null) return;
+            I.DoSealHit(f, p, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg, Mathf.Clamp(s, 0.6f, 2.2f) * Power);
+        }
+
+        void DoSealHit(FxFood f, Vector3 p, float ang, float s)
+        {
+            var sp = f.Sprite;
+            float dirX = Mathf.Sign(Mathf.Cos(ang * Mathf.Deg2Rad));
+            float fishScale = 0f;
+            if (sp)
+            {
+                var size = sp.bounds.size;
+                fishScale = L(f.size * FxBattle.ProjScale) / Mathf.Max(0.01f, Mathf.Max(size.x, size.y));
+                // cá giãn bẹp húc vào quái 3 khung
+                var smash = Spawn(sp, p - Dir(ang) * 0.08f, Color.white, 3f / 60f, fishScale * 1.3f, OFx + 3);
+                if (smash != null)
+                {
+                    smash.rot = ang - f.tip;
+                    smash.thin = 0.6f;
+                    smash.fadeAt = 1f;
+                }
+            }
+
+            // chấm tối 1 khung mở cú trúng
+            var dot = Spawn(Art.Disc, p, SealDeep, 1.2f / 60f, 0.5f * s, OFx + 4);
+            if (dot != null) dot.fadeAt = 1f;
+
+            const float d1 = 1f / 60f;
+            float big = 2.7f * s; // cạnh sao ≈ cao thân quái
+            float rot = ang + 15f; // nghiêng theo hướng đòn, giữ nguyên góc tới khi tắt
+
+            // đế alpha 2 lớp (xanh đậm to sau, xanh trời trước) — giữ màu nhân vật trên làn sáng
+            void BaseStar(Color c, float peak, float life, int order)
+            {
+                var b = Spawn(SealStar, p, c, life, peak * 0.3f, order, d1);
+                if (b == null) return;
+                b.sPeak = peak;
+                b.s1 = peak * 0.15f;
+                b.pop = 0.18f;
+                b.rot = rot;
+                b.thin = 0.62f;
+                b.fadeAt = 0.6f;
+            }
+
+            BaseStar(SealDeep, big, 0.3f, OFx + 1);
+            BaseStar(SealSky, big * 0.8f, 0.28f, OFx + 2);
+
+            // lớp cộng sáng: sao xanh → lõi trắng → quầng mềm
+            AddPop(SealStar, p, new Color(SealSky.r * 0.8f, SealSky.g * 0.8f, SealSky.b, 0.75f), big * 0.85f, big * 0.15f, 0.3f, rot, 0.62f,
+                Order.BattleFx + 12, 0.18f, 0.32f, d1);
+            AddPop(SealStar, p, Color.white, big * 0.5f, big * 0.08f, 0.26f, rot, 0.62f, Order.BattleFx + 16, 0.18f, 0.35f, d1);
+            AddPop(Art.Soft, p, new Color(SealDeep.r, SealDeep.g, SealDeep.b, 0.45f), big * 0.75f, big * 0.9f, 0.28f, 0f, 1f, Order.BattleFx + 10,
+                0.12f, 0.25f, d1);
+            PopRing(p, Water, 0.3f, 1.6f * s, 0.25f, Order.BattleFx + 2);
+            // nước toé: nước nổ vẽ code của bộ chung thay sheet toé
+            FkWaterBurst(p + Vector3.down * 0.42f * root.lossyScale.x, FkPal.Water, 0.8f * s, 3f / 60f);
+
+            SealTwinkles(p, 5, 0.7f, s);
+
+            // cá bật ngược ra sau, xoay tít, co nhỏ dần
+            if (sp)
+            {
+                var b = Spawn(sp, p, Color.white, 0.5f, fishScale, OFx + 2, 3f / 60f);
+                if (b != null)
+                {
+                    b.v = new Vector3(-dirX * Random.Range(1.6f, 2.6f), Random.Range(5f, 6f), 0f);
+                    b.grav = 20f;
+                    b.spin = -dirX * Random.Range(700f, 950f);
+                    b.s1 = fishScale * 0.55f;
+                    b.fadeAt = 0.8f;
+                }
+            }
+
+            Play("splat", 1.2f, 0.38f, 0.06f);
+        }
+
+        /// <summary>Sprite cộng sáng (Art.Additive): nảy OutBack tới peak trong pop, giữ tới hold, rồi co về end (không xoay); mờ trong 40 % cuối.
+        /// peak / end tính theo đơn vị sân như Spawn; thin = dẹt trục y. Chạy qua pool của FxHost (FxHost.FxPool) — không tạo GameObject / coroutine.</summary>
+        static void AddPop(Sprite sp, Vector3 p, Color c, float peak, float end, float life, float rot, float thin, int order,
+            float pop = 0.18f, float hold = 0.35f, float delay = 0f)
+        {
+            if (!sp || !I) return;
+            float k0 = I.root.lossyScale.x;
+            var q = NewPop(sp, order, c, Art.Additive);
+            q.ring = false;
+            q.a = peak * k0;
+            q.b = end * k0;
+            q.life = life;
+            q.thin = thin;
+            q.pop = pop;
+            q.hold = hold;
+            var tr = q.sr.transform;
+            tr.position = p;
+            tr.rotation = Quaternion.Euler(0, 0, rot);
+            tr.localScale = Vector3.zero;
+            StartPop(q, delay);
+        }
+
+        /// <summary>Sao ✦ nhỏ lấp lánh còn lại sau cú trúng: rải quanh p, nảy → nháy → co (không xoay), lệch nhịp nhau; mỗi con có lõi
+        /// alpha trắng trôi nhẹ lên để vẫn thấy trên nền tuyết.</summary>
+        void SealTwinkles(Vector3 p, int n, float r, float s)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var at = p + new Vector3(Random.Range(-r, r), Random.Range(-r * 0.7f, r), 0f) * s;
+                float sz = Random.Range(0.18f, 0.32f) * s;
+                float dl = Random.Range(0.03f, 0.18f);
+                AddPop(SealStar, at, i % 2 == 0 ? SealSky : Color.white, sz, 0f, Random.Range(0.35f, 0.6f), 0f, 0.6f, OFx + 5, 0.3f, 0.45f, dl);
+                var core = Spawn(SealStar, at, Color.white, 0.3f, 0.02f, OFx + 4, dl);
+                if (core == null) continue;
+                core.sPeak = sz * 0.45f;
+                core.s1 = 0.01f;
+                core.pop = 0.35f;
+                core.thin = 0.6f;
+                core.v = new Vector3(0f, 0.25f, 0f);
+                core.fadeAt = 0.7f;
+            }
+        }
+    }
+}

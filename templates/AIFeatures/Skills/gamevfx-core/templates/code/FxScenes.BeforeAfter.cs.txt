@@ -1,0 +1,41 @@
+#if UNITY_EDITOR
+using System.Collections;
+using System.Collections.Generic;
+
+namespace GameFx.EditorTools.FxRec
+{
+    /// <summary>Cảnh quay tạm (không commit, chép vào CẢ 2 worktree Trước / Sau): danh sách nhân vật ở Ids — đòn thường (Lv1 1★, 6 s) + chiêu nộ (Lv20, tung lần đầu)
+    /// × 2 map (tuyết, map sáng), cùng seed — quay Trước | Sau như 6 nhân vật khởi đầu.</summary>
+    public static class FxScenesBeforeAfter
+    {
+        static readonly string[] Ids = { "unit_d", "unit_a", "unit_g", "unit_j", "unit_c", "unit_f", "unit_e", "unit_h", "unit_b", "unit_k", "unit_i" };
+
+        [FxSceneProvider]
+        static IEnumerable<FxDyn> All()
+        {
+            var list = new List<FxDyn>();
+            foreach (var id in Ids)
+            foreach (var kind in new[] { "atk", "skill" })
+            foreach (var (map, stage) in new[] { ("map_a", 4), ("map_b", 3) })
+            {
+                string hid = id, k = kind;
+                int st = stage;
+                list.Add(new FxDyn($"fx_{id}_{kind}_{map}", "beforeafter", $"{id} · {kind} · {map}", kind == "atk" ? "Đòn thường" : "Chiêu nộ", "",
+                    c => Run(c, hid, k, st)));
+            }
+
+            return list;
+        }
+
+        static IEnumerator Run(FxCtx c, string id, string kind, int stage)
+        {
+            UnityEngine.Random.InitState(7);
+            bool buddies = id == "unit_a" || id == "unit_k" || id == "unit_b";
+            if (kind == "atk")
+                yield return FxScenesStarter.Run(c, id, 1, 1, false, 6f, buddies, stage, 2.2f, new UnityEngine.RectInt(0, 520, 1080, 560));
+            else
+                yield return FxScenesStarter.Run(c, id, 20, 1, true, 0f, buddies, stage, 0.6f, new UnityEngine.RectInt(0, 480, 1080, 620));
+        }
+    }
+}
+#endif

@@ -1,0 +1,727 @@
+using System.Collections.Generic;
+using GameCore;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+namespace GameFx
+{
+    /// <summary>Bảng 4 tông của một chiêu: sâu (đế alpha, lệch hue về chàm / tím cho có chiều sâu) · thân · sáng · nóng (gần trắng).</summary>
+    public struct UlPal
+    {
+        public Color deep, body, light, hot;
+
+        public UlPal(string deep, string body, string light, string hot = "#FFFFF4")
+        {
+            this.deep = UlFx.Hex(deep);
+            this.body = UlFx.Hex(body);
+            this.light = UlFx.Hex(light);
+            this.hot = UlFx.Hex(hot);
+        }
+    }
+
+    /// <summary>Bộ máy FX đại chiêu dùng chung. Luật cứng:
+    /// (1) KHÔNG lớp nào đứng yên: hiện ra ở ~80 % cỡ đỉnh ngay khung đầu, nảy vượt rồi luôn trôi / nở / co / xoay; hết chuyển động là tan ngay.
+    /// (2) Tan = ăn mòn noise có mép sáng (shader) hoặc co về 0 — không mờ đều alpha (trừ vòng lớn, ≤ 0,12 s).
+    /// (3) Màu 4 lớp: đế sâu alpha bên dưới · thân cel · lớp cộng sáng · lõi trắng; màu đi theo nhiệt độ nóng → thân → sâu.
+    /// (4) Chất liệu không ra bằng texture thì chạy shader thủ tục VfxCore/FX/Proc (vòng, xoáy, chảy, tia, khối phồng, lửa).
+    /// Pool SpriteRenderer bước trong Update (không tạo GameObject mỗi hạt) + 3 ParticleSystem tái dùng (mảnh có hình · chấm cộng sáng · tia kéo dãn).</summary>
+    public sealed partial class UlFx : MonoBehaviour
+    {
+        public const int PoolSize = 200;
+        public static UlFx I;
+
+        /// <summary>Số đo hiệu năng lần tung hiện tại (ResetStats để đặt lại) — đỉnh sprite / lớp cộng / hạt, soát ngân sách mobile.</summary>
+        public static int PeakSprites, PeakAdd, PeakParticles;
+
+        public enum Blend { Alpha, Add, Proc, Cel, Shape, ShapeAdd, Water }
+
+        public enum Proc { Ring = 0, Swirl = 1, Flow = 2, Beam = 3, Blob = 4, Fire = 5 }
+
+        /// <summary>Một lớp FX. Mặc định đã "sống": nảy vượt 1,22× trong 0,07 s, sau đó nở thêm 18 %/s, cuối đời co về 0.</summary>
+        public struct E
+        {
+            public Sprite sp;
+            public Sprite[] frames;        // flipbook (Cel / Proc Flow) — khung chạy theo đời
+            public Blend blend;
+            public Proc proc;
+            public UlPal pal;              // màu cho Proc / Cel
+            public Vector4 p1, p2;         // tham số Proc
+            public bool beamAuto;          // Beam: đầu tia chạy 0 → 1 trong 30 % đời, đuôi đuổi theo từ 45 %
+            public float disFrom;          // Proc / Cel: tuổi bắt đầu ăn mòn (0 = mặc định 0,55)
+            public Color edge;             // màu mép ăn mòn (a 0 = trắng)
+
+            public Vector3 pos, off, vel, grav;
+            public Transform follow;
+            public float drag;             // hãm (1/s, mũ): 6 = còn ~40 % sau 0,15 s
+            public float orbitR0, orbitR1, orbitA0, orbitW, orbitSquash; // quỹ đạo quanh pos (độ, độ/s)
+            public float rot, spin, spinDrag;
+            public bool faceVel;           // xoay theo hướng bay (+ rot)
+            public float stretch;          // kéo dãn theo tốc (× mỗi đơn vị / s)
+
+            public float size;             // bề ngang world lúc đỉnh
+            public float pk;               // nảy vượt (1 = không nảy; 0 → 1,22)
+            public float tPop;             // giây tới đỉnh (0 → 0,07)
+            public float start;            // cỡ khung đầu so với đỉnh (0 → 0,8)
+            public float grow;             // nở thêm mỗi giây sau đỉnh (0 → 0,18; âm = co dần)
+            public float endAt;            // phần đời bắt đầu pha kết (0 → 0,6)
+            public float endS;             // cỡ cuối (0 = co về 0; 1 = giữ cỡ, chỉ ăn mòn / mờ)
+            public bool fadeEnd;           // pha kết mờ alpha (chỉ cho vòng lớn / quầng; mặc định chỉ co / ăn mòn)
+            public float pulseA, pulseW;   // đập nhẹ (biên độ, rad/s)
+
+            public Color c0, c1, c2;       // màu sinh → giữa → cuối (nóng → thân → sâu); c1 / c2 trống thì giữ c0
+            public float aIn;              // giây hiện dần (0 = bật ngay)
+            public float life, delay;
+            public bool ground;            // nằm mặt sân nghiêng
+            public float thin;             // nhân trục y (0 → 1)
+            public float sx;               // nhân trục x (0 → 1)
+            public int order;
+            public bool under;             // vẽ ở layer Default (dưới quân)
+            public float seed;
+            // Shape (VfxCore/FX/Shape trên hình vẽ đúng tính chất)
+            public Vector2 appDir;         // hướng hiện, trong khung hình, trỏ về ĐẦU hình (0 = không quét)
+            public float appT;             // giây để đầu hình lao ra hết
+            public float tailAt;           // phần đời bắt đầu rút đuôi về phía đầu (0 = không rút)
+            public Vector4 flow;           // noise chảy: xy hướng · z ô/giây · w ô/đời (0 = mặc định theo appDir)
+            public float flowAmt;          // biên độ noise chảy vào ramp (0 → 0,22)
+            public Vector4 dist;           // méo: x biên độ · y cỡ ô · z chảy/giây · w chảy/đời (0 → 0,012 · 3 · 1 · 0,5)
+            public bool texCol;            // giữ màu texture (hình đã có màu, vd cầu vồng)
+            public Vector2 flowDir;        // Water: hướng sóng (vân chạy ngược)
+            public Vector4 erode;          // tan chạy ngược (panning erosion): x ăn ở đuôi · y ăn ở đầu · z cuộn/giây về đuôi (âm = về đầu) · w kéo dài sợi
+            public float erodeMode, erodeScale; // 0 sợi xé · 1 vết cắn tròn (lửa); cỡ ô (0 → 6)
+            public Vector4 streak;         // sọc noise chạy ngược hướng đầu: x mạnh · y kéo dài · z tốc/giây · w ngưỡng (0 = tắt)
+            public float edgeEat;          // ăn mép liên tục suốt đời (tan tủa) 0–0,8
+            public Vector4 steps;          // ngưỡng ramp (0 → 0,6 · 0,84 · 0,95: xám giữa = sâu, xám nhạt = thân, trắng = sáng / nóng)
+        }
+
+        sealed class It
+        {
+            public SpriteRenderer sr;
+            public MaterialPropertyBlock mpb;
+            public E e;
+            public float t;
+            public bool on;
+            public Vector3 p, v;
+            public float rot, spin;
+            public bool usesMpb;
+        }
+
+        readonly List<It> items = new List<It>(PoolSize);
+        int cursor;
+        Material alphaMat;
+        static Material addMat, celMat, shapeMat;
+        static readonly Material[] procMat = new Material[6];
+        SpriteRenderer dim;
+        float dimA0, dimA1, dimT, dimDur, dimDelay;
+        FxBattle bat;
+        readonly ParticleSystem[] ps = new ParticleSystem[3];
+
+        // ---------------- vòng đời ----------------
+
+        public static UlFx For(FxBattle battle)
+        {
+            if (I && I.bat == battle) return I;
+            if (I) Destroy(I.gameObject);
+            var go = new GameObject("UlFx");
+            go.transform.SetParent(battle.transform, false);
+            var f = go.AddComponent<UlFx>();
+            f.bat = battle;
+            f.Build();
+            return I = f;
+        }
+
+        void Build()
+        {
+            for (int i = 0; i < PoolSize; i++)
+            {
+                var sr = Art.SR(transform, "u" + i, null, 0);
+                if (!alphaMat) alphaMat = sr.sharedMaterial;
+                sr.gameObject.SetActive(false);
+                items.Add(new It { sr = sr, mpb = new MaterialPropertyBlock() });
+            }
+
+            var cam = Camera.main;
+            if (cam)
+            {
+                dim = Art.SR(cam.transform, "UlDim", Art.Pixel, 0, new Color(0.05f, 0.03f, 0.14f, 0f));
+                dim.transform.localPosition = new Vector3(0f, 0f, 5f);
+                dim.transform.localScale = new Vector3(80f, 80f, 1f);
+            }
+
+            ps[0] = MakePs("psShape", 140, false, ParticleSystemRenderMode.Billboard);
+            ps[1] = MakePs("psGlow", 140, true, ParticleSystemRenderMode.Billboard);
+            ps[2] = MakePs("psSpark", 120, true, ParticleSystemRenderMode.Stretch);
+        }
+
+        void OnDestroy()
+        {
+            if (I == this) I = null;
+            if (dim) Destroy(dim.gameObject);
+        }
+
+        public static void ResetStats() => PeakSprites = PeakAdd = PeakParticles = 0;
+
+        float W => Mathf.Max(0.01f, transform.lossyScale.x);
+
+        // ---------------- material ----------------
+
+        static Material AddMat => addMat ? addMat : (addMat = Art.Additive);
+
+        public static Material ProcMat(Proc p)
+        {
+            int i = (int)p;
+            if (procMat[i]) return procMat[i];
+            var sh = Shader.Find("VfxCore/FX/Proc");
+            if (!sh) return null;
+            var m = new Material(sh) { name = "UlProc_" + p };
+            foreach (var k in new[] { "_P_RING", "_P_SWIRL", "_P_FLOW", "_P_BEAM", "_P_BLOB", "_P_FIRE" }) m.DisableKeyword(k);
+            m.EnableKeyword(new[] { "_P_RING", "_P_SWIRL", "_P_FLOW", "_P_BEAM", "_P_BLOB", "_P_FIRE" }[i]);
+            m.SetFloat("_P", i);
+            return procMat[i] = m;
+        }
+
+        /// <summary>Material hình vẽ: VfxCore/FX/Shape (ramp 4 tông + noise chảy + méo + quét hiện / rút đuôi + tan mép sáng).</summary>
+        public static Material ShapeMat
+        {
+            get
+            {
+                if (shapeMat) return shapeMat;
+                var sh = Shader.Find("VfxCore/FX/Shape");
+                return sh ? shapeMat = new Material(sh) { name = "UlShape" } : null;
+            }
+        }
+
+        /// <summary>Material hydra / flipbook: VfxCore/FX/CelParticle DISSOLVE + SCROLL + DISTORT (mép tan sáng, gợn chảy) — cùng một bản cho mọi nhân vật.</summary>
+        public static Material CelMat
+        {
+            get
+            {
+                if (celMat) return celMat;
+                var sh = Shader.Find("VfxCore/FX/CelParticle");
+                if (!sh) return null;
+                var m = new Material(sh) { name = "UlCel" };
+                foreach (var k in new[] { "_DISSOLVE_ON", "_SCROLL_ON", "_DISTORT_ON" }) m.EnableKeyword(k);
+                m.SetFloat("_Dissolve", 1f);
+                m.SetFloat("_ScrollOn", 1f);
+                m.SetFloat("_DistortOn", 1f);
+                m.SetFloat("_DisShape", 0.6f);
+                m.SetFloat("_DisScale", 5f);
+                m.SetFloat("_EdgeW", 0.08f);
+                m.SetVector("_Scroll", new Vector4(0f, 0.9f, 0f, 0.3f));
+                m.SetVector("_Distort", new Vector4(0.025f, 3f, 1.6f, 0.6f));
+                return celMat = m;
+            }
+        }
+
+        // ---------------- spawn ----------------
+
+        It Rent()
+        {
+            for (int n = 0; n < items.Count; n++)
+            {
+                cursor = (cursor + 1) % items.Count;
+                if (!items[cursor].on) return items[cursor];
+            }
+
+            return null;
+        }
+
+        /// <summary>Phát một lớp. Hết chỗ trong pool thì bỏ (trả false).</summary>
+        public bool Spawn(E e)
+        {
+            if (!e.sp && (e.frames == null || e.frames.Length == 0))
+            {
+                if (e.blend != Blend.Proc) return false;
+                e.sp = Art.Pixel;
+            }
+
+            var it = Rent();
+            if (it == null) return false;
+            if (e.pk == 0f) e.pk = 1.22f;
+            if (e.tPop <= 0f) e.tPop = 0.07f;
+            if (e.start == 0f) e.start = 0.8f;
+            if (e.grow == 0f) e.grow = 0.18f;
+            if (e.endAt <= 0f) e.endAt = 0.6f;
+            if (e.thin == 0f) e.thin = 1f;
+            if (e.sx == 0f) e.sx = 1f;
+            if (e.orbitSquash == 0f) e.orbitSquash = 1f;
+            if (e.c1.a == 0f && e.c1.r + e.c1.g + e.c1.b == 0f) e.c1 = e.c0;
+            if (e.c2.a == 0f && e.c2.r + e.c2.g + e.c2.b == 0f) e.c2 = e.c1;
+            if (e.life <= 0f) e.life = 0.5f;
+            if (e.disFrom <= 0f) e.disFrom = 0.55f;
+            if (e.seed == 0f) e.seed = Random.value * 50f;
+            if (e.frames != null && e.frames.Length > 0) e.sp = e.frames[0];
+
+            it.e = e;
+            it.t = -e.delay;
+            it.on = true;
+            it.p = e.pos;
+            it.v = e.vel;
+            it.rot = e.rot;
+            it.spin = e.spin;
+            var sr = it.sr;
+            sr.gameObject.SetActive(true);
+            sr.sprite = e.sp;
+            sr.sharedMaterial = e.blend == Blend.Add ? AddMat : e.blend == Blend.Proc ? ProcMat(e.proc) : e.blend == Blend.Cel ? CelMat : e.blend == Blend.Shape || e.blend == Blend.ShapeAdd ? ShapeMat : e.blend == Blend.Water ? WaterMat : alphaMat;
+            sr.sortingLayerName = e.under ? "Default" : Order.LayerFx;
+            sr.sortingOrder = e.order;
+            sr.enabled = e.delay <= 0f;
+            it.usesMpb = e.blend == Blend.Proc || e.blend == Blend.Cel || e.blend == Blend.Shape || e.blend == Blend.ShapeAdd || e.blend == Blend.Water;
+            if (!it.usesMpb) sr.SetPropertyBlock(null);
+            Step(it, 0f, 0f);
+            return true;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            int n = 0, add = 0;
+            foreach (var it in items)
+            {
+                if (!it.on) continue;
+                if (!it.sr)
+                {
+                    it.on = false;
+                    continue;
+                }
+
+                it.t += dt;
+                if (it.t < 0f) continue;
+                if (!it.sr.enabled) it.sr.enabled = true;
+                if (it.t >= it.e.life)
+                {
+                    it.on = false;
+                    it.sr.gameObject.SetActive(false);
+                    continue;
+                }
+
+                Step(it, it.t, dt);
+                n++;
+                if (it.e.blend == Blend.Add || it.e.blend == Blend.ShapeAdd) add++;
+            }
+
+            PeakSprites = Mathf.Max(PeakSprites, n);
+            PeakAdd = Mathf.Max(PeakAdd, add);
+            int pc = 0;
+            foreach (var s in ps)
+                if (s)
+                    pc += s.particleCount;
+            PeakParticles = Mathf.Max(PeakParticles, pc);
+
+            if (dim && dimDur > 0f)
+            {
+                dimT += dt;
+                float k = Mathf.Clamp01((dimT - dimDelay) / dimDur);
+                var c = dim.color;
+                c.a = Mathf.Lerp(dimA0, dimA1, k);
+                dim.color = c;
+                if (k >= 1f && dimA1 <= 0f) dimDur = 0f;
+            }
+        }
+
+        void Step(It it, float t, float dt)
+        {
+            ref var e = ref it.e;
+            float k = Mathf.Clamp01(t / e.life);
+
+            // vị trí: vận tốc hãm mũ + trọng lực, hoặc quỹ đạo quanh tâm
+            if (dt > 0f)
+            {
+                it.v += e.grav * dt;
+                if (e.drag > 0f) it.v *= Mathf.Exp(-e.drag * dt);
+                it.p += it.v * dt;
+                if (e.spinDrag > 0f) it.spin *= Mathf.Exp(-e.spinDrag * dt);
+                it.rot += it.spin * dt;
+            }
+
+            var basePos = e.follow ? e.follow.position + e.off : Vector3.zero;
+            var pos = e.follow ? basePos + (it.p - e.pos) : it.p;
+            if (e.orbitR0 != 0f || e.orbitR1 != 0f)
+            {
+                float a = (e.orbitA0 + e.orbitW * t) * Mathf.Deg2Rad;
+                float r = Mathf.Lerp(e.orbitR0, e.orbitR1, Ease.OutCubic(k));
+                pos += new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * e.orbitSquash, 0f);
+                if (e.faceVel) it.rot = e.orbitA0 + e.orbitW * t + (e.orbitW >= 0f ? 90f : -90f) + e.rot;
+            }
+
+            var tr = it.sr.transform;
+            tr.position = pos;
+
+            // cỡ: khung đầu ~80 % → nảy vượt pk ở tPop → lắng về 1 (mũ, ~0,1 s) × nở dần grow/s → pha kết co về endS
+            float s;
+            if (t < e.tPop) s = Mathf.LerpUnclamped(e.start, e.pk, Ease.OutQuad(t / e.tPop));
+            else
+            {
+                float u = t - e.tPop;
+                s = (1f + (e.pk - 1f) * Mathf.Exp(-u * 22f)) * Mathf.Max(0.05f, 1f + e.grow * u);
+            }
+
+            float ke = k > e.endAt ? (k - e.endAt) / Mathf.Max(0.001f, 1f - e.endAt) : 0f;
+            if (ke > 0f && !e.fadeEnd) s *= Mathf.Lerp(1f, e.endS, ke * ke * (3f - 2f * ke));
+            if (e.pulseA != 0f) s *= 1f + e.pulseA * Mathf.Sin(t * e.pulseW);
+            s *= e.size;
+
+            // màu nóng → thân → sâu
+            var c = k < 0.5f ? Color.Lerp(e.c0, e.c1, k * 2f) : Color.Lerp(e.c1, e.c2, (k - 0.5f) * 2f);
+            if (e.aIn > 0f && t < e.aIn) c.a *= t / e.aIn;
+            if (e.fadeEnd && ke > 0f) c.a *= 1f - ke;
+            it.sr.color = c;
+
+            // xoay + kéo dãn theo tốc
+            float speed = it.v.magnitude;
+            float rot = e.faceVel && e.orbitR0 == 0f && e.orbitR1 == 0f && speed > 1e-3f ? Mathf.Atan2(it.v.y, it.v.x) * Mathf.Rad2Deg + e.rot : it.rot;
+            float st = 1f + speed * e.stretch;
+            var sp = e.frames != null && e.frames.Length > 0 ? e.frames[Mathf.Min(e.frames.Length - 1, (int)(k * e.frames.Length))] : e.sp;
+            if (it.sr.sprite != sp) it.sr.sprite = sp;
+            float bw = Mathf.Max(0.01f, sp.bounds.size.x);
+            float sc = s / bw / W;
+            bool flat = e.ground && FxDepth.On;
+            tr.localRotation = flat ? FxDepth.GroundRot * Quaternion.Euler(0f, 0f, rot) : Quaternion.Euler(0f, 0f, rot);
+            tr.localScale = new Vector3(sc * e.sx * st, sc * e.thin * (flat ? FxDepth.GroundFlat : 1f) / Mathf.Sqrt(st), 1f);
+
+            if (!it.usesMpb) return;
+            var m = it.mpb;
+            it.sr.GetPropertyBlock(m);
+            var tx = sp.texture;
+            var rc = sp.textureRect;
+            m.SetVector("_UVRect", new Vector4(rc.x / tx.width, rc.y / tx.height, rc.width / tx.width, rc.height / tx.height));
+            m.SetFloat("_Age", k);
+            m.SetFloat("_DisFrom", e.disFrom);
+            var edge = e.edge.a > 0f ? e.edge : e.pal.hot;
+            m.SetColor("_EdgeCol", edge);
+            if (e.blend == Blend.Water)
+            {
+                m.SetColor("_ColDeep", e.pal.deep);
+                m.SetColor("_ColBody", e.pal.body);
+                m.SetColor("_ColLight", e.pal.light);
+                m.SetColor("_ColHot", e.pal.hot);
+                m.SetFloat("_Seed", e.seed);
+                m.SetVector("_Flow", e.flowDir.sqrMagnitude > 0f ? new Vector4(e.flowDir.x, e.flowDir.y, 0f, 0f) : new Vector4(1f, 0f, 0f, 0f));
+            }
+
+            if (e.blend == Blend.Shape || e.blend == Blend.ShapeAdd)
+            {
+                m.SetColor("_ColDeep", e.pal.deep);
+                m.SetColor("_ColBody", e.pal.body);
+                m.SetColor("_ColLight", e.pal.light);
+                m.SetColor("_ColHot", e.pal.hot);
+                m.SetFloat("_Seed", e.seed);
+                m.SetFloat("_Additive", e.blend == Blend.ShapeAdd ? 1f : 0f);
+                m.SetFloat("_TexCol", e.texCol ? 1f : 0f);
+                m.SetVector("_Steps", e.steps.sqrMagnitude > 0f ? e.steps : new Vector4(0.6f, 0.84f, 0.95f, 0f));
+                m.SetVector("_Streak", e.streak);
+                m.SetFloat("_EdgeEat", e.edgeEat);
+                m.SetVector("_Erode", e.erode);
+                m.SetFloat("_ErodeMode", e.erodeMode);
+                m.SetFloat("_ErodeScale", e.erodeScale > 0f ? e.erodeScale : 6f);
+                var ad = e.appDir.sqrMagnitude > 1e-6f ? e.appDir.normalized : Vector2.right;
+                m.SetVector("_AppDir", ad);
+                m.SetFloat("_Appear", e.appT > 0f && e.appDir.sqrMagnitude > 1e-6f ? Ease.OutCubic(Mathf.Clamp01(t / e.appT)) * 1.05f : 1.2f);
+                float kt = e.tailAt > 0f ? Mathf.Clamp01((k - e.tailAt) / Mathf.Max(0.01f, 1f - e.tailAt)) : 0f;
+                m.SetFloat("_Tail", e.tailAt > 0f ? kt * kt * 1.1f : 0f);
+                var fl = e.flow.sqrMagnitude > 0f ? e.flow : new Vector4(-ad.x, -ad.y, 1.4f, 1.2f);
+                m.SetVector("_Flow", fl);
+                m.SetFloat("_FlowAmt", e.flowAmt > 0f ? e.flowAmt : 0.22f);
+                m.SetVector("_Dist", e.dist.sqrMagnitude > 0f ? e.dist : new Vector4(0.012f, 3f, 1f, 0.5f));
+            }
+
+            if (e.blend == Blend.Proc)
+            {
+                m.SetColor("_ColDeep", e.pal.deep);
+                m.SetColor("_ColBody", e.pal.body);
+                m.SetColor("_ColLight", e.pal.light);
+                m.SetColor("_ColHot", e.pal.hot);
+                m.SetFloat("_Seed", e.seed);
+                var p1 = e.p1;
+                if (e.beamAuto && e.proc == Proc.Fire) p1.y = Ease.OutCubic(Mathf.Clamp01(k / 0.25f)) * 1.05f;
+                else if (e.beamAuto)
+                {
+                    p1.z = Mathf.Clamp01(Ease.OutCubic(Mathf.Clamp01(k / 0.3f)));
+                    p1.w = Mathf.Clamp01((k - 0.45f) / 0.55f);
+                    p1.w = p1.w * p1.w;
+                }
+
+                m.SetVector("_P1", p1);
+                m.SetVector("_P2", e.p2);
+            }
+
+            it.sr.SetPropertyBlock(m);
+        }
+
+        // ---------------- tối màn ----------------
+
+        /// <summary>Tối màn ngắn (luật: ≤ 0,25 s giữ, nhả ≤ 0,3 s). Vẽ dưới thân nhân vật hợp thể (order − 6), trên quái / map.</summary>
+        public void Dim(float a, float rise, float hold, float fall, int order, Color? tint = null)
+        {
+            if (!dim) return;
+            var tc = tint ?? new Color(0.05f, 0.03f, 0.14f);
+            dim.color = new Color(tc.r, tc.g, tc.b, dim.color.a);
+            dim.sortingOrder = order;
+            dimA0 = dim.color.a;
+            dimA1 = a;
+            dimT = 0f;
+            dimDur = Mathf.Max(0.01f, rise);
+            dimDelay = 0f;
+            Tw.Delay(rise + hold, () =>
+            {
+                if (!this || !dim) return;
+                dimA0 = dim.color.a;
+                dimA1 = 0f;
+                dimT = 0f;
+                dimDur = Mathf.Max(0.01f, fall);
+            });
+        }
+
+        // ---------------- ParticleSystem ----------------
+
+        ParticleSystem MakePs(string name, int max, bool additive, ParticleSystemRenderMode mode)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var s = go.AddComponent<ParticleSystem>();
+            s.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = s.main;
+            m.playOnAwake = false;
+            m.loop = false;
+            m.maxParticles = max;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.startSpeed = 0f;
+            m.startLifetime = 1f;
+            m.startSize = 0.3f;
+            var em = s.emission;
+            em.enabled = false;
+            var sh = s.shape;
+            sh.enabled = false;
+            // hãm: tốc đầu cao, còn ~10 % sau 0,15 s
+            var lv = s.limitVelocityOverLifetime;
+            lv.enabled = true;
+            lv.limit = 0f;
+            lv.dampen = 0.16f;
+            lv.drag = 0f;
+            // cỡ: khung đầu 80 % → 1,2 → 1 → co liền về 0 (không có đoạn phẳng)
+            var sz = s.sizeOverLifetime;
+            sz.enabled = true;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.8f), new Keyframe(0.06f, 1.2f), new Keyframe(0.16f, 1f), new Keyframe(1f, 0f, -1.4f, -1.4f)));
+            var col = s.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.8f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var r = s.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = mode;
+            if (mode == ParticleSystemRenderMode.Stretch)
+            {
+                r.velocityScale = 0.06f;
+                r.lengthScale = 1.6f;
+            }
+
+            r.sortingLayerName = Order.LayerFx;
+            r.sortingOrder = additive ? 60 : 40;
+            var mat = additive ? new Material(AddMat) : new Material(Shader.Find("Sprites/Default"));
+            mat.mainTexture = additive ? Art.Soft.texture : null;
+            r.sharedMaterial = mat;
+            return s;
+        }
+
+        /// <summary>Đặt texture + lưới khung cho hệ mảnh có hình (ps 0) — mỗi nhân vật gọi một lần với atlas hình của mình.</summary>
+        public void ShapeAtlas(Texture2D tex, int cols, int rows)
+        {
+            var r = ps[0].GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial.mainTexture = tex;
+            var ts = ps[0].textureSheetAnimation;
+            ts.enabled = true;
+            ts.mode = ParticleSystemAnimationMode.Grid;
+            ts.animation = ParticleSystemAnimationType.WholeSheet;
+            ts.numTilesX = cols;
+            ts.numTilesY = rows;
+            ts.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+        }
+
+        /// <summary>Đặt order vẽ của 3 hệ hạt (mảnh alpha · chấm cộng · tia cộng) — trên / dưới quân tuỳ chiêu.</summary>
+        public void PsOrder(int shape, int glow, int spark)
+        {
+            ps[0].GetComponent<ParticleSystemRenderer>().sortingOrder = shape;
+            ps[1].GetComponent<ParticleSystemRenderer>().sortingOrder = glow;
+            ps[2].GetComponent<ParticleSystemRenderer>().sortingOrder = spark;
+        }
+
+        public void Gravity(int idx, float g)
+        {
+            var m = ps[idx].main;
+            m.gravityModifier = g;
+        }
+
+        /// <summary>Bắn 1 hạt: idx 0 mảnh có hình (frame = ô atlas) · 1 chấm cộng sáng · 2 tia kéo dãn theo tốc.</summary>
+        public void Emit(int idx, Vector3 pos, Vector3 vel, float size, float life, Color c, int frame = 0, float rot = 0f, float spin = 0f)
+        {
+            var s = ps[idx];
+            if (s.particleCount >= s.main.maxParticles) return;
+            var ep = new ParticleSystem.EmitParams { position = pos, velocity = vel, startSize = size / W, startLifetime = life, startColor = c, rotation = rot, angularVelocity = spin };
+            if (idx == 0)
+            {
+                var ts = s.textureSheetAnimation;
+                int n = Mathf.Max(1, ts.numTilesX * ts.numTilesY);
+                ts.startFrame = new ParticleSystem.MinMaxCurve((frame + 0.5f) / n);
+            }
+
+            s.Emit(ep, 1);
+        }
+
+        // ---------------- sprite vẽ code (cache static) ----------------
+
+        static Sprite _star4, _spike, _crescent, _drop, _streak, _crack, _star5;
+
+        /// <summary>✦ 4 cánh nhọn.</summary>
+        public static Sprite Star4 => _star4 ? _star4 : (_star4 = MakeStar(128, 4, 0.16f, 0f, 1));
+
+        /// <summary>Sao 5 cánh tròn trịa (hình cute, có thể tô màu).</summary>
+        public static Sprite Star5 => _star5 ? _star5 : (_star5 = MakeStar(128, 5, 0.48f, 0f, 2));
+
+        /// <summary>Gai nổ trắng 9 nhánh dài ngắn lệch nhau (lõi impact).</summary>
+        public static Sprite Spike => _spike ? _spike : (_spike = MakeStar(160, 9, 0.2f, 0.45f, 3));
+
+        public static Sprite Crescent => _crescent ? _crescent : (_crescent = MakeCrescent(128));
+        public static Sprite Drop => _drop ? _drop : (_drop = MakeDrop(128));
+
+        /// <summary>Vệt thon 2 đầu (tia toả, vệt gió), pivot giữa, dài theo trục x.</summary>
+        public static Sprite Streak => _streak ? _streak : (_streak = MakeStreak(192, 32));
+
+        /// <summary>Nứt đất nhánh tối (vẽ alpha, tô màu sâu).</summary>
+        public static Sprite CrackSp => _crack ? _crack : (_crack = MakeCrack(256));
+
+        static Sprite MakeStar(int n, int pts, float inner, float jitter, int seed)
+        {
+            var rng = new System.Random(seed);
+            var rad = new float[pts];
+            for (int i = 0; i < pts; i++) rad[i] = 1f - jitter * (float)rng.NextDouble();
+            var px = new Color32[n * n];
+            float h = n * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x + 0.5f - h) / h, dy = (y + 0.5f - h) / h;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Atan2(dy, dx) + Mathf.PI * 0.5f;
+                float f = Mathf.Repeat(a / (Mathf.PI * 2f) * pts, 1f);
+                int idx = (int)Mathf.Repeat(Mathf.Floor(a / (Mathf.PI * 2f) * pts + 0.5f), pts);
+                float tip = rad[idx] * 0.96f;
+                float tri = Mathf.Abs(f - 0.5f) * 2f; // 1 ở mũi, 0 ở khe
+                float edge = Mathf.Lerp(inner * tip, tip, Mathf.Pow(tri, pts <= 5 ? 1.2f : 2.2f));
+                float al = Mathf.Clamp01((edge - d) * h * 0.7f);
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(al * 255));
+            }
+
+            return Sp(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeCrescent(int n)
+        {
+            var px = new Color32[n * n];
+            float h = n * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x + 0.5f - h) / h, dy = (y + 0.5f - h) / h;
+                float d0 = Mathf.Sqrt(dx * dx + dy * dy);
+                float d1 = Mathf.Sqrt((dx - 0.32f) * (dx - 0.32f) + (dy - 0.12f) * (dy - 0.12f));
+                float al = Mathf.Clamp01((0.92f - d0) * h * 0.8f) * Mathf.Clamp01((d1 - 0.78f) * h * 0.8f);
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(al * 255));
+            }
+
+            return Sp(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeDrop(int n)
+        {
+            var px = new Color32[n * n];
+            float h = n * 0.5f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = (x + 0.5f - h) / h, dy = (y + 0.5f - h) / h;
+                // tròn ở dưới, nhọn lên trên
+                float cy = -0.25f;
+                float r = 0.62f;
+                float dd = Mathf.Sqrt(dx * dx + (dy - cy) * (dy - cy));
+                float cone = dy > cy ? Mathf.Abs(dx) - r * (1f - (dy - cy) / 1.15f) : dd - r;
+                float d = dy > cy ? Mathf.Max(cone, -1f) : dd - r;
+                if (dy > cy && dy > cy + 1.15f) d = 1f;
+                float al = Mathf.Clamp01(-d * h * 0.8f);
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(al * 255));
+            }
+
+            return Sp(px, n, n, new Vector2(0.5f, 0.4f));
+        }
+
+        static Sprite MakeStreak(int w, int h)
+        {
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float u = (x + 0.5f) / w, v = Mathf.Abs((y + 0.5f) / h - 0.5f) * 2f;
+                float wid = Mathf.Sin(u * Mathf.PI) * (u > 0.65f ? 1f : Mathf.Lerp(0.35f, 1f, u / 0.65f));
+                float al = Mathf.Clamp01((wid - v) * h * 0.45f);
+                px[y * w + x] = new Color32(255, 255, 255, (byte)(al * 255));
+            }
+
+            return Sp(px, w, h, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite MakeCrack(int n)
+        {
+            var px = new Color32[n * n];
+            var rng = new System.Random(11);
+            float h = n * 0.5f;
+            void Line(float x0, float y0, float ang, float len, float wid, int depth)
+            {
+                float x = x0, y = y0;
+                int steps = (int)(len / 2f);
+                for (int i = 0; i < steps; i++)
+                {
+                    ang += ((float)rng.NextDouble() - 0.5f) * 0.5f;
+                    x += Mathf.Cos(ang) * 2f;
+                    y += Mathf.Sin(ang) * 2f;
+                    float ww = wid * (1f - i / (float)steps * 0.85f);
+                    int r = Mathf.CeilToInt(ww) + 1;
+                    for (int oy = -r; oy <= r; oy++)
+                    for (int ox = -r; ox <= r; ox++)
+                    {
+                        int px0 = (int)x + ox, py0 = (int)y + oy;
+                        if (px0 < 0 || py0 < 0 || px0 >= n || py0 >= n) continue;
+                        float d = Mathf.Sqrt(ox * ox + oy * oy);
+                        byte a = (byte)(Mathf.Clamp01(ww - d + 0.5f) * 255);
+                        int id = py0 * n + px0;
+                        if (a > px[id].a) px[id] = new Color32(255, 255, 255, a);
+                    }
+
+                    if (depth < 2 && rng.NextDouble() < 0.06)
+                        Line(x, y, ang + ((float)rng.NextDouble() < 0.5 ? 0.9f : -0.9f), len * 0.45f, ww * 0.7f, depth + 1);
+                }
+            }
+
+            for (int k = 0; k < 7; k++) Line(h, h, k * Mathf.PI * 2f / 7f + (float)rng.NextDouble() * 0.5f, h * (0.6f + 0.35f * (float)rng.NextDouble()), 3.2f, 0);
+            return Sp(px, n, n, new Vector2(0.5f, 0.5f));
+        }
+
+        static Sprite Sp(Color32[] px, int w, int h, Vector2 pivot)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return Sprite.Create(t, new Rect(0, 0, w, h), pivot, Mathf.Max(w, h));
+        }
+
+        // ---------------- tiện ích ----------------
+
+        public static Color Hex(string h)
+        {
+            ColorUtility.TryParseHtmlString(h, out var c);
+            return c;
+        }
+
+        public static Color A(Color c, float a) => new Color(c.r, c.g, c.b, a);
+
+        public static Vector3 Dir(float deg) => new Vector3(Mathf.Cos(deg * Mathf.Deg2Rad), Mathf.Sin(deg * Mathf.Deg2Rad), 0f);
+    }
+}
