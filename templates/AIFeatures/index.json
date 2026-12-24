@@ -145,7 +145,7 @@
         "Skills/share-craft"
       ],
       "itemCount": 43,
-      "totalSize": 599533
+      "totalSize": 603783
     },
     {
       "id": "director-core",
@@ -365,11 +365,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "ui-artist.zip",
-      "sha256": "c5365ce4ac8d6220fc3dcc645dedc781909b81faa0d5b3a790d14909958b792d",
-      "size": 5514,
+      "sha256": "f98f07f2b3f0f78dbf6784be3673a7b749d8ddd104a571ac8222dc67af18f4ff",
+      "size": 5642,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/ui-artist.md": "6d8c2d04604275a41014ebf2073e7fd21989934092bb889340a459ea7642e074"
+        ".claude/agents/ui-artist.md": "d8088133d7827a2685570f6e5ba174566fe340dc0d85e72eb1fbd19a343ff6d0"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/ui-artist.zip"
     },
@@ -3975,7 +3975,7 @@
       "id": "Skills/ezg-figcraft-bridge",
       "name": "ezg-figcraft-bridge",
       "category": "Skills",
-      "description": ">-",
+      "description": "Base skill for live work in FigCraft (the FigCraft desktop design app and its .figcraft files) over the FigCraft MCP server (figcraft-app / figcraft) and figcraft-cli. Covers installing FigCraft and figcraft-cli, connecting, files and tabs, inspecting, building with batch, archive hygiene, Live Collab, undo and versions, export and screenshots to verify, and moving existing Figma work into FigCraft. Use when the user says \"FigCraft\", \"figcraft\", \"figcraft-cli\", names a .figcraft file, or another figcraft-* skill sends you here. Not for Figma files: those use figma-bridge.",
       "installPath": ".claude/skills/ezg-figcraft-bridge",
       "isDirectory": true,
       "files": [
@@ -3983,22 +3983,24 @@
         ".claude/skills/ezg-figcraft-bridge/references/cli-help.txt",
         ".claude/skills/ezg-figcraft-bridge/references/commands.txt",
         ".claude/skills/ezg-figcraft-bridge/references/from-figma.md",
+        ".claude/skills/ezg-figcraft-bridge/references/install.md",
         ".claude/skills/ezg-figcraft-bridge/references/mcp-tools.json",
         ".claude/skills/ezg-figcraft-bridge/references/server-instructions.md",
         ".claude/skills/ezg-figcraft-bridge/references/upgrading.md"
       ],
-      "fileCount": 7,
+      "fileCount": 8,
       "installedByDefault": false,
       "source": "extra",
       "fileName": "ezg-figcraft-bridge.zip",
-      "sha256": "ebc69e6a30c2ca0036f6ddc1620b02e956b199cde9a2ab0dd88d6a3a196c57aa",
-      "size": 77937,
+      "sha256": "78dd5313016fd33d3a7d09929865bc9cbfa42a0609eb68284aacc978b5a1f074",
+      "size": 81722,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/ezg-figcraft-bridge/SKILL.md": "85070bd1841d03a61ece93b8ec4584e9270e995482d33be395de667c0d0869b5",
+        ".claude/skills/ezg-figcraft-bridge/SKILL.md": "6ec3b94429249e2b17ddc0564aafaf2e22840067d5025da4f0b7e242fedbec48",
         ".claude/skills/ezg-figcraft-bridge/references/cli-help.txt": "ca8640f6a0fde8520df30549c783ad8d897f4a00847a2d319b0ddfe91f84da58",
         ".claude/skills/ezg-figcraft-bridge/references/commands.txt": "e70c4d61bef68587b95366a3bb310bfb481bdf26272146409670340e2db5c1ff",
         ".claude/skills/ezg-figcraft-bridge/references/from-figma.md": "8b8f8b6acbb1fba5435f624d5eb6b1588de1c6b45a19fedeb69c5a9dac215ab7",
+        ".claude/skills/ezg-figcraft-bridge/references/install.md": "3d5af0598cc01605c0dd20831a4a0cc07aa8bd3de5a54388a94739bf8ecfe429",
         ".claude/skills/ezg-figcraft-bridge/references/mcp-tools.json": "36d0e8d04bd19f2dacdc2035c493e578601481d0c77a213f2157249bbea02f03",
         ".claude/skills/ezg-figcraft-bridge/references/server-instructions.md": "8b29aad6e750b81481404e182647309c6dce6beb0f9284c2e9161eb20ce1f9ec",
         ".claude/skills/ezg-figcraft-bridge/references/upgrading.md": "fccc33b89c48d08b5030708cf5d913a5abd0a7dfc2532489e6771bb9e0e67b41"
@@ -4592,11 +4594,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "figcraft-to-unity.zip",
-      "sha256": "85c6f2c00c91dbaad06a102bfd941730f6700bc299caf8ec06af3423bf303a96",
-      "size": 28034,
+      "sha256": "e1e3f987935e4d0263d0236abfe72ecd63624dc267266144f699416f44527dc8",
+      "size": 28200,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/figcraft-to-unity/SKILL.md": "11cf98c140db396321a37ecf3b30a6d0469b0aea8a25e6199330386cbe920ab5",
+        ".claude/skills/figcraft-to-unity/SKILL.md": "5ea9546230d4f3a33a683e2d005978fba6c4d8b755e31ab90906f38bdad773e3",
         ".claude/skills/figcraft-to-unity/references/engine-to-design.md": "08f5d5db8e5f09ecf9b6d7f019ec237ab82b495223b54f005db7c28d5ad24815",
         ".claude/skills/figcraft-to-unity/scripts/bridge_tool.py": "7002399dbdd118c3a19b19125b31d3ddd3b97924ac10c94ec745a5b35f4ff2d0",
         ".claude/skills/figcraft-to-unity/scripts/check_gate.py": "f40f82772e469d78fd34926daefa46497e32c8ed00f2dc87ca9b57b481bf3a20",
@@ -4664,11 +4666,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "figcraft-use.zip",
-      "sha256": "0a332f923384f416b83dd0f9212e03961b348a191e13058d456ac6ef629b02be",
-      "size": 28433,
+      "sha256": "a102ce4f1b76054c7d1914f2c470b40ec9f59f39f9902254ff8fb694b22f7010",
+      "size": 28604,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/figcraft-use/SKILL.md": "6322d1ffef82df96bac3c315a5ec99178328c0f9b9f7f5579ce21db0691f2e71",
+        ".claude/skills/figcraft-use/SKILL.md": "e37b11d2acd4f9d13b6876af8bc78b9e407c9e709e2f84728e6068af8df3abe7",
         ".claude/skills/figcraft-use/references/commands-by-area.md": "8e22432e8adbf4a80e32832e1e2851a0c4fe2152068fbb661cb54489654ce04f",
         ".claude/skills/figcraft-use/references/core.md": "a4c61e6ca840c95bac08ec057dd8cb3e4d1180e9344d843f843a2d64dfcdb5bb",
         ".claude/skills/figcraft-use/references/examples/button-variants.json": "0464174d314cca2112a13211d77f6d5e7eca4264519a904ba4536d35232c6bc7",
