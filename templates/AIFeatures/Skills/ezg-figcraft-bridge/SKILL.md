@@ -26,7 +26,7 @@ Facts (checked on `0.20.0`):
 ## Rules
 
 1. Agents reach live FigCraft only through its MCP tools (`figcraft-app` in Claude Code: `mcp__figcraft-app__*`; in `agy`: `call_mcp_tool` on `claude-ssot_figcraft-app`).
-2. When those tools are missing or the server fails to connect, tag the owner (Discord tag: `~/.claude/CLAUDE.md` § Discord) with one line that says which server is missing, and wait.
+2. When those tools are missing or the server fails to connect, tag the owner (Discord tag: `.claude/CLAUDE.md` § Discord) with one line that says which server is missing, and wait.
 3. Never drive the FigCraft app, its control server (`--control <port>`), the screen, the mouse or the keyboard in place of the MCP tools. No AppleScript, System Events, or raw socket calls to the control port. Starting the app process is not driving it: when a task needs the app, start it yourself (`/Applications/FigCraft.app/Contents/MacOS/FigCraft --control 7980 [file]`).
 
 Owner, verbatim: "thiếu mcp thì ping tao, đừng điều khiển chiếm quyền máy". / "ezg-figcraft-bridge "Do not start the app yourself" ở đoạn nào thế? vì sao lại có nó? tao thực sự tạo ra rule vô lý vậy á?"
@@ -67,6 +67,15 @@ Headless documents live in memory until `save_file`. A restarted server starts e
 
 Details, gotchas and tested examples: skill `figcraft-use`.
 
+## Archive hygiene (prune & < 100 MB cap)
+
+- Never call `file.saveVersion` inside a git-tracked `.figcraft` file (git holds history; embedded versions pin replaced images and bloat the archive — blocked by `.claude/hooks/block-figcraft-version.py`).
+- After `save_file`, prune dead/unreferenced images and embedded versions and enforce the `< 100 MB` ceiling:
+  ```bash
+  python3 .claude/scripts/figcraft-prune.py --max-mb 100 "<path-to-file.figcraft>"
+  ```
+- Recommended repo `.git/hooks/pre-commit` guard: run `python3 .claude/scripts/figcraft-prune.py --max-mb 100 "$f"` on every staged `.figcraft` file and re-stage it so bloated archives never enter git. Reload live `:7980` from disk (`open_file {path, reload: true}`) after large image replacements.
+
 ## batch
 
 `batch {commands: [{command, params, as?}], label?, onError?, document?}` runs the steps in order as **one undo step**.
@@ -104,16 +113,44 @@ Details, gotchas and tested examples: skill `figcraft-use`.
 - Screen art without its text: duplicate the screen into a temporary frame far off-canvas, hide the text, export with the transparent padding its shadows need, then delete the frame.
 - Before you replace an image, record the old image (its file, or the `images/<sha256>` hash) so it can be put back.
 
-## Many sessions
+## Many sessions — Live Collab (default for parallel workers)
 
-FigCraft has no lanes and no claims.
+**Prioritize FigCraft Live Collab** whenever multiple workers or teammates edit the same `.figcraft` file in parallel (`.claude/rules/figcraft-live-collab.md`). Do NOT let parallel workers edit separate worktree copies of a binary `.figcraft` file and try to merge them in git.
 
-- **Headless / CLI:** each process holds its own documents in memory. Two sessions opening the same file on disk hold two copies; the second save of a file that changed on disk is refused (`file.save` needs `overwrite: true`). Split work by file and merge with `file.import {path}` or `edit.copy` + `edit.paste` (components stay components).
-- **Attached (`figcraft-app`):** every attached session drives the one app and its one undo history. Give each agent its own top frame or page, and never call `undo` unless you know your edit is the last one.
-- Subagents of one session share its server, its documents and its undo history.
-- Before editing a shared master component, make sure no other session is editing it.
-- Do not touch parts marked approved or actively being edited by hand. Attached, re-read nodes (`get_node`) right before each edit.
-- `wait_for_changes {after, timeoutMs}` reports comment events only.
+### Port allocation & host setup (coordinator)
+
+- **One port pair per active repo:** no single global port across all repos (example default: `7980` control / `47910` collab WS; assign a distinct unused pair per concurrent repo in `.claude/coordinator.md`, `.claude/workers.md`, and `.mcp.json`). Check both ports before launch: `lsof -iTCP:<port> -sTCP:LISTEN`.
+- **Start dedicated GUI host** (NEVER pass `--automation-read-root` or `--automation-write-root` to the host app — an app started with `--automation-*-root` **cannot host a live session**):
+  ```bash
+  /Applications/FigCraft.app/Contents/MacOS/FigCraft --control <ctrl-port> "<abs-path-to-.figcraft>"
+  ```
+- **Attach coordinator MCP:** use `figcraft-cli mcp --attach <ctrl-port>` when multiple host windows run concurrently on different control ports (plain `figcraft-cli mcp` only auto-attaches a single window).
+- **Host live session:**
+  - `run_command {command: "collab.host", params: {bind: "local", port: <collab-port>}}` → `{session, link, url, address, ...}` (`url`: `ws://127.0.0.1:<collab-port>/?file=<fileId>&token=<secret>`, `link`: `figcraft://join?host=...&file=...&token=...`). Sessions are per file.
+  - Optional join-code mode (`local` or `lan`): `collab.share {via: "local", bind: "local"|"lan", port: <collab-port>, access: "edit"}` → `{code, link, url, share: {editCode, viewCode, editLink, viewLink}}`.
+- Pass the invite `url` / `link` (or `code`) and each worker's disjoint page/frame assignment in the worker brief, and store the active invite URL in the coordinator's hot state (`active.md`).
+
+### Worker `.mcp.json` & join flow
+
+- **Worker MCP config:** isolated headless process confined to the worktree with the collab server allowlisted (`--automation-allow-server` is repeatable):
+  ```json
+  "figcraft": {
+    "command": "figcraft-cli",
+    "args": ["mcp", "--headless", "--automation-read-root", ".", "--automation-write-root", ".", "--automation-allow-server", "ws://127.0.0.1:<collab-port>/"]
+  }
+  ```
+- **Join (async):** `run_command {command: "collab.join", params: {link: "<url-or-link>"}}` (or `{code: "<join-code>"}`; either key accepts either). Returns `{session, status: "connecting", ...}` and opens the synced file in its own tab.
+- **Wait for live + resolve `document` id:** poll `collab.peers {}` until `status === "live"` (`off|connecting|live|reconnecting|failed`; also returns `document`, `readOnly`, `peers`, `sessions`). Resolve the synced file's `document` id via `doc.list` and pass `document` explicitly — never assume tab index `0` or active tab.
+- **Lifecycle commands:** `collab.reconnect {}` (`{status}`), `collab.leave {session?}` (`{ended}`, keeps local copy), `collab.stop {}` (`{ended}`, ends session for everyone when run on host).
+
+### Live Collab rules & gotchas
+
+1. **Coordinator-only disk write:** workers edit ONLY inside the live session and NEVER call `save_file` onto their worktree's `.figcraft` file (prevents unmergeable binary git conflicts). The coordinator alone runs `save_file`, prunes (`python3 .claude/scripts/figcraft-prune.py --max-mb 100 "<file.figcraft>"`), commits `.figcraft` on base, and syncs workers.
+2. **Reload-after-prune invalidates the live session:** after large image replacements + prune, `open_file {path, reload: true}` on the host frees RAM but ends the live session and invalidates the old token. Coordinator MUST re-run `collab.host {bind: "local", port: <collab-port>}`, update `active.md`, and send the new invite URL so active UI workers re-join.
+3. **Disjoint ownership, no cross-peer `undo`, no `file.saveVersion`:** each worker edits only its assigned pages/top-level frames; never call `undo` on a shared live doc unless strictly your own immediate last op; never call `file.saveVersion` / `version.autosave`.
+4. **Serialize master-component & library edits:** only one session edits a shared master component at a time (`library.acceptUpdates` / master edits can strip instance-child plugin data — restore via `figcraft_kitlib.py` when used).
+5. **Re-read before edit & export proofs to disk:** always call `get_node` right before editing (IDs/bounds shift under concurrent edits). Export `.webp` proofs directly to disk in the worktree (`export {format: "webp"}`); never put captures/proofs inside `.figcraft`.
+6. **Fallback when live collab is not used:** offline headless copies cannot be merged in git (`file.save` refuses stale overwrites without `overwrite: true`); split by separate files and merge via `file.import` / `edit.copy` + `edit.paste`. `wait_for_changes {after, timeoutMs}` reports comment events only.
 
 ## CLI
 

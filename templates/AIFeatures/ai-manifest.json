@@ -26,8 +26,8 @@
     },
     {
       "id": "figcraft-ui",
-      "name": "FigCraft UI Pack (28 Skills + UI Director)",
-      "description": "Trọn bộ 28 skill FigCraft + UI Director (ui-artist, ui-director, game-ui-craft, game-ui-art-craft, ui-safe-area), Director Core và Hive Mind share-craft.",
+      "name": "FigCraft UI Pack (29 Skills + UI Director)",
+      "description": "Trọn bộ 29 skill FigCraft + UI Director (ui-artist, ui-director, game-ui-craft, game-ui-art-craft, ui-surface-contrast-audit), rules (figcraft-live-collab, ui-safe-area, ui-design-ssot, ui-proof-standard, figma-no-captures), hook block-figcraft-version, script figcraft-prune, Director Core và Hive Mind share-craft.",
       "includes": ["director-core"],
       "items": [
         "Skills/ezg-figcraft-bridge",
@@ -36,9 +36,16 @@
         "Skills/game-ui-art-craft",
         "Skills/game-ui-craft",
         "Skills/ui-review",
+        "Skills/ui-surface-contrast-audit",
         "Agents/ui-artist",
         "Agents/ui-director",
+        "Rules/figcraft-live-collab",
         "Rules/ui-safe-area",
+        "Rules/ui-design-ssot",
+        "Rules/ui-proof-standard",
+        "Rules/figma-no-captures",
+        "Hooks/block-figcraft-version.py",
+        "Scripts/figcraft-prune.py",
         "Skills/share-craft"
       ]
     },
@@ -157,6 +164,12 @@
     },
     "Scripts/campaign_simple_ledger.py": {
       "description": "Requirement ledger của /campaign-simple (tất định, không model): trích GDD (entry JSON ezg-gdd hoặc bundle gdd.json, Markdown, CSV) thành yêu cầu nguyên tử id ổn định, field / file chưa phân loại thì dừng, dedupe bản Markdown, thứ tự build theo contract.requires, kiểm tất định từng yêu cầu trong code (param, event, save field, analytics, bảng, ngôn ngữ LocalizationData), báo cáo GDD-Coverage.md. Scripts/campaign-simple.py import nó — giữ hai file cạnh nhau."
+    },
+    "Hooks/block-figcraft-version.py": {
+      "description": "PreToolUse hook chặn file.saveVersion và version.autosave trong FigCraft (git đã lưu lịch sử; embedded version ghim ảnh cũ gây phình file .figcraft)."
+    },
+    "Scripts/figcraft-prune.py": {
+      "description": "Dọn ảnh không còn tham chiếu và embedded versions/ khỏi file .figcraft, verify bằng figcraft-cli và giữ dung lượng dưới ngưỡng (mặc định 100 MB)."
     }
   }
 }

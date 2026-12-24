@@ -91,13 +91,14 @@ If the same error comes twice, read the command's params once (`list_commands {f
 
 ## 8. Pre-flight checklist
 
-- [ ] `ezg-figcraft-bridge` loaded; the right server (headless or attached) and `document` id
+- [ ] `ezg-figcraft-bridge` loaded; the right server (live collab / attached / headless) and `document` id from `doc.list`
+- [ ] **Live Collab (parallel UI default):** joined via `collab.join {link|code}`, polled `collab.peers {}` until `status === "live"`, editing only assigned disjoint pages/frames, never calling `save_file` onto a worktree `.figcraft` copy, never calling cross-peer `undo`, re-reading `get_node` before edits
 - [ ] steps linked with `as` / `$ref`; every `ids` param given
 - [ ] colours `#hex`; auto layout on containers; `sizingH` / `sizingV` set; top-level frames placed clear of others
 - [ ] fonts checked with `text.fonts`; face names as listed
 - [ ] variables get `scopes`; bindings read back
 - [ ] variants through `addVariant` / `combineVariants`; instance ids, not names
-- [ ] no `file.saveVersion` (git tracks versions); `save_file` at the end
+- [ ] no `file.saveVersion` (git tracks versions); coordinator alone runs `save_file` + `figcraft-prune.py` in live collab (standalone single-file sessions run `save_file` at the end)
 
 ## 9. Discover conventions before creating
 
