@@ -13,13 +13,16 @@
     {
       "id": "3d-director",
       "name": "3D Director Kit (Mesh & Animation)",
-      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft, game-animation-craft, Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
+      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft (Blender 5.2 + Meshy/Tripo isolated input rules + family budgets), game-animation-craft, /mesh-review, rules (no-procedural-visual-assets, image-gen-inputs), Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
       "includes": ["director-core"],
       "items": [
         "Skills/game-mesh-craft",
         "Skills/game-animation-craft",
+        "Skills/mesh-review",
         "Agents/three-d-artist",
         "Agents/animator",
+        "Rules/no-procedural-visual-assets",
+        "Rules/image-gen-inputs",
         "Prompts/3d-playbook",
         "Skills/share-craft"
       ]

@@ -202,7 +202,7 @@ FBX [P53]
 
 ## 5. Headless / CLI
 
-- `-b, --background`: no UI, sound off. `--factory-startup`: skip the user startup.blend.
+- `-b, --background`: no UI, audio off. `--factory-startup`: skip the user startup.blend.
 - `--python-exit-code <0..255>`: exit code when a CLI Python script raises. 0 = off. Use `--python-exit-code 1`.
 - `-P, --python <file>`, `--python-expr <code>`, `--python-text <name>`, `-c, --command` (implies background).
 - `--` ends option parsing. Script reads its args after `"--"` in `sys.argv`. [P]
@@ -345,6 +345,8 @@ Tool facts only, each with date and evidence. A line names no game. Facts that s
 - 2026-10-21  rig  Pose-bone matrices are armature space and the evaluated mesh is world space. On an imported FBX rig (object turned 90 deg on X) armature up is +Y and world up +Z: convert mesh points with `rig.matrix_world.inverted()` before projecting to screen.  evidence: probe, projected lengths were wrong until the conversion
 - 2026-10-20  rig  Linear-blend skinning in numpy matches Blender's evaluated mesh to 1e-6 units, so per-frame overlap checks (BVH) can run outside the depsgraph in seconds.  evidence: numpy skin vs depsgraph diff
 - 2026-10-20  render  A skinned model whose materials are assigned only in the engine renders flat in Workbench. Split the body by top bone group into coloured copies and render with `color_type='OBJECT'`: the parts read apart at once.  evidence: headless renders of a model with an atlas and no materials
+- 2026-11-21  blender  `object.quadriflow_remesh` returns CANCELLED ("needs to be manifold…") on a Voxel Remesh result until it is welded (`bmesh.ops.remove_doubles`, dist ~2 % of the voxel) and, on a mesh about 0.1 m across, until it is scaled up (×100 held; scale back after). A clean primitive at 1 m passes as is.  evidence: 5.3.0 probes, sphere and metaball glove
+- 2026-11-22  blender  `n is not keep` fails as a node identity test: each `node_tree.nodes` access returns a new Python wrapper, so a "remove every node except this one" loop also removes the kept node, and its old reference then raises `KeyError` on `outputs["Color"]`. Keep the datablock it holds (the image) and `nodes.clear()`, or compare by `name`.  evidence: 5.3.0 headless preview script
 - 2026-10-19  axes  An object-level turn at export lands as a glTF node rotation ([0,1,0,~0]), not in the verts. Re-imported in Blender it sits on the object in QUATERNION mode (`rotation_euler` reads 0). Undo it with `Rot(pi) @ obj.matrix_world`; overwriting `matrix_world` flips the mesh.  evidence: GLB node rotation, re-import probe
 
 ## Sources

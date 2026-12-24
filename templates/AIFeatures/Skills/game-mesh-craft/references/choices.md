@@ -14,7 +14,7 @@ The repo brief may lock one side.
 ## Review depth for one simple prop
 
 - One light pass  case: one simple prop, decor or kit piece in a family whose style is approved  benefit: a mobile prop builds in about 10-15 min; several agents, spec files, per-round evidence renders and a 36-pass bake for one prop cost more than the prop and still failed  [1 repo]
-- The full staged chain (concept, parts, assembly, player-view review)  case: a hero, the first asset of a family, a new style, an asset many frames show  benefit: each stage passes its gate before the next one spends, and look, read and cost faults are caught before siblings copy them  [house system]
+- The full director chain  case: a hero, the first asset of a family, a new style, an asset many frames show  benefit: each stage passes its gate before the next one spends, and look, read and cost faults are caught before siblings copy them  [house system]
 
 The repo brief may lock one side.
 
@@ -62,7 +62,7 @@ The repo brief may lock one side.
 
 ## Matte by default
 
-Matte by default (lens 5) is the default look for meshes; the owner's look decision in the repo brief may change it for the game. [6 repos]
+Matte by default (lens 5) is the default look for meshes; the art director may change it for the game. [6 repos]
 
 ## Weights near a joint
 

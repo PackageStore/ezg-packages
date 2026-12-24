@@ -83,3 +83,19 @@ Run after every build.
 - House gable: a 5-sided prism, or a triangle prism with its ends inside the wall; never a diamond prism half sunk in the wall. [1 repo]
 - Building from parts: hidden part objects (each with its own modifiers) joined by one Geometry Nodes Join on an empty main object; the prefab points only at the joined mesh. [maybe control=auto]
 - Natural decor scatters in clusters with empty space between them, never an even spread. [maybe structure=level]
+
+## Studio defaults (family budgets)
+
+On-screen sizes are px tall on a 1080×2400 portrait screen; brief numbers win, and a row whose size or platform differs is not a default:
+- Static prop up to ~150 px: 200–2,000 tris, one shared palette or atlas material. [when platform=mobile · 5 repos]
+- Held item (weapon, tool) on a hero ~100–170 px tall: 250–1,000 tris (top tier up to ~1,200), one atlas cell. [when platform=mobile · 3 repos]
+- Hero or squad unit ~100–170 px tall: 3,000–4,500 tris, one shared palette texture. [when platform=mobile · 3 repos]
+- Crowd unit ~35–70 px tall: 1,500–2,000 tris near, ~900 far (one un-subdivide), 1–2 materials. [when density=crowd, platform=mobile · 2 repos]
+- Stylized map tree on a tilted overview camera: 350–1,300 tris, one shared material. [when platform=mobile · 2 repos]
+- Small humanoid or chibi rig: ~20 bones. [when platform=mobile · 2 repos]
+- Flat shading splits verts per face (~3 verts/tri exported); count exported verts and file size, not tri count alone. [3 repos]
+- Bevel only light-catching or silhouette edges: 1 segment default, 2 max (3 only on big round edges), radius from reference. [3 repos]
+- Repeated parts get fewer and bigger, never lower-res (drop count before segment; build one branch and rotate-copy). [3 repos]
+- Prove reductions with numbers: tris before/after modifiers, two-way surface deviation, game-camera silhouette error ≤ 1.5 px; never dissolve UV island borders or joint loops. [5 repos]
+- Shading: one welded mesh; clear stale custom normals after import/merge/generation, then Smooth by Angle at source break angle (30–50°); never split hard edges or bend normals to fake rounds. [6 repos]
+- Organic topology (heads, faces, creature bodies) is never invented or patched by script: copy artist's base mesh or approved parts. [2 repos]

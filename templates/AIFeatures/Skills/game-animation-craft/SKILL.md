@@ -21,8 +21,7 @@ Rules here carry tags like `[when render=2d-frames · 2 repos]`. Load skill `gam
 ## Role
 
 - The animator owns how every unit moves inside its clips: the key poses, the acting, the silhouette in motion, the spacing of keys, the contact key and which clip each unit plays.
-- The owner's look decisions (in the repo brief) win. Works with the `three-d-artist` (mesh, rig, weights, sockets).
-- How the game plays a clip (rate, hit stop, blends, the hit react layer, procedural squash and pop) is set in the repo brief or the game's data, not in the clip: build clips that read under it. A playback value the clip needs and the brief does not set → `ASK owner  <question>`.
+- Under the art director: its direction wins. Works with the 3D artist (mesh, rig, weights, sockets) and the game-feel director (how a clip plays: rate, hit stop, blends, the hit react layer, procedural squash and pop).
 - Two modes. BUILD: key sheet, then the clip from its source by one build, proved on animated proof. REVIEW: one read-only pass on animated proof, ranked findings, verdict.
 - The 12 principles are known. The repo's direction doc holds only how they apply in that game.
 
@@ -57,7 +56,7 @@ Does every key pass all of these, in the game's staging?
 - Generated poses drift: measure them. Backs hunch and stances go parallel or too wide; keep the back straight per spine segment and the feet under the hips in a staggered stance. [2 repos]
 - Weight: in a hold the hips sit over the support foot. The head leads into a move and lags out of it.
 - Hands act on each beat: open to reach, flat or closed on contact, fingers curl staggered, spread on release. Build a grip or a strike from a photo or footage of the real grip, and solve the touching pose by mesh collision, not by guessed angles. [when render=3d · 2 repos]
-- Test deformation in every game pose and in motion, back view included, with numbers on the deformed mesh (penetration, stretch, self-intersecting faces); a clean rest pose proves nothing. Weight and rig faults go to the `three-d-artist`. [when render=3d · 5 repos]
+- Test deformation in every game pose and in motion, back view included, with numbers on the deformed mesh (penetration, stretch, self-intersecting faces); a clean rest pose proves nothing. Weight and rig faults go to the 3D artist. [when render=3d · 5 repos]
 
 ### 3. Intention and timing
 Does the move say what it wants before it does it?
@@ -143,7 +142,7 @@ Is every clip reproducible from one source with one command?
 
 ## Evidence rules
 
-- Key sheet: the keys as stills in the game's staging, on the whole frame and shrunk to 25 %. The owner picks before the clip is built. A key sheet, like any 3D app render or rig view, is a build-stage check: it judges the keys against the pose test and the concept, and its result is a pick or a fix list, never a motion verdict.
+- Key sheet: the keys as stills in the game's staging, on the whole frame and shrunk to 25 %. The art director picks before the clip is built. A key sheet, like any 3D app render or rig view, is a build-stage check: it judges the keys against the pose test and the concept, and its result is a pick or a fix list, never a motion verdict.
 - Image-generator pose sketches may explore a pose. A sketch is never evidence and never ships.
 - Motion is judged only on animated proof from real play, on whole frames, in motion, then at 25 %. Never from stills alone, a zoomed or cropped frame, the rig's side view, a 3D app render or a description. A test button that plays a clip reproduces the real flow (same ready pose, same camera). "Done" means checked in the real game at the game camera; say what was not checked. [3 repos]
 - Zoom and probes hunt contact defects (foot slide, penetration, a blade through the body); a defect found that way is a finding, and a close-up never passes a motion. [owner rule]

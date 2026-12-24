@@ -1,6 +1,6 @@
 # Sources
 
-Sources of the outside facts this craft's `SKILL.md` states. Research done in a repo session stays in that repo, in the brief's `references/sources.md`. This file takes nothing from a repo session (Blender tool facts go to the `blender-5.2*.md` files) and changes only in a session opened in `~/.claude`. Rule: `director-review` §Lessons.
+Sources of the outside facts this craft's `SKILL.md` states. Research done in a repo session stays in that repo, in the brief's `references/sources.md`. This file takes nothing from a repo session (the `craft-lesson-gate` hook blocks the write; Blender tool facts go to the `blender-5.2*.md` files) and changes only in a session opened in `~/.claude`. Rule: `director-review` §Lessons.
 
 Blender facts are 5.x only. Format: `- <topic>  <fact>  <url or file>  verified Y/N`.
 

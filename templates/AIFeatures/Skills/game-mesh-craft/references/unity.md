@@ -56,7 +56,7 @@ Every line names the Unity version and render pipeline it held on; a game on ano
 ### Textures and compression
 
 - Mobile default ASTC 6×6 on Android and iOS for environment, prop and skin textures; 4×4 only for exceptions the artist names (fine UI, a close-up skin). (6000.2-6000.3, URP and Built-in) [when platform=mobile · 5 repos]
-- Size each texture by its use on screen: distant small props and FX 256; palettes, props and creature cells 512; faces and close-up characters 1024. Set Max Size at most about 1.2× the displayed size, picked by a before and after capture at device resolution. A prop texture over 512 px or a face or character texture over 1024 px raises a `COST` line for the owner. (6000.2-6000.3, URP and Built-in) [when platform=mobile · 3 repos]
+- Size each texture by its use on screen: distant small props and FX 256; palettes, props and creature cells 512; faces and close-up characters 1024. Set Max Size at most about 1.2× the displayed size, picked by a before and after capture at device resolution. Ask the performance director for a prop texture over 512 px or a face or character texture over 1024 px. (6000.2-6000.3, URP and Built-in) [when platform=mobile · 3 repos]
 - A mip-mapped non-power-of-two texture silently skips ASTC and ships RGBA32: set Non-Power of 2 = ToNearest or turn mips off. Read/Write off. (6000.2-6000.3, URP and Built-in) [when platform=mobile · 3 repos]
 - A shared atlas's per-platform Max Size = its source size. Check Max Size before cutting cells: a 2048 4×4 palette imported at 1024 gives 256 px cells. (6000.3, URP) [3 repos]
 - Palette texture: Point filter, no lossy compression. (6000.3, URP and Built-in) [2 repos]
