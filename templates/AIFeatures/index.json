@@ -148,7 +148,7 @@
         "Skills/share-craft"
       ],
       "itemCount": 43,
-      "totalSize": 607304
+      "totalSize": 607336
     },
     {
       "id": "vfx-director",
@@ -2518,11 +2518,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "figcraft-prune.py.zip",
-      "sha256": "99dc5cf610058a779f88ce5ebb277fe28d8f2fbd19584d5a9feede17deea9f9b",
-      "size": 2000,
+      "sha256": "0c1bc27444cd62bbc5b1548e3cd7f236a7f401599d2634e2b09b758a54218987",
+      "size": 2032,
       "ownership": "base",
       "fileHashes": {
-        ".claude/scripts/figcraft-prune.py": "896b6be3f7c93d22f7484ecce0c725d1259be435aca36832fae083e7792784d8"
+        ".claude/scripts/figcraft-prune.py": "089c5f900b00d2723aac6dd6c0a3cd34d885f68e1215679522696d809182a6bb"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/figcraft-prune.py.zip"
     },
