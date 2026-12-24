@@ -1,0 +1,16 @@
+[
+  {"command": "node.create", "as": "def", "params": {"type": "frame", "name": "State=Default", "x": 0, "y": 0, "width": 160, "height": 56,
+    "props": {"fill": "#FF6F61", "cornerRadius": 28, "layout": "horizontal", "mainAlign": "center", "crossAlign": "center", "padding": [12, 24, 12, 24]}}},
+  {"command": "node.create", "as": "label", "params": {"type": "text", "name": "Label", "text": "Play", "parent": {"$ref": "def"},
+    "props": {"fontStyle": "Bold", "fontSize": 22, "fill": "#FFFFFF"}}},
+  {"command": "component.create", "params": {"ids": [{"$ref": "def"}]}},
+  {"command": "component.addProperty", "params": {"id": {"$ref": "def"}, "name": "Label", "type": "text", "layer": {"$ref": "label"}}},
+  {"command": "component.addVariant", "as": "pressed", "params": {"id": {"$ref": "def"}, "property": "State", "value": "Pressed"}},
+  {"command": "node.set", "params": {"ids": [{"$ref": "pressed"}], "props": {"fill": "#D9534F"}}},
+  {"command": "component.addVariant", "as": "disabled", "params": {"id": {"$ref": "def"}, "property": "State", "value": "Disabled"}},
+  {"command": "node.set", "params": {"ids": [{"$ref": "disabled"}], "props": {"fill": "#CCCCCC"}}},
+  {"command": "select.parent", "params": {}},
+  {"command": "object.rename", "params": {"name": "Button"}},
+  {"command": "instance.create", "as": "inst", "params": {"component": {"$ref": "def"}, "x": 300, "y": 0}},
+  {"command": "instance.setProperties", "params": {"ids": [{"$ref": "inst"}], "properties": {"State": "Pressed", "Label": "Go"}}}
+]

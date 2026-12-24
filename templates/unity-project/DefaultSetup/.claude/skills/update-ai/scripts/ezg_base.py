@@ -97,6 +97,8 @@ KIND_DIRS = [
     (".claude/harness/", "Harness", "any"),
     (".claude/backlog-templates/", "Templates", "any"),
     (".claude/ui-kit/", "UiKit", "any"),
+    (".claude/hooks/", "Hooks", "any"),
+    (".claude/prompts/", "Prompts", "any"),
 ]
 CONFIG_FILES = {".claude/settings.json": "Config/settings.json", ".mcp.json": "Config/.mcp.json",
                 "CLAUDE.md": "Config/CLAUDE.md", "AGENTS.md": "Config/AGENTS.md"}

@@ -53,6 +53,10 @@ export const KIND_MAP = [
     description: "Template task/backlog cho planning pipeline." },
   { id: "UiKit", name: "UI Kit", dir: ".claude/ui-kit", mode: "any",
     description: "Contract UI kit mà mockup và /new-ui đọc." },
+  { id: "Hooks", name: "Hooks", dir: ".claude/hooks", mode: "any",
+    description: "Hook script chạy tự động theo vòng đời phiên Claude Code." },
+  { id: "Prompts", name: "Prompts", dir: ".claude/prompts", mode: "any",
+    description: "Prompt mẫu dùng lại (playbook, review, chia sẻ kinh nghiệm)." },
   // project-profile.json is NOT here: it is seeded once by the builder and then owned by the project
   // (new keys reach it through project_profile.DEFAULTS), so the catalog must never overwrite it.
   // AGENTS.md = the same contract for Codex and other agents that read AGENTS.md (they do not read
@@ -404,16 +408,17 @@ function scanManifestSources(sources) {
   return items;
 }
 
-/** Optional curation file: { exclude, overrides, sources } — see templates/AIFeatures/README.md. */
+/** Optional curation file: { exclude, overrides, sources, packs } — see templates/AIFeatures/README.md. */
 export function loadManifest() {
   const path = join(EXTRA_DIR, "ai-manifest.json");
-  if (!existsSync(path)) return { exclude: [], overrides: {}, sources: {} };
+  if (!existsSync(path)) return { exclude: [], overrides: {}, sources: {}, packs: [] };
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return {
       exclude: parsed.exclude || [],
       overrides: parsed.overrides || {},
       sources: parsed.sources || {},
+      packs: parsed.packs || [],
     };
   } catch (err) {
     throw new Error(`ai-manifest.json không parse được: ${err.message}`);

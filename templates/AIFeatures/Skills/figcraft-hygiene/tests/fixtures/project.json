@@ -1,0 +1,11 @@
+{
+  "file": "shop.figcraft",
+  "screensPage": "Screens",
+  "debtDir": "debt",
+  "grid": {
+    "frame": { "width": 1080, "height": 2400 },
+    "columnEdges": [30, 204, 378, 552, 726, 900],
+    "columnWidth": 150,
+    "safeBottom": 60
+  }
+}

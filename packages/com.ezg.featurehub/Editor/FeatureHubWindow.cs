@@ -16,7 +16,7 @@ using UnityEngine.UIElements;
 
 namespace Ezg.FeatureHub.Editor
 {
-    public class FeatureHubWindow : EditorWindow
+    public partial class FeatureHubWindow : EditorWindow
     {
         #region Constants
 
@@ -712,6 +712,8 @@ namespace Ezg.FeatureHub.Editor
             }
 
             _listContainer.Add(AiHintRow(filtered.Count));
+
+            BuildAiPacksSection();
 
             int missing = filtered.Count(i =>
             {
@@ -1882,6 +1884,8 @@ namespace Ezg.FeatureHub.Editor
             "Harness" => LottieLibrary.BELL,
             "Templates" => LottieLibrary.ARCHIVE,
             "UiKit" => LottieLibrary.HEART,
+            "Hooks" => LottieLibrary.BELL,
+            "Prompts" => LottieLibrary.STAR,
             "Config" => LottieLibrary.SETTINGS,
             _ => LottieLibrary.FOLDER,
         };

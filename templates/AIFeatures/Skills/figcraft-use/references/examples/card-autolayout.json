@@ -1,0 +1,11 @@
+[
+  {"command": "node.create", "as": "card", "params": {"type": "frame", "name": "Card", "x": 0, "y": 0, "width": 320,
+    "props": {"fill": "#FFF4E8", "cornerRadius": 16, "layout": "vertical", "gap": 8, "padding": 16, "sizingV": "hug",
+      "effects": [{"type": "dropShadow", "color": "#00000033", "offset": [0, 4], "radius": 12}]}}},
+  {"command": "node.create", "as": "title", "params": {"type": "text", "name": "Title", "text": "Card title", "parent": {"$ref": "card"},
+    "props": {"fontFamily": "Inter", "fontStyle": "Bold", "fontSize": 24, "fill": "#333333", "sizingH": "fill"}}},
+  {"command": "node.create", "params": {"type": "text", "name": "Body", "text": "Body text that wraps inside the card width.", "parent": {"$ref": "card"},
+    "props": {"fontSize": 16, "fill": "#666666", "sizingH": "fill", "textAutoResize": "height"}}},
+  {"command": "node.create", "params": {"type": "rectangle", "name": "Bar", "parent": {"$ref": "card"}, "width": 120, "height": 12,
+    "props": {"fill": "#FF6F61", "cornerRadius": 6}}}
+]

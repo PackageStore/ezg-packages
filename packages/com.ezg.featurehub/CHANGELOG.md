@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 — 2026-12-24
+
+**Added**
+- **1-click AI Packs (`packs[]` trong `ai/index.json`):** tab **AI Feature** hiển thị khu vực **"Bộ cài nhanh (1-click)"** (ví dụ `3D Director Kit`, `FigCraft UI Pack`, `Director Core`), cho phép cài hoặc cập nhật trọn bộ nhiều skill/agent/rule/hook chỉ bằng một nút bấm, vẫn tôn trọng bảo vệ file đã sửa local (`EzgBaseLock`).
+- `FeatureHubAiPacks.InstallPack(packId, ...)` — API công khai để cài trọn bộ qua 1-click UI lẫn MCP `get_install_steps`.
+- Hỗ trợ nhóm `Hooks` và `Prompts` trên tab AI Feature.
+
 ## 0.5.1 — 2026-12-11
 
 **Added**

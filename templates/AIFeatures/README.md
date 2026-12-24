@@ -32,6 +32,8 @@ Trùng `<Category>/<name>` thì bản sau thắng theo thứ tự **DefaultSetup
 | `Harness` | `.claude/harness/` | `.claude/harness/<name>` | file hoặc thư mục con |
 | `Templates` | `.claude/backlog-templates/` | `.claude/backlog-templates/<name>` | file hoặc thư mục con |
 | `UiKit` | `.claude/ui-kit/` | `.claude/ui-kit/<name>` | file hoặc thư mục con |
+| `Hooks` | `.claude/hooks/` | `.claude/hooks/<name>` | file hoặc thư mục con |
+| `Prompts` | `.claude/prompts/` | `.claude/prompts/<name>` | file hoặc thư mục con |
 | `Config` | `.claude/settings.json`, `.mcp.json`, `CLAUDE.md`, `AGENTS.md` | đúng path gốc | 1 file |
 
 Category lạ đặt trong `AIFeatures/` (không có trong bảng) → đích mặc định `.claude/<category viết thường>/<item>`.

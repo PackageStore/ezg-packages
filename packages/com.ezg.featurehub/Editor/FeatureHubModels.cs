@@ -182,13 +182,27 @@ namespace Ezg.FeatureHub.Editor
         public Dictionary<string, string> fileHashes;
     }
 
-    /// <summary>Catalog AI: danh mục + toàn bộ item. Data-driven như features/index.json.</summary>
+    /// <summary>Một bộ cài nhanh 1-click gồm nhiều AI item (có thể kế thừa pack khác).</summary>
+    [System.Serializable]
+    public class AiPack
+    {
+        public string id;
+        public string name;
+        public string description;
+        public List<string> includes = new List<string>();
+        public List<string> items = new List<string>();
+        public int itemCount;
+        public long totalSize;
+    }
+
+    /// <summary>Catalog AI: danh mục + bộ cài nhanh + toàn bộ item. Data-driven như features/index.json.</summary>
     [System.Serializable]
     public class AiCatalog
     {
         public int schemaVersion;
         public string description;
         public List<AiCategory> categories = new List<AiCategory>();
+        public List<AiPack> packs = new List<AiPack>();
         public List<AiItem> items = new List<AiItem>();
     }
 

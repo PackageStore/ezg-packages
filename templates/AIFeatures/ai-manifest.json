@@ -9,6 +9,60 @@
   "sources": {
     "Skills/publish-ai-features": ".agents/skills/publish-ai-features"
   },
+  "packs": [
+    {
+      "id": "3d-director",
+      "name": "3D Director Kit (Mesh & Animation)",
+      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft, game-animation-craft, Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
+      "includes": ["director-core"],
+      "items": [
+        "Skills/game-mesh-craft",
+        "Skills/game-animation-craft",
+        "Agents/three-d-artist",
+        "Agents/animator",
+        "Prompts/3d-playbook",
+        "Skills/share-craft"
+      ]
+    },
+    {
+      "id": "figcraft-ui",
+      "name": "FigCraft UI Pack (28 Skills + UI Director)",
+      "description": "Trọn bộ 28 skill FigCraft + UI Director (ui-artist, ui-director, game-ui-craft, game-ui-art-craft, ui-safe-area), Director Core và Hive Mind share-craft.",
+      "includes": ["director-core"],
+      "items": [
+        "Skills/ezg-figcraft-bridge",
+        "Skills/figcraft-*",
+        "Skills/psd-to-figcraft",
+        "Skills/game-ui-art-craft",
+        "Skills/game-ui-craft",
+        "Skills/ui-review",
+        "Agents/ui-artist",
+        "Agents/ui-director",
+        "Rules/ui-safe-area",
+        "Skills/share-craft"
+      ]
+    },
+    {
+      "id": "director-core",
+      "name": "Director Core (Review, Setup & Profile)",
+      "description": "Lõi dùng chung cho các Director (3D & UI): director-review, director-setup, game-profile và hook director-review.mjs.",
+      "items": [
+        "Skills/director-review",
+        "Skills/director-setup",
+        "Skills/game-profile",
+        "Hooks/director-review.mjs"
+      ]
+    },
+    {
+      "id": "hive-mind-curator",
+      "name": "Hive Mind Curator (Share & Merge Craft)",
+      "description": "Bộ skill cho Curator / Owner quản trị Hive Mind: /share-craft (đề xuất bài học) và /merge-craft (duyệt inbox, gộp vào ezg-packages, phát hành lên Feature Hub).",
+      "items": [
+        "Skills/share-craft",
+        "Skills/merge-craft"
+      ]
+    }
+  ],
   "overrides": {
     "Config/CLAUDE.md": {
       "description": "Chỉ dẫn DÙNG CHUNG cho Claude ở project root — base quản lý, project không sửa, cập nhật là thay bằng bản mới. Phần riêng của project nằm ở CLAUDE_PROJECT.md (CLAUDE.md import nó; không bao giờ bị ghi đè hay publish). Project cũ còn ghi chú riêng trong CLAUDE.md: /update-ai tự chuyển sang CLAUDE_PROJECT.md trước khi cập nhật. Cài kèm Rules/base-ownership + Skills/update-ai."

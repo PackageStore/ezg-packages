@@ -19,6 +19,7 @@ on:
       - 'scripts/upload-unity-template-ai.mjs'
       - 'scripts/upload-unity-template-defaultsetup.mjs'
       - 'scripts/ai-catalog-lib.mjs'
+      - 'scripts/ai-packs-lib.mjs'
   workflow_dispatch:
 
 # write: the refreshed templates/AIFeatures/index.json is committed back so the repo does not

@@ -65,6 +65,7 @@ import {
   normalizeContent,
   packItem,
 } from "./ai-catalog-lib.mjs";
+import { resolvePacks } from "./ai-packs-lib.mjs";
 
 // Public read root, e.g. https://.../template  (same convention as the feature catalogs).
 const PUBLIC_ROOT = (
@@ -219,24 +220,27 @@ async function main() {
       };
     });
 
+  const packs = resolvePacks(manifest.packs, items);
+
   const index = {
     schemaVersion: 1,
     description: "EZG Feature Hub — catalog of Claude AI assets (skills, commands, agents…).",
     categories,
+    packs,
     items: items.map(({ _zip, _key, _rootAbs, _stagingPrefix, _contents, ...pub }) => pub),
   };
   const indexBody = `${JSON.stringify(index, null, 2)}\n`;
   const indexLocal = join(EXTRA_DIR, "index.json");
 
   if (DRY_RUN) {
-    console.log(`~ dry-run index ${indexKey} (${items.length} items, ${categories.length} categories)`);
+    console.log(`~ dry-run index ${indexKey} (${items.length} items, ${categories.length} categories, ${packs.length} packs)`);
   } else {
     if (!LOCAL_OUT) {
       mkdirSync(EXTRA_DIR, { recursive: true });
       writeFileSync(indexLocal, indexBody);
     }
     await storePut(client, indexKey, indexBody, "application/json");
-    console.log(`+ index    ${indexKey} (${items.length} items)`);
+    console.log(`+ index    ${indexKey} (${items.length} items, ${packs.length} packs)`);
   }
 
   console.log("\n--- summary ---");

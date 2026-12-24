@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "S-1",
+      "title": "No flat screens",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Wrap the screen's root-level art and text in FRAME children so at least one root child is a FRAME.",
+      "eval": {
+        "predicate": "s1-flat.js"
+      }
+    },
+    {
+      "id": "S-2",
+      "title": "No generic frame names",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Rename each node called Frame, Frame N, Group or Group N to a semantic name.",
+      "params": {
+        "pattern": "^(Frame|Group)( \\d+)?$"
+      },
+      "eval": {
+        "predicate": "s2-generic.js"
+      }
+    },
+    {
+      "id": "S-3",
+      "title": "Container- naming",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "acceptsBoundNames": true,
+      "fix": "Rename the grouping frame to Container-<Content>, or to another allowed prefix or semantic section name.",
+      "params": {
+        "minChildren": 2,
+        "allowedPrefixes": [
+          "Container-",
+          "Btn-",
+          "Header-",
+          "Row-",
+          "Slot-",
+          "Group-"
+        ],
+        "exemptNames": [
+          "Title",
+          "Top-Bar",
+          "Bottom"
+        ],
+        "exemptContains": [
+          "Scroll"
+        ]
+      },
+      "eval": {
+        "predicate": "s3-container.js"
+      }
+    },
+    {
+      "id": "S-4",
+      "title": "Auto-layout where uniform",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": false,
+      "fix": "Turn the parent of the evenly spaced sibling instances into an auto-layout frame.",
+      "params": {
+        "minSiblings": 2,
+        "spacingTol": 1
+      },
+      "eval": {
+        "predicate": "s4-autolayout.js"
+      }
+    },
+    {
+      "id": "S-5",
+      "title": "Grid where grid",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": false,
+      "fix": "Put the instances that form the NxM pattern under a single container.",
+      "params": {
+        "minRows": 2,
+        "minCols": 2,
+        "alignTol": 1
+      },
+      "eval": {
+        "predicate": "s5-grid.js"
+      }
+    },
+    {
+      "id": "S-6",
+      "title": "Component reuse",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": false,
+      "fix": "Promote the art or structure repeated three or more times into a component and swap the copies for instances.",
+      "params": {
+        "min": 3,
+        "minChildren": 1
+      },
+      "eval": {
+        "predicate": "s6-reuse.js"
+      }
+    },
+    {
+      "id": "S-7",
+      "title": "No clip content",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Turn clipsContent off, unless the node is a scroll list, a Mask-* frame, or a 9-slice frame (slice_ROW_COL children).",
+      "params": {
+        "allowPattern": "Scroll|^Mask-"
+      },
+      "eval": {
+        "predicate": "s7-clip.js"
+      }
+    },
+    {
+      "id": "S-8",
+      "title": "Popup containment",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": false,
+      "fix": "Move the plate, close button, content and panels into one root-level Container-*Popup frame on column edges, above the bottom safe zone, constraints CENTER/CENTER, clipsContent off.",
+      "params": {
+        "containerPattern": "^Container-.*Popup$",
+        "edgeTol": 1
+      },
+      "eval": {
+        "predicate": "s8-popup.js"
+      }
+    },
+    {
+      "id": "S-9",
+      "title": "No underscores",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "acceptsBoundNames": true,
+      "fix": "Replace underscores in the name with hyphens; only slice_ROW_COL cells keep them.",
+      "params": {
+        "pattern": "^(slice_\\d+_\\d+|[^_ ]+)$"
+      },
+      "eval": {
+        "predicate": "s9-names.js"
+      }
+    },
+    {
+      "id": "S-10",
+      "title": "Tidy canvas",
+      "scope": "page",
+      "engine": "script",
+      "blocks": true,
+      "fix": "Run node scripts/tidyCanvas.mjs --mode tidy on the page.",
+      "script": {
+        "file": "tidyCanvas.mjs",
+        "map": "tidy"
+      }
+    },
+    {
+      "id": "V-1",
+      "title": "9-slice usage",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": false,
+      "fix": "Rebuild the registry-listed plate or frame background as a 9-slice instead of an image fill.",
+      "params": {},
+      "eval": {
+        "predicate": "v1-nine-slice.js"
+      }
+    },
+    {
+      "id": "V-3",
+      "title": "Text style binding",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Bind the text node to a shared text style.",
+      "params": {},
+      "eval": {
+        "predicate": "v3-text-style.js"
+      }
+    },
+    {
+      "id": "V-4",
+      "title": "Grid style presence",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Apply the project's layout grid style to the screen frame.",
+      "params": {},
+      "eval": {
+        "predicate": "v4-grid.js"
+      }
+    },
+    {
+      "id": "V-5",
+      "title": "Concentric radius",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Set the inner shape's corner radius to max(0, r_outer - d) within 1 px.",
+      "params": {
+        "tol": 1,
+        "containTol": 0.5,
+        "exemptMaskedPrefix": "Mask-"
+      },
+      "eval": {
+        "predicate": "v5-concentric.js"
+      }
+    },
+    {
+      "id": "V-6",
+      "title": "Face centre",
+      "scope": "screen",
+      "engine": "eval",
+      "blocks": true,
+      "fix": "Move the content of the button, plate, chip or pill so its group sits centred on the face (the box minus the lip and outline) and no child reaches into the lip.",
+      "params": {
+        "tol": 1,
+        "facePattern": "^(face|plate)$",
+        "constructionPattern": "^(lip|stroke|outline|gloss|highlight|rim|shine|shadow|track|bg|background|hit)$",
+        "maxFaceHeight": 240,
+        "maxAscend": 4,
+        "axes": "xy"
+      },
+      "eval": {
+        "predicate": "v6-face-centre.js"
+      }
+    }
+  ]
+}

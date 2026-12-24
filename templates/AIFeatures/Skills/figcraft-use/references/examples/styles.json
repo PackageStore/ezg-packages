@@ -1,0 +1,11 @@
+[
+  {"command": "node.create", "as": "h", "params": {"type": "text", "name": "Heading", "text": "Heading", "x": 0, "y": 0,
+    "props": {"fontFamily": "Inter", "fontStyle": "Bold", "fontSize": 32, "lineHeight": "120%", "fill": "#333333"}}},
+  {"command": "style.create", "as": "hs", "params": {"type": "text", "name": "Heading/L", "from": {"$ref": "h"}}},
+  {"command": "node.create", "as": "s", "params": {"type": "rectangle", "name": "Swatch", "x": 0, "y": 80, "width": 64, "height": 64,
+    "props": {"fill": "#FF6F61", "effects": [{"type": "dropShadow", "color": "#00000040", "offset": [0, 4], "radius": 8}]}}},
+  {"command": "style.create", "params": {"type": "paint", "name": "Brand/Coral", "from": {"$ref": "s"}}},
+  {"command": "style.create", "params": {"type": "effect", "name": "Shadow/Card", "from": {"$ref": "s"}}},
+  {"command": "node.create", "as": "h2", "params": {"type": "text", "name": "Other heading", "text": "Other", "x": 0, "y": 200}},
+  {"command": "style.apply", "params": {"ids": [{"$ref": "h2"}], "style": "Heading/L"}}
+]

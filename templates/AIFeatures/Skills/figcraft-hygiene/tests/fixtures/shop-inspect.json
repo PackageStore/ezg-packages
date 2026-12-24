@@ -1,0 +1,329 @@
+{
+ "colorProfile": "srgb",
+ "currentPage": 1,
+ "dirty": false,
+ "history": {
+  "redo": 0,
+  "undo": []
+ },
+ "id": 2,
+ "images": 0,
+ "kind": "design",
+ "name": "fixture",
+ "pages": [
+  {
+   "background": "#F5F5F5",
+   "children": [
+    {
+     "absoluteBounds": {
+      "height": 2400.0,
+      "width": 1080.0,
+      "x": 0.0,
+      "y": 0.0
+     },
+     "children": [
+      {
+       "absoluteBounds": {
+        "height": 1200.0,
+        "width": 1020.0,
+        "x": 30.0,
+        "y": 400.0
+       },
+       "children": [
+        {
+         "absoluteBounds": {
+          "height": 15.0,
+          "width": 30.0,
+          "x": 70.0,
+          "y": 440.0
+         },
+         "characters": "Shop",
+         "constraints": {
+          "horizontal": "left",
+          "vertical": "top"
+         },
+         "fills": [
+          {
+           "color": "#000000",
+           "type": "solid"
+          }
+         ],
+         "fontFamily": "Inter",
+         "fontSize": 12.0,
+         "fontStyle": "Regular",
+         "height": 15.0,
+         "id": 4,
+         "letterSpacing": "0%",
+         "lineHeight": "Auto",
+         "name": "Text_Title",
+         "sizing": {
+          "horizontal": "hug",
+          "vertical": "hug"
+         },
+         "textAlign": "left",
+         "textAutoResize": "widthAndHeight",
+         "type": "TEXT",
+         "width": 30.0,
+         "x": 40.0,
+         "y": 40.0
+        },
+        {
+         "absoluteBounds": {
+          "height": 300.0,
+          "width": 300.0,
+          "x": 70.0,
+          "y": 600.0
+         },
+         "children": [
+          {
+           "absoluteBounds": {
+            "height": 80.0,
+            "width": 80.0,
+            "x": 70.0,
+            "y": 600.0
+           },
+           "constraints": {
+            "horizontal": "left",
+            "vertical": "top"
+           },
+           "fills": [
+            {
+             "color": "#FF0000",
+             "type": "solid"
+            }
+           ],
+           "height": 80.0,
+           "id": 6,
+           "name": "Icon-A",
+           "type": "RECTANGLE",
+           "width": 80.0,
+           "x": 0.0,
+           "y": 0.0
+          },
+          {
+           "absoluteBounds": {
+            "height": 80.0,
+            "width": 80.0,
+            "x": 170.0,
+            "y": 600.0
+           },
+           "constraints": {
+            "horizontal": "left",
+            "vertical": "top"
+           },
+           "fills": [
+            {
+             "color": "#00FF00",
+             "type": "solid"
+            }
+           ],
+           "height": 80.0,
+           "id": 7,
+           "name": "Icon-B",
+           "type": "RECTANGLE",
+           "width": 80.0,
+           "x": 100.0,
+           "y": 0.0
+          }
+         ],
+         "clip": false,
+         "constraints": {
+          "horizontal": "left",
+          "vertical": "top"
+         },
+         "height": 300.0,
+         "id": 5,
+         "name": "Frame 1",
+         "type": "FRAME",
+         "width": 300.0,
+         "x": 40.0,
+         "y": 200.0
+        },
+        {
+         "absoluteBounds": {
+          "height": 140.0,
+          "width": 400.0,
+          "x": 330.0,
+          "y": 1300.0
+         },
+         "children": [
+          {
+           "absoluteBounds": {
+            "height": 140.0,
+            "width": 400.0,
+            "x": 330.0,
+            "y": 1300.0
+           },
+           "constraints": {
+            "horizontal": "left",
+            "vertical": "top"
+           },
+           "effects": [
+            {
+             "blend": "normal",
+             "color": {
+              "a": 0.250980406999588,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+             },
+             "offset": [
+              0.0,
+              -8.0
+             ],
+             "radius": 0.0,
+             "showBehind": false,
+             "spread": 0.0,
+             "type": "innerShadow",
+             "visible": true
+            }
+           ],
+           "fills": [
+            {
+             "color": "#FF8800",
+             "type": "solid"
+            }
+           ],
+           "height": 140.0,
+           "id": 9,
+           "name": "plate",
+           "type": "RECTANGLE",
+           "width": 400.0,
+           "x": 0.0,
+           "y": 0.0
+          },
+          {
+           "absoluteBounds": {
+            "height": 15.0,
+            "width": 22.0,
+            "x": 480.0,
+            "y": 1360.0
+           },
+           "characters": "Buy",
+           "constraints": {
+            "horizontal": "left",
+            "vertical": "top"
+           },
+           "fills": [
+            {
+             "color": "#000000",
+             "type": "solid"
+            }
+           ],
+           "fontFamily": "Inter",
+           "fontSize": 12.0,
+           "fontStyle": "Regular",
+           "height": 15.0,
+           "id": 10,
+           "letterSpacing": "0%",
+           "lineHeight": "Auto",
+           "name": "Label",
+           "sizing": {
+            "horizontal": "hug",
+            "vertical": "hug"
+           },
+           "styles": {
+            "effect": null,
+            "fill": null,
+            "grid": null,
+            "stroke": null,
+            "text": "S:1"
+           },
+           "textAlign": "left",
+           "textAutoResize": "widthAndHeight",
+           "textStyleRanges": [
+            [
+             0,
+             3,
+             "S:1"
+            ]
+           ],
+           "type": "TEXT",
+           "width": 22.0,
+           "x": 150.0,
+           "y": 60.0
+          }
+         ],
+         "clip": false,
+         "constraints": {
+          "horizontal": "left",
+          "vertical": "top"
+         },
+         "height": 140.0,
+         "id": 8,
+         "name": "Btn-Buy",
+         "type": "FRAME",
+         "width": 400.0,
+         "x": 300.0,
+         "y": 900.0
+        }
+       ],
+       "clip": true,
+       "constraints": {
+        "horizontal": "left",
+        "vertical": "top"
+       },
+       "height": 1200.0,
+       "id": 3,
+       "name": "Container-ShopPopup",
+       "type": "FRAME",
+       "width": 1020.0,
+       "x": 30.0,
+       "y": 400.0
+      }
+     ],
+     "clip": true,
+     "fills": [
+      {
+       "color": "#FFFFFF",
+       "type": "solid"
+      }
+     ],
+     "height": 2400.0,
+     "id": 2,
+     "name": "Screen-Shop",
+     "type": "FRAME",
+     "width": 1080.0,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "absoluteBounds": {
+      "height": 100.0,
+      "width": 200.0,
+      "x": 1300.0,
+      "y": 0.0
+     },
+     "clip": false,
+     "fills": [
+      {
+       "color": "#FFFFFF",
+       "type": "solid"
+      }
+     ],
+     "height": 100.0,
+     "id": 11,
+     "name": "Card-Offer",
+     "type": "COMPONENT",
+     "width": 200.0,
+     "x": 1300.0,
+     "y": 0.0
+    }
+   ],
+   "id": 1,
+   "name": "Screens",
+   "type": "PAGE"
+  }
+ ],
+ "path": "shop.figcraft",
+ "selection": [],
+ "styles": [
+  {
+   "id": "S:1",
+   "name": "Text-Body",
+   "type": "text"
+  }
+ ],
+ "textEdit": null,
+ "variables": 0
+}
