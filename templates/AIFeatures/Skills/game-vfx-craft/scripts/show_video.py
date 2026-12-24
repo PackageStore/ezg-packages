@@ -15,8 +15,11 @@ cx, cy, crop, cell, f0, f1, s0, s1, hold = [int(v) for v in sys.argv[5:14]]
 labels = sys.argv[14].split("|")
 maps = [tuple(m.split(":", 1)) for m in (sys.argv[15] if len(sys.argv) > 15 else "forest:Rừng,volcano:Núi Lửa").split(",")]
 HIT = int(sys.argv[16]) if len(sys.argv) > 16 else 20
-F1 = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", max(18, cell // 18))
-F2 = ImageFont.truetype("C:/Windows/Fonts/segoeuib.ttf", max(14, cell // 26))
+FONTS = ["C:/Windows/Fonts/segoeuib.ttf", "C:/Windows/Fonts/arialbd.ttf",
+         "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+FONT = next((f for f in FONTS if os.path.exists(f)), None) or sys.exit("không tìm thấy font nào trong FONTS")
+F1 = ImageFont.truetype(FONT, max(18, cell // 18))
+F2 = ImageFont.truetype(FONT, max(14, cell // 26))
 vers = sorted(v for v in os.listdir(os.path.join(root, fx + "_" + maps[0][0])) if v.startswith("v"))
 GAP = 4
 cache = {}

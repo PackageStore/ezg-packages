@@ -57,7 +57,7 @@ thì theo style pack.
    dịch vụ, settings package manager), cảnh quay tạm / Lab, ảnh / video quay
    (để scratchpad), file của người khác.
 3. Title theo changelog của project: `+` thêm mới · `*` đổi hình / hành vi · `#` sửa lỗi; nội dung người chơi đọc hiểu + `— [VFX <dev> dd/mm]
-   "<câu chốt nguyên văn>"`; cuối body dòng Co-Authored-By theo hướng dẫn phiên.
+   "<câu chốt nguyên văn>"`; không thêm trailer nào (không `Co-Authored-By`).
 4. Nhánh VFX của dev (vd `<tên>_vfx`): rebase / gộp lên bản remote mới nhất trước khi push, compile lại sau khi gộp. Không tạo MR / PR
    trừ khi dev bảo. Không force-push trừ khi dev bảo.
 5. Báo cuối: bảng hash + nội dung từng commit, file đã loại ra, lỗi gặp khi gộp và cách sửa.
