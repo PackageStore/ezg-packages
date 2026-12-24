@@ -170,7 +170,7 @@
         "Skills/share-craft"
       ],
       "itemCount": 10,
-      "totalSize": 526020
+      "totalSize": 526164
     },
     {
       "id": "director-core",
@@ -5771,8 +5771,8 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "game-vfx-craft.zip",
-      "sha256": "66351dc0f3c6b79417f336f3d8fafa593171f79c0611aa883f91a94208228cea",
-      "size": 477526,
+      "sha256": "63a6f4bd72c53ef739d0b7434751aafd6415a8c468c2423c53bb39e3c51d559b",
+      "size": 477670,
       "ownership": "base",
       "fileHashes": {
         ".claude/skills/game-vfx-craft/SKILL.md": "9e97a2e6fdc15544121c2dbfc523cc912a9c10ca97e762ae49743df2a100dcbc",
@@ -5802,7 +5802,7 @@
         ".claude/skills/game-vfx-craft/references/texture-design.md": "e04d8144f0909dfe0650673021fe9e9e178e5453ae824a07d6a894844886591b",
         ".claude/skills/game-vfx-craft/references/workflow.md": "833ce23f10d86230c6585e3ea82b4f3575788817b0675790653156d55f072b7c",
         ".claude/skills/game-vfx-craft/rules/aesthetic-rules.md": "c7b6900d507dae799930ffba8f866b05d2fbe64b020be79930444826c14a971d",
-        ".claude/skills/game-vfx-craft/rules/working-rules.md": "d7fd832a36048075c9b3401a869e4042bbb80b283443e71a910525bc438d1cfb",
+        ".claude/skills/game-vfx-craft/rules/working-rules.md": "be1c609bf4ba640d9257cb5796bd9fcc87a1e8856b949046572ac7d762a09dc2",
         ".claude/skills/game-vfx-craft/scripts/ba_pair.py": "92fc1a0182c6b24ee4c4d4c5ab0d4f11146fb91a7661e033d363407de1b0b3ec",
         ".claude/skills/game-vfx-craft/scripts/compose.py": "603e3baf1ab5cc05ae4de0e92541964572757ec539043b48e01812b505307e30",
         ".claude/skills/game-vfx-craft/scripts/crlf.py": "c6b073a83917e1c5c87ba51a30cf097050b54b90c5eefcd51c448595b67712bc",
@@ -5813,7 +5813,7 @@
         ".claude/skills/game-vfx-craft/scripts/lab_grid.py": "a005a8e116554a4a91ea6bc249a2f6074fbffaebfd0261140489c7cb4f5a7f2c",
         ".claude/skills/game-vfx-craft/scripts/lib_flat.py": "1d4fbc3dceee1aef9c0ba2a478543cc8fc89c34532df540240a1980a7d4b6a7c",
         ".claude/skills/game-vfx-craft/scripts/ref_sheets.py": "e32b90bac0b584e6d8e6de348b4dc3456fb3f4a7c8cf780523b2fbc41ef5b9c3",
-        ".claude/skills/game-vfx-craft/scripts/show_video.py": "e31e6dc6688e5c648cc205c55bdb81e70f9629a3b947188a0bc41a0de28f34c0",
+        ".claude/skills/game-vfx-craft/scripts/show_video.py": "3600ca4d3d680f16c05a1dd25373df82a35934a0dae517b60416b553e97cc376",
         ".claude/skills/game-vfx-craft/styles/README.md": "5f122208945538aebc211c606c4487232abe036715630e45207534986ca9afd6",
         ".claude/skills/game-vfx-craft/templates/README.md": "d81f7c7b1a6e564ef8d0135256af928c40c26a88512126b83cd396c04e02b26c",
         ".claude/skills/game-vfx-craft/templates/code/BasicHitStar.example.cs.txt": "bfdefe95477654086076c1557aad5bf6334e8cf54c68b68ac8f6bc3d5b932577",
