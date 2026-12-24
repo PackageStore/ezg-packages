@@ -118,6 +118,7 @@ def prune_figcraft(
                 raise RuntimeError(
                     f"Pruned {path} is still {after_size / 1e6:.2f} MB (>= {max_bytes / 1e6:.0f} MB limit)"
                 )
+            zin.close()  # Windows cannot replace a file that is still open
             os.replace(tmp_path, path)
         except Exception:
             if tmp_path.exists():
