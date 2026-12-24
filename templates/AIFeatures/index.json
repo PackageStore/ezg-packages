@@ -42,7 +42,7 @@
       "id": "Rules",
       "name": "Rules",
       "description": "Quy tắc code/kiến trúc Claude phải tuân theo.",
-      "count": 19
+      "count": 21
     },
     {
       "id": "Scripts",
@@ -54,7 +54,7 @@
       "id": "Skills",
       "name": "Skills",
       "description": "Playbook Claude tự nạp khi task khớp mô tả.",
-      "count": 96
+      "count": 97
     },
     {
       "id": "Templates",
@@ -73,7 +73,7 @@
     {
       "id": "3d-director",
       "name": "3D Director Kit (Mesh & Animation)",
-      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft, game-animation-craft, Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
+      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft (Blender 5.2 + Meshy/Tripo isolated input rules + family budgets), game-animation-craft, /mesh-review, rules (no-procedural-visual-assets, image-gen-inputs), Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
       "includes": [
         "director-core"
       ],
@@ -84,13 +84,16 @@
         "Hooks/director-review.mjs",
         "Skills/game-mesh-craft",
         "Skills/game-animation-craft",
+        "Skills/mesh-review",
         "Agents/three-d-artist",
         "Agents/animator",
+        "Rules/no-procedural-visual-assets",
+        "Rules/image-gen-inputs",
         "Prompts/3d-playbook",
         "Skills/share-craft"
       ],
-      "itemCount": 10,
-      "totalSize": 221054
+      "itemCount": 13,
+      "totalSize": 212893
     },
     {
       "id": "figcraft-ui",
@@ -211,11 +214,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "animator.zip",
-      "sha256": "d2cf7489539ceb7b584feced783b80fb06bdcde9d820ae539f13a75025a1fabf",
-      "size": 6632,
+      "sha256": "711a93164cc217df58f69341001d207ff3f1c2c8f5b431ecbb3bb00a87ab9900",
+      "size": 3822,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/animator.md": "89690134d4fa1157c40f6e8ab78b8cd1e87f2ad99ad36f5f06ac66dbced04e8e"
+        ".claude/agents/animator.md": "7a3f389addd90399d7af93bdcc94984b02971504b231170444d26eead1affd71"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/animator.zip"
     },
@@ -365,11 +368,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "three-d-artist.zip",
-      "sha256": "4cbab26a497c7cc7fad47db7a169d57beef2a02fe9dcdaaba369645de1acc87e",
-      "size": 7268,
+      "sha256": "1e1efd29f703375f47c40c6bdc0566397a57333c0989082f6d359337758ea1ee",
+      "size": 4856,
       "ownership": "base",
       "fileHashes": {
-        ".claude/agents/three-d-artist.md": "7468cc87b96c2736c4df0fda44141a4d9d5795a8d8ad3124869140baa754d672"
+        ".claude/agents/three-d-artist.md": "ee05312cd39faa4d64787960e19b46c6d776368b9c3cc40fc872a7c4b864587c"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/three-d-artist.zip"
     },
@@ -1864,6 +1867,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/game-polish.zip"
     },
     {
+      "id": "Rules/image-gen-inputs",
+      "name": "image-gen-inputs",
+      "category": "Rules",
+      "description": "",
+      "installPath": ".claude/rules/image-gen-inputs.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/image-gen-inputs.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "image-gen-inputs.zip",
+      "sha256": "986506d738281cf7979ee857df89fcf53ddf3a7acfb81ae97a5baf911c1ac997",
+      "size": 1761,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/image-gen-inputs.md": "3d878470752b1c28f71cfee3ac4ab30b72716b710943455d9e157cefd7de2e72"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/image-gen-inputs.zip"
+    },
+    {
       "id": "Rules/launch-setup",
       "name": "launch-setup",
       "category": "Rules",
@@ -1928,6 +1953,28 @@
         ".claude/rules/no-external-game-refs.md": "29f8ad86c638d4e97b02133cf281c409b7a0186c1185ff720cdc7e3751f24826"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/no-external-game-refs.zip"
+    },
+    {
+      "id": "Rules/no-procedural-visual-assets",
+      "name": "no-procedural-visual-assets",
+      "category": "Rules",
+      "description": "",
+      "installPath": ".claude/rules/no-procedural-visual-assets.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/no-procedural-visual-assets.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "no-procedural-visual-assets.zip",
+      "sha256": "6a005c7c9e0f474981234ef453d77d4690210e4b735c6c5dd048eacd68fe41d6",
+      "size": 1167,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/no-procedural-visual-assets.md": "eb284cbd503c8f4c9c1418dd80a7e6bc1b8030ffefd52ee6fd8fe5c2b4b5b1e3"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/no-procedural-visual-assets.zip"
     },
     {
       "id": "Rules/output-format",
@@ -5198,11 +5245,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "game-animation-craft.zip",
-      "sha256": "626ce8615dbf3ecdcb824869836de03a3dcd3ad37d408142e7875d8a2523573d",
-      "size": 24948,
+      "sha256": "7f25dd058b6e34db5f425d1ad579cca10a9c789884693a6387941cb5946233dc",
+      "size": 24883,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/game-animation-craft/SKILL.md": "037fb141a1fe6dc07d2766cde31cab2166643c57ed263f34dd52de09876c9522",
+        ".claude/skills/game-animation-craft/SKILL.md": "9b777a3b2b479f791c60775dad9639d9e5fe3d298912ebda0a4121ada2491f9d",
         ".claude/skills/game-animation-craft/references/choices.md": "cc31c51324614092d6e615c641673fc392fdbdf94aee7c47ee18eac14a915d95",
         ".claude/skills/game-animation-craft/references/clip-checks.md": "5f487b9c9232d05e1bb370d8ad715a5b3cb0b55090fddc475da37d6fe03fbac3",
         ".claude/skills/game-animation-craft/references/scripts/audit_clip_contacts.py": "3e00a8883fb6dd04f83b13be31128e94a7e87560061ecd456399f2831920461c",
@@ -5275,17 +5322,17 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "game-mesh-craft.zip",
-      "sha256": "0fcd48963188343c907a5608fd91ab91b8b1b2a590906d2b637d4c2bbd9da233",
-      "size": 134420,
+      "sha256": "a5d93c8e9518c20a8f1017b4a2e995c08fb282e40dcb9e0790faacb50da5a5fb",
+      "size": 128222,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/game-mesh-craft/SKILL.md": "23e22ec197c5a027dfab582173b5ea0f67775c0ffefab42c9a32b5a196d9ed87",
+        ".claude/skills/game-mesh-craft/SKILL.md": "c2eafcd5f9d963ae95d47b7c5bf2300170c7e31df95dbd577cfb678515acf67e",
         ".claude/skills/game-mesh-craft/references/ai-generation.md": "37fb1c354764d18d57f5d5e5f9deb9b09a1409518d4a07c513500997b2fc3d63",
         ".claude/skills/game-mesh-craft/references/artist-loop.md": "7f199dc1099f69be3ef497b75b9e4cb33177ce52d0658e0f1f281913a1858d59",
         ".claude/skills/game-mesh-craft/references/blender-5.2-api.md": "775d2cafa5928b974023f750b0cf7bd03e3e409abcb8d3c8d472a61e12c475f6",
-        ".claude/skills/game-mesh-craft/references/blender-5.2.md": "ddae4b70703cd24bec4930ee688ac4fd58dc0e4dca8fbd60576bcfa22e417608",
-        ".claude/skills/game-mesh-craft/references/choices.md": "b684f5c5b4eb2eabbc0852cb065eb7eea3f99745cea783d271d8cd9cef139dcc",
-        ".claude/skills/game-mesh-craft/references/mesh-methods.md": "a1c284977ea8e5edff2236fdfc98c712a4dc22a77d071cd6fed8ef89b28df8d8",
+        ".claude/skills/game-mesh-craft/references/blender-5.2.md": "6dae7a7cf3a5ea39d28c660a32f1d5e9b1fe7c0b1dc5b4050f8c5bf978488714",
+        ".claude/skills/game-mesh-craft/references/choices.md": "7eab01c8b29bd53e85392b89c9ee911cf74c3884c1b44ac4a4adcff5a462ec87",
+        ".claude/skills/game-mesh-craft/references/mesh-methods.md": "2065279cb46be96971e6dd8f10c7589fa79c97efe41827f0f9de574446dcd71f",
         ".claude/skills/game-mesh-craft/references/rigging.md": "9ccfdf64df22a8498337f1d882fb7fea39063676e3dd048de88e5c6786ccbda5",
         ".claude/skills/game-mesh-craft/references/scene-cost.md": "2c8f57d506963609a14cb792e920a1edc125864771303bce5a14cdd88a2c0cb3",
         ".claude/skills/game-mesh-craft/references/scripts/README.md": "58158f861c36edbf958108f0821a1a6df1f42457657ba21d2029a6ac9f04de85",
@@ -5304,10 +5351,10 @@
         ".claude/skills/game-mesh-craft/references/scripts/unity_ModelClipSync.cs": "f0c7cd0380048e07895c62eb7aaff434948db708c30fdf7f349b968a4f094d5a",
         ".claude/skills/game-mesh-craft/references/scripts/unity_SmoothedNormalOutlineBaker.cs": "760a3b4538e0437f21d9103f6c900f7d56e7f272f458c45c8535e00d19a152ab",
         ".claude/skills/game-mesh-craft/references/scripts/uv_cell_snap.py": "3bb750037970a9d83e8280d5711d6e4d1fc47aa1bf719dd1f164614136c0d939",
-        ".claude/skills/game-mesh-craft/references/sources.md": "f58918c4b2fc61c30ec15e8c9066a2383ab7e94223d4e7aad4e8caa1551afc2d",
+        ".claude/skills/game-mesh-craft/references/sources.md": "bd0c4a539eb80c29bc8ed7124990b8afacd802c456dbbdbb90b26d210b9bc450",
         ".claude/skills/game-mesh-craft/references/threejs.md": "a423ae54bd704158659b15e12ee949f004aecb5bafd997754ad554008340158a",
         ".claude/skills/game-mesh-craft/references/tools.md": "ef36c0a2d8de2e13886161a9bab39975e5694a45ac745a46f24957c5cd675b68",
-        ".claude/skills/game-mesh-craft/references/unity.md": "96cbfe32b68af0ca6f65d77a76d8ea17716dfa94b3c12ec5ee122e5b83276875"
+        ".claude/skills/game-mesh-craft/references/unity.md": "9597a6af40cf8f2475bb914e85ad8e93be20a98b947b5fe5f06cc0e11bc4f250"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-mesh-craft.zip"
     },
@@ -5742,6 +5789,28 @@
         ".claude/skills/merge-craft/SKILL.md": "12a966c990495c05eabd464b5f9bd270e81eb5c73d7273746c6e039b6046eb49"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/merge-craft.zip"
+    },
+    {
+      "id": "Skills/mesh-review",
+      "name": "mesh-review",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/mesh-review",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/mesh-review/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "mesh-review.zip",
+      "sha256": "eb98335670fa3723cb3cec6bd1f3b8f91a7f61e2e4a85c9d392f13ed84c42bdf",
+      "size": 396,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/mesh-review/SKILL.md": "f1859b248442c993cfd48b8d2c58dbdc69b8fa070ea9ac2072b960a9c0ea2d59"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/mesh-review.zip"
     },
     {
       "id": "Skills/package-module",
