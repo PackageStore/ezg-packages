@@ -6,7 +6,7 @@
       "id": "Agents",
       "name": "Agents",
       "description": "Subagent chuyên trách (review, QA, planner…).",
-      "count": 11
+      "count": 12
     },
     {
       "id": "Commands",
@@ -48,13 +48,13 @@
       "id": "Scripts",
       "name": "Scripts",
       "description": "Script hỗ trợ mà skill/command gọi tới.",
-      "count": 58
+      "count": 60
     },
     {
       "id": "Skills",
       "name": "Skills",
       "description": "Playbook Claude tự nạp khi task khớp mô tả.",
-      "count": 94
+      "count": 96
     },
     {
       "id": "Templates",
@@ -90,7 +90,7 @@
         "Skills/share-craft"
       ],
       "itemCount": 10,
-      "totalSize": 217549
+      "totalSize": 221054
     },
     {
       "id": "figcraft-ui",
@@ -145,12 +145,34 @@
         "Skills/share-craft"
       ],
       "itemCount": 43,
-      "totalSize": 603783
+      "totalSize": 607288
+    },
+    {
+      "id": "vfx-director",
+      "name": "VFX Director Pack (Craft, Review & Motion Tools)",
+      "description": "Trọn bộ VFX Director: vfx-director, game-vfx-craft (hỗ trợ companion gamevfx-core), /vfx-review, script đo chuyển động & ghép tờ soát .webp (vfx-motion-check.py, vfx-stills-sheet.py), Director Core và Hive Mind share-craft.",
+      "includes": [
+        "director-core"
+      ],
+      "items": [
+        "Skills/director-review",
+        "Skills/director-setup",
+        "Skills/game-profile",
+        "Hooks/director-review.mjs",
+        "Skills/game-vfx-craft",
+        "Skills/vfx-review",
+        "Agents/vfx-director",
+        "Scripts/vfx-motion-check.py",
+        "Scripts/vfx-stills-sheet.py",
+        "Skills/share-craft"
+      ],
+      "itemCount": 10,
+      "totalSize": 54485
     },
     {
       "id": "director-core",
       "name": "Director Core (Review, Setup & Profile)",
-      "description": "Lõi dùng chung cho các Director (3D & UI): director-review, director-setup, game-profile và hook director-review.mjs.",
+      "description": "Lõi dùng chung cho các Director (3D, UI & VFX): director-review, director-setup, game-profile và hook director-review.mjs.",
       "includes": [],
       "items": [
         "Skills/director-review",
@@ -159,7 +181,7 @@
         "Hooks/director-review.mjs"
       ],
       "itemCount": 4,
-      "totalSize": 33033
+      "totalSize": 36497
     },
     {
       "id": "hive-mind-curator",
@@ -171,7 +193,7 @@
         "Skills/merge-craft"
       ],
       "itemCount": 2,
-      "totalSize": 4706
+      "totalSize": 4770
     }
   ],
   "items": [
@@ -416,6 +438,28 @@
         ".claude/agents/ui-visual-reviewer.md": "407ee8e45f7205f6cbcf2eddfe51d57f19ae213d25d8120ecf3c1c51a66d2e99"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/ui-visual-reviewer.zip"
+    },
+    {
+      "id": "Agents/vfx-director",
+      "name": "vfx-director",
+      "category": "Agents",
+      "description": ">-",
+      "installPath": ".claude/agents/vfx-director.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/agents/vfx-director.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "vfx-director.zip",
+      "sha256": "51e074c68a143b0ed21f9de4e9f1a54ac75892e7f5004beac05bebe6fe2ed91e",
+      "size": 4644,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/agents/vfx-director.md": "2853c457273b15f281b6196ce23809f010499ba151512b8c7b3c7da68db2967d"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/vfx-director.zip"
     },
     {
       "id": "Commands/add-localize",
@@ -3366,6 +3410,50 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/unity-ram-guard.sh.zip"
     },
     {
+      "id": "Scripts/vfx-motion-check.py",
+      "name": "vfx-motion-check.py",
+      "category": "Scripts",
+      "description": "Đo chuyển động giữa các khung VFX (diff khung, góc quay toạ độ cực --polar, so parity --ref) trên thư mục khung hoặc animated .webp để bắt lỗi đứng hình / _Time đóng băng trước khi review.",
+      "installPath": ".claude/scripts/vfx-motion-check.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/vfx-motion-check.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "vfx-motion-check.py.zip",
+      "sha256": "91adeaf8b6ee4e92c4cca2f48ec37d836796f8bed314178bd108a4d37c79a6d9",
+      "size": 2541,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/vfx-motion-check.py": "e74327628fbb51305e8659aeb4581980f5479641006016db7b8f6051ac9c96f6"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/vfx-motion-check.py.zip"
+    },
+    {
+      "id": "Scripts/vfx-stills-sheet.py",
+      "name": "vfx-stills-sheet.py",
+      "category": "Scripts",
+      "description": "Ghép tờ soát ảnh tĩnh VFX (hàng = phương án, cột = mốc tuổi/khung) có nhãn từ thư mục khung hoặc animated .webp, xuất chuẩn .webp.",
+      "installPath": ".claude/scripts/vfx-stills-sheet.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/vfx-stills-sheet.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "vfx-stills-sheet.py.zip",
+      "sha256": "0fca2407b1f4524f2a5a4e7be2cde3769107ca70d3001616d1c5e125b9153a8e",
+      "size": 1937,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/vfx-stills-sheet.py": "37370d8f34682acc2984c7ea89dbb905f682e7c29fb8bf54ee7bb886b89be4ec"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/vfx-stills-sheet.py.zip"
+    },
+    {
       "id": "Skills/add-localize",
       "name": "add-localize",
       "category": "Skills",
@@ -3880,18 +3968,20 @@
       "isDirectory": true,
       "files": [
         ".claude/skills/director-review/SKILL.md",
+        ".claude/skills/director-review/references/agent-common.md",
         ".claude/skills/director-review/scripts/lessons.mjs",
         ".claude/skills/director-review/scripts/lessons.test.mjs"
       ],
-      "fileCount": 3,
+      "fileCount": 4,
       "installedByDefault": false,
       "source": "extra",
       "fileName": "director-review.zip",
-      "sha256": "3ff52336345696983959407d57ba44aa9d082faedf1aad5b33a29bedb87d9cb6",
-      "size": 16104,
+      "sha256": "7e4f1efc60da484c4dd989d6686dd077f42886d46290d63bc3087b4da8bd8da7",
+      "size": 19382,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/director-review/SKILL.md": "6e02c287c268cb4fa71005335312d53d1e3d38c81ec166f03a0fe07951464872",
+        ".claude/skills/director-review/SKILL.md": "bb89c5dc4fe73d3927ba10cd2dc3097eff0b87be7fa5d7e0092cdaa96be6b867",
+        ".claude/skills/director-review/references/agent-common.md": "b07e005fc726b9169e50145968b026198ca33bdb769928f488261d7d65a698a7",
         ".claude/skills/director-review/scripts/lessons.mjs": "0682713c7b7f2b1d312781f9d8bd895872e35282105418a83e30b42e9bc8b6c5",
         ".claude/skills/director-review/scripts/lessons.test.mjs": "0ae63baa1c564969631c9fb8b4a3baf55059c24229787955f19308f83087e810"
       },
@@ -3915,11 +4005,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "director-setup.zip",
-      "sha256": "a6cece23466e6305815b5dcce1a53e0acc6264cb425c275a1867f950f1bc2745",
-      "size": 8541,
+      "sha256": "224260d4627e7e418c128bdde0a3c077e07ae22e36c4499ddbd618d557f701ac",
+      "size": 8727,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/director-setup/SKILL.md": "ebfd055385575619f681bc53a2c766f8447a7d11b2a97788110c487f99790819",
+        ".claude/skills/director-setup/SKILL.md": "0a98bf72d468fbf15abdc26cf817c767ee4137fdff177a0c17fb5d665572ab54",
         ".claude/skills/director-setup/scripts/recheck.mjs": "03908ff7889f3cc2833dab5cde8b3d1a2be309867059b4f94dde3285a573e1c0",
         ".claude/skills/director-setup/scripts/recheck.test.mjs": "3dca1cab5c3c73b98b99f79bfeddf54c812ae24aad219e6cc64887505d0dcd46",
         ".claude/skills/director-setup/templates/brief.md": "fa186a364d27c6a85fd6080b4e1a49dd09d8767e8250d84d93b49636e99d78ed",
@@ -5566,6 +5656,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-vfx.zip"
     },
     {
+      "id": "Skills/game-vfx-craft",
+      "name": "game-vfx-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-vfx-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-vfx-craft/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-vfx-craft.zip",
+      "sha256": "9992bd86e4b20d1bde69948ba0c487e84672b693a5940b8b5071c1b2a20c6495",
+      "size": 6076,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-vfx-craft/SKILL.md": "ca38962b8f57f9775df1f86639af16699a4d9a34072e97b6325c7285aa3a8c14"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-vfx-craft.zip"
+    },
+    {
       "id": "Skills/img-gen-mcp",
       "name": "img-gen-mcp",
       "category": "Skills",
@@ -5623,11 +5735,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "merge-craft.zip",
-      "sha256": "7eeb5b304eefc2430bb96c444422aab6366e69db81cde36f8f53c12246951539",
-      "size": 2299,
+      "sha256": "d42b97988ebfb361886370006ed548cc3d3b3ef1a7e07689b5027c4f7a888ffd",
+      "size": 2322,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/merge-craft/SKILL.md": "485db8b4e7dac8cf84fd247ecb5cf7b56fb7914749bd27b32e3ab313a84e41f4"
+        ".claude/skills/merge-craft/SKILL.md": "12a966c990495c05eabd464b5f9bd270e81eb5c73d7273746c6e039b6046eb49"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/merge-craft.zip"
     },
@@ -6177,11 +6289,11 @@
       "installedByDefault": false,
       "source": "extra",
       "fileName": "share-craft.zip",
-      "sha256": "a929055b94c061cbcbc908e3ff657863e86569ffe25cfed920e9e78ebc490d77",
-      "size": 2407,
+      "sha256": "be420ec5deee1f377eff81a282fa77b7772975fe0b61bf788b8dea4666e36fdf",
+      "size": 2448,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/share-craft/SKILL.md": "72aad408b82c315636f14374fbc1bebd5d4b09c4ce9d89de90d979d0de6f5e6b"
+        ".claude/skills/share-craft/SKILL.md": "1387fb2a4abfe7fbf3e7fc97d5385fad934afaaba3b2bb80aa9133a803b3cb84"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/share-craft.zip"
     },
@@ -6510,6 +6622,28 @@
         ".claude/skills/validate-release/scripts/validate_release.py": "3fbc94870bf4223710ba1e33cdfbee58e86aeac96901c952c48b9a2e90df2dad"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/validate-release.zip"
+    },
+    {
+      "id": "Skills/vfx-review",
+      "name": "vfx-review",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/vfx-review",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/vfx-review/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "vfx-review.zip",
+      "sha256": "931439e197ac92c9221a411def39499c9438b362324151e6a55edd482ed46a7f",
+      "size": 342,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/vfx-review/SKILL.md": "0335da23a836b9e9290b00ce53c883a27d532162b72d4a69219dceca601331ae"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/vfx-review.zip"
     },
     {
       "id": "Templates/_GUARDRAILS",
