@@ -6,7 +6,7 @@
       "id": "Agents",
       "name": "Agents",
       "description": "Subagent chuyên trách (review, QA, planner…).",
-      "count": 7
+      "count": 11
     },
     {
       "id": "Commands",
@@ -27,22 +27,34 @@
       "count": 19
     },
     {
+      "id": "Hooks",
+      "name": "Hooks",
+      "description": "Hook script chạy tự động theo vòng đời phiên Claude Code.",
+      "count": 2
+    },
+    {
+      "id": "Prompts",
+      "name": "Prompts",
+      "description": "Prompt mẫu dùng lại (playbook, review, chia sẻ kinh nghiệm).",
+      "count": 1
+    },
+    {
       "id": "Rules",
       "name": "Rules",
       "description": "Quy tắc code/kiến trúc Claude phải tuân theo.",
-      "count": 14
+      "count": 19
     },
     {
       "id": "Scripts",
       "name": "Scripts",
       "description": "Script hỗ trợ mà skill/command gọi tới.",
-      "count": 57
+      "count": 58
     },
     {
       "id": "Skills",
       "name": "Skills",
       "description": "Playbook Claude tự nạp khi task khớp mô tả.",
-      "count": 58
+      "count": 94
     },
     {
       "id": "Templates",
@@ -57,7 +69,134 @@
       "count": 3
     }
   ],
+  "packs": [
+    {
+      "id": "3d-director",
+      "name": "3D Director Kit (Mesh & Animation)",
+      "description": "Trọn bộ 3D Director: three-d-artist, animator, game-mesh-craft, game-animation-craft, Director Core (review/setup/profile/hook) và Hive Mind share-craft.",
+      "includes": [
+        "director-core"
+      ],
+      "items": [
+        "Skills/director-review",
+        "Skills/director-setup",
+        "Skills/game-profile",
+        "Hooks/director-review.mjs",
+        "Skills/game-mesh-craft",
+        "Skills/game-animation-craft",
+        "Agents/three-d-artist",
+        "Agents/animator",
+        "Prompts/3d-playbook",
+        "Skills/share-craft"
+      ],
+      "itemCount": 10,
+      "totalSize": 217549
+    },
+    {
+      "id": "figcraft-ui",
+      "name": "FigCraft UI Pack (29 Skills + UI Director)",
+      "description": "Trọn bộ 29 skill FigCraft + UI Director (ui-artist, ui-director, game-ui-craft, game-ui-art-craft, ui-surface-contrast-audit), rules (figcraft-live-collab, ui-safe-area, ui-design-ssot, ui-proof-standard, figma-no-captures), hook block-figcraft-version, script figcraft-prune, Director Core và Hive Mind share-craft.",
+      "includes": [
+        "director-core"
+      ],
+      "items": [
+        "Skills/director-review",
+        "Skills/director-setup",
+        "Skills/game-profile",
+        "Hooks/director-review.mjs",
+        "Skills/ezg-figcraft-bridge",
+        "Skills/figcraft-3d-transforms",
+        "Skills/figcraft-build",
+        "Skills/figcraft-code-connect",
+        "Skills/figcraft-code-workflows",
+        "Skills/figcraft-components",
+        "Skills/figcraft-create-new-file",
+        "Skills/figcraft-design-to-code",
+        "Skills/figcraft-generate-design",
+        "Skills/figcraft-generate-diagram",
+        "Skills/figcraft-generate-library",
+        "Skills/figcraft-generative-plugins",
+        "Skills/figcraft-hygiene",
+        "Skills/figcraft-implement-motion",
+        "Skills/figcraft-nested-instances",
+        "Skills/figcraft-shaders",
+        "Skills/figcraft-spec",
+        "Skills/figcraft-swiftui",
+        "Skills/figcraft-to-unity",
+        "Skills/figcraft-tokens",
+        "Skills/figcraft-use",
+        "Skills/figcraft-use-figjam",
+        "Skills/figcraft-use-motion",
+        "Skills/figcraft-use-slides",
+        "Skills/psd-to-figcraft",
+        "Skills/game-ui-art-craft",
+        "Skills/game-ui-craft",
+        "Skills/ui-review",
+        "Skills/ui-surface-contrast-audit",
+        "Agents/ui-artist",
+        "Agents/ui-director",
+        "Rules/figcraft-live-collab",
+        "Rules/ui-safe-area",
+        "Rules/ui-design-ssot",
+        "Rules/ui-proof-standard",
+        "Rules/figma-no-captures",
+        "Hooks/block-figcraft-version.py",
+        "Scripts/figcraft-prune.py",
+        "Skills/share-craft"
+      ],
+      "itemCount": 43,
+      "totalSize": 599533
+    },
+    {
+      "id": "director-core",
+      "name": "Director Core (Review, Setup & Profile)",
+      "description": "Lõi dùng chung cho các Director (3D & UI): director-review, director-setup, game-profile và hook director-review.mjs.",
+      "includes": [],
+      "items": [
+        "Skills/director-review",
+        "Skills/director-setup",
+        "Skills/game-profile",
+        "Hooks/director-review.mjs"
+      ],
+      "itemCount": 4,
+      "totalSize": 33033
+    },
+    {
+      "id": "hive-mind-curator",
+      "name": "Hive Mind Curator (Share & Merge Craft)",
+      "description": "Bộ skill cho Curator / Owner quản trị Hive Mind: /share-craft (đề xuất bài học) và /merge-craft (duyệt inbox, gộp vào ezg-packages, phát hành lên Feature Hub).",
+      "includes": [],
+      "items": [
+        "Skills/share-craft",
+        "Skills/merge-craft"
+      ],
+      "itemCount": 2,
+      "totalSize": 4706
+    }
+  ],
   "items": [
+    {
+      "id": "Agents/animator",
+      "name": "animator",
+      "category": "Agents",
+      "description": ">-",
+      "installPath": ".claude/agents/animator.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/agents/animator.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "animator.zip",
+      "sha256": "d2cf7489539ceb7b584feced783b80fb06bdcde9d820ae539f13a75025a1fabf",
+      "size": 6632,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/agents/animator.md": "89690134d4fa1157c40f6e8ab78b8cd1e87f2ad99ad36f5f06ac66dbced04e8e"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/animator.zip"
+    },
     {
       "id": "Agents/code-reviewer",
       "name": "code-reviewer",
@@ -189,6 +328,72 @@
         ".claude/agents/task-planner.md": "c7bf81cef257f38e38f792a2a83210d66c5367adff53b49c04e6b85199941e79"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/task-planner.zip"
+    },
+    {
+      "id": "Agents/three-d-artist",
+      "name": "three-d-artist",
+      "category": "Agents",
+      "description": ">-",
+      "installPath": ".claude/agents/three-d-artist.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/agents/three-d-artist.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "three-d-artist.zip",
+      "sha256": "4cbab26a497c7cc7fad47db7a169d57beef2a02fe9dcdaaba369645de1acc87e",
+      "size": 7268,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/agents/three-d-artist.md": "7468cc87b96c2736c4df0fda44141a4d9d5795a8d8ad3124869140baa754d672"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/three-d-artist.zip"
+    },
+    {
+      "id": "Agents/ui-artist",
+      "name": "ui-artist",
+      "category": "Agents",
+      "description": ">-",
+      "installPath": ".claude/agents/ui-artist.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/agents/ui-artist.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-artist.zip",
+      "sha256": "c5365ce4ac8d6220fc3dcc645dedc781909b81faa0d5b3a790d14909958b792d",
+      "size": 5514,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/agents/ui-artist.md": "6d8c2d04604275a41014ebf2073e7fd21989934092bb889340a459ea7642e074"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/ui-artist.zip"
+    },
+    {
+      "id": "Agents/ui-director",
+      "name": "ui-director",
+      "category": "Agents",
+      "description": ">-",
+      "installPath": ".claude/agents/ui-director.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/agents/ui-director.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-director.zip",
+      "sha256": "c5eeaa4dd3e71a6fadcc8eb53a6a0173a2a6fb5aced69cdfcb1bd28a6231b571",
+      "size": 6863,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/agents/ui-director.md": "0818d00fb1ed9a220cceebd2d81a7f2aa2f4e0e72240bdf2a7e6edde4a377247"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Agents/ui-director.zip"
     },
     {
       "id": "Agents/ui-visual-reviewer",
@@ -1349,6 +1554,74 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Docs/workflow-model-recommendations.zip"
     },
     {
+      "id": "Hooks/block-figcraft-version.py",
+      "name": "block-figcraft-version.py",
+      "category": "Hooks",
+      "description": "PreToolUse hook chặn file.saveVersion và version.autosave trong FigCraft (git đã lưu lịch sử; embedded version ghim ảnh cũ gây phình file .figcraft).",
+      "installPath": ".claude/hooks/block-figcraft-version.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/hooks/block-figcraft-version.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "block-figcraft-version.py.zip",
+      "sha256": "acb00dd72131e917649991171b5ce496422827ada4912062188f2ea94a800bd3",
+      "size": 719,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/hooks/block-figcraft-version.py": "a32939b86aee1fd4ca23fdd999f5f97af74ac15f4fe0956b491ddea747a2fb88"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Hooks/block-figcraft-version.py.zip"
+    },
+    {
+      "id": "Hooks/director-review.mjs",
+      "name": "director-review.mjs",
+      "category": "Hooks",
+      "description": "",
+      "installPath": ".claude/hooks/director-review.mjs",
+      "isDirectory": false,
+      "files": [
+        ".claude/hooks/director-review.mjs"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "director-review.mjs.zip",
+      "sha256": "bc129bbff28aa7945f4e981ddc873d13f4e1a5130b77bceb394b33adc8bbaeb7",
+      "size": 4505,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/hooks/director-review.mjs": "800f004ff904bf7a437bde10c64b496ae9a5455f3f3e827c2ed40e21d6fe9830"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Hooks/director-review.mjs.zip"
+    },
+    {
+      "id": "Prompts/3d-playbook",
+      "name": "3d-playbook",
+      "category": "Prompts",
+      "description": "",
+      "installPath": ".claude/prompts/3d-playbook",
+      "isDirectory": true,
+      "files": [
+        ".claude/prompts/3d-playbook/merge-3d-playbooks.md",
+        ".claude/prompts/3d-playbook/share-3d-playbook.md"
+      ],
+      "fileCount": 2,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "3d-playbook.zip",
+      "sha256": "f52d2ee367cb46ffac724dbc8dccea86048bff3acd98a1e7933581e672962392",
+      "size": 8841,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/prompts/3d-playbook/merge-3d-playbooks.md": "85fb7cc6b746dacad6dfe74f8278b7c6ab4cc2c9102430bba44d540bcf088d3b",
+        ".claude/prompts/3d-playbook/share-3d-playbook.md": "7fa11b66cec2ee72a90df41f3a282ca7bf60226e0cc78e2cf2b5426a7996a0a3"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Prompts/3d-playbook.zip"
+    },
+    {
       "id": "Rules/art-style",
       "name": "art-style",
       "category": "Rules",
@@ -1479,6 +1752,50 @@
         ".claude/rules/data-persistence.md": "c9deccbdf156aef904a6ef5a7b014606990825fbee025a0b454a2bee0295b8c4"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/data-persistence.zip"
+    },
+    {
+      "id": "Rules/figcraft-live-collab",
+      "name": "figcraft-live-collab",
+      "category": "Rules",
+      "description": "Prioritize FigCraft Live Collab for parallel UI workers (host owns save/prune/commit; workers join live on disjoint pages/frames).",
+      "installPath": ".claude/rules/figcraft-live-collab.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/figcraft-live-collab.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-live-collab.zip",
+      "sha256": "1967fa3cf4ab5ab9ea6c88f0cc9feab7182fba1661fe660e972a29708143b6a2",
+      "size": 748,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/figcraft-live-collab.md": "1e21d5e8d5c3d1b9d5721af92d60be4e916e218d5ee59545dbf7879a704a6a4e"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/figcraft-live-collab.zip"
+    },
+    {
+      "id": "Rules/figma-no-captures",
+      "name": "figma-no-captures",
+      "category": "Rules",
+      "description": "Never place screenshots, game captures, or proof overlays inside Figma/FigCraft design files.",
+      "installPath": ".claude/rules/figma-no-captures.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/figma-no-captures.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figma-no-captures.zip",
+      "sha256": "12af9d157156c848caad1e8f1e8a16e9379d1dcbe90321a9bdc168f0428028da",
+      "size": 611,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/figma-no-captures.md": "bfea0e1df89d53c43b509ee6fc654cc31750b52977117cf3e13d70cb2f2a3399"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/figma-no-captures.zip"
     },
     {
       "id": "Rules/game-polish",
@@ -1655,6 +1972,72 @@
         ".claude/rules/tracking-attribution.md": "78da02c1654f5b7f3bae56147baf21eed9363b6d464dc3bd574cb2468f863978"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/tracking-attribution.zip"
+    },
+    {
+      "id": "Rules/ui-design-ssot",
+      "name": "ui-design-ssot",
+      "category": "Rules",
+      "description": "UI Design SSOT: design file (FigCraft/Figma) owns visuals; code only wires refs and behavior.",
+      "installPath": ".claude/rules/ui-design-ssot.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/ui-design-ssot.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-design-ssot.zip",
+      "sha256": "e7a6a920e87ca41d0d58caf00b3f5f67f3c31412f4a83b8f0a864cea34a864ca",
+      "size": 1182,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/ui-design-ssot.md": "4e4273a4bb05dd00e987c08916feb0d74d3851d647fdbed03b0fb38aa9437c3f"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/ui-design-ssot.zip"
+    },
+    {
+      "id": "Rules/ui-proof-standard",
+      "name": "ui-proof-standard",
+      "category": "Rules",
+      "description": "Full-screen uncropped UI proof standard, 1080x2400 mobile dev resolution, Device Simulator safe-area captures, and 1:1 visual blockouts.",
+      "installPath": ".claude/rules/ui-proof-standard.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/ui-proof-standard.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-proof-standard.zip",
+      "sha256": "f81f6846fbbc8df29bd3be97338929dac0afe83cdf53065f648d0d40fe92fc33",
+      "size": 1211,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/ui-proof-standard.md": "fa77f70261675fde31291b61444f1878488f23b645cf95a6a96b667a57f8e3cf"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/ui-proof-standard.zip"
+    },
+    {
+      "id": "Rules/ui-safe-area",
+      "name": "ui-safe-area",
+      "category": "Rules",
+      "description": "UI frames start at safe-area top edge (y = 0); never reserve manual top spacing for notches or status bars.",
+      "installPath": ".claude/rules/ui-safe-area.md",
+      "isDirectory": false,
+      "files": [
+        ".claude/rules/ui-safe-area.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-safe-area.zip",
+      "sha256": "9a75eeeaae0a825d9374fb80a365c0a68df6257efb629e83272b6b4b7086bbe1",
+      "size": 514,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/rules/ui-safe-area.md": "0540f089d28b5fbe6041e60d1cc6f5a4c7a6b2e45d89148199926ca63add26cf"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/ui-safe-area.zip"
     },
     {
       "id": "Scripts/art-style-board.py",
@@ -2029,6 +2412,28 @@
         ".claude/scripts/discord-send.sh": "d0d7938bf96af78fd476e8877753ffe88f90e24604455cde132882960846f248"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/discord-send.sh.zip"
+    },
+    {
+      "id": "Scripts/figcraft-prune.py",
+      "name": "figcraft-prune.py",
+      "category": "Scripts",
+      "description": "Dọn ảnh không còn tham chiếu và embedded versions/ khỏi file .figcraft, verify bằng figcraft-cli và giữ dung lượng dưới ngưỡng (mặc định 100 MB).",
+      "installPath": ".claude/scripts/figcraft-prune.py",
+      "isDirectory": false,
+      "files": [
+        ".claude/scripts/figcraft-prune.py"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-prune.py.zip",
+      "sha256": "99dc5cf610058a779f88ce5ebb277fe28d8f2fbd19584d5a9feede17deea9f9b",
+      "size": 2000,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/scripts/figcraft-prune.py": "896b6be3f7c93d22f7484ecce0c725d1259be435aca36832fae083e7792784d8"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Scripts/figcraft-prune.py.zip"
     },
     {
       "id": "Scripts/gate-receipts.py",
@@ -3467,6 +3872,62 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/currency-preview.zip"
     },
     {
+      "id": "Skills/director-review",
+      "name": "director-review",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/director-review",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/director-review/SKILL.md",
+        ".claude/skills/director-review/scripts/lessons.mjs",
+        ".claude/skills/director-review/scripts/lessons.test.mjs"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "director-review.zip",
+      "sha256": "3ff52336345696983959407d57ba44aa9d082faedf1aad5b33a29bedb87d9cb6",
+      "size": 16104,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/director-review/SKILL.md": "6e02c287c268cb4fa71005335312d53d1e3d38c81ec166f03a0fe07951464872",
+        ".claude/skills/director-review/scripts/lessons.mjs": "0682713c7b7f2b1d312781f9d8bd895872e35282105418a83e30b42e9bc8b6c5",
+        ".claude/skills/director-review/scripts/lessons.test.mjs": "0ae63baa1c564969631c9fb8b4a3baf55059c24229787955f19308f83087e810"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/director-review.zip"
+    },
+    {
+      "id": "Skills/director-setup",
+      "name": "director-setup",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/director-setup",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/director-setup/SKILL.md",
+        ".claude/skills/director-setup/scripts/recheck.mjs",
+        ".claude/skills/director-setup/scripts/recheck.test.mjs",
+        ".claude/skills/director-setup/templates/brief.md",
+        ".claude/skills/director-setup/templates/directors.mjs"
+      ],
+      "fileCount": 5,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "director-setup.zip",
+      "sha256": "a6cece23466e6305815b5dcce1a53e0acc6264cb425c275a1867f950f1bc2745",
+      "size": 8541,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/director-setup/SKILL.md": "ebfd055385575619f681bc53a2c766f8447a7d11b2a97788110c487f99790819",
+        ".claude/skills/director-setup/scripts/recheck.mjs": "03908ff7889f3cc2833dab5cde8b3d1a2be309867059b4f94dde3285a573e1c0",
+        ".claude/skills/director-setup/scripts/recheck.test.mjs": "3dca1cab5c3c73b98b99f79bfeddf54c812ae24aad219e6cc64887505d0dcd46",
+        ".claude/skills/director-setup/templates/brief.md": "fa186a364d27c6a85fd6080b4e1a49dd09d8767e8250d84d93b49636e99d78ed",
+        ".claude/skills/director-setup/templates/directors.mjs": "67d2618202f4ecd54272bd3aedc127f42a74b75ed5476c7563815f3784dd37d0"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/director-setup.zip"
+    },
+    {
       "id": "Skills/event-manager",
       "name": "event-manager",
       "category": "Skills",
@@ -3511,6 +3972,40 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/execute-backlog-tasks.zip"
     },
     {
+      "id": "Skills/ezg-figcraft-bridge",
+      "name": "ezg-figcraft-bridge",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/ezg-figcraft-bridge",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/ezg-figcraft-bridge/SKILL.md",
+        ".claude/skills/ezg-figcraft-bridge/references/cli-help.txt",
+        ".claude/skills/ezg-figcraft-bridge/references/commands.txt",
+        ".claude/skills/ezg-figcraft-bridge/references/from-figma.md",
+        ".claude/skills/ezg-figcraft-bridge/references/mcp-tools.json",
+        ".claude/skills/ezg-figcraft-bridge/references/server-instructions.md",
+        ".claude/skills/ezg-figcraft-bridge/references/upgrading.md"
+      ],
+      "fileCount": 7,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ezg-figcraft-bridge.zip",
+      "sha256": "ebc69e6a30c2ca0036f6ddc1620b02e956b199cde9a2ab0dd88d6a3a196c57aa",
+      "size": 77937,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/ezg-figcraft-bridge/SKILL.md": "85070bd1841d03a61ece93b8ec4584e9270e995482d33be395de667c0d0869b5",
+        ".claude/skills/ezg-figcraft-bridge/references/cli-help.txt": "ca8640f6a0fde8520df30549c783ad8d897f4a00847a2d319b0ddfe91f84da58",
+        ".claude/skills/ezg-figcraft-bridge/references/commands.txt": "e70c4d61bef68587b95366a3bb310bfb481bdf26272146409670340e2db5c1ff",
+        ".claude/skills/ezg-figcraft-bridge/references/from-figma.md": "8b8f8b6acbb1fba5435f624d5eb6b1588de1c6b45a19fedeb69c5a9dac215ab7",
+        ".claude/skills/ezg-figcraft-bridge/references/mcp-tools.json": "36d0e8d04bd19f2dacdc2035c493e578601481d0c77a213f2157249bbea02f03",
+        ".claude/skills/ezg-figcraft-bridge/references/server-instructions.md": "8b29aad6e750b81481404e182647309c6dce6beb0f9284c2e9161eb20ce1f9ec",
+        ".claude/skills/ezg-figcraft-bridge/references/upgrading.md": "fccc33b89c48d08b5030708cf5d913a5abd0a7dfc2532489e6771bb9e0e67b41"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/ezg-figcraft-bridge.zip"
+    },
+    {
       "id": "Skills/feature-cheat",
       "name": "feature-cheat",
       "category": "Skills",
@@ -3531,6 +4026,734 @@
         ".claude/skills/feature-cheat/SKILL.md": "5cb1911f633cb356d4cda9511afef1cb80198ca70e1678c64cad6c2a4d3377d8"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/feature-cheat.zip"
+    },
+    {
+      "id": "Skills/figcraft-3d-transforms",
+      "name": "figcraft-3d-transforms",
+      "category": "Skills",
+      "description": "Fake depth, perspective, tilt, isometric, cube, card-flip and parallax looks in FigCraft, which has no 3D transforms, by projecting posed faces to flat vector shapes with a script. Use when a FigCraft (`.figcraft`) request reaches into the third dimension: \"make it 3D in FigCraft\", \"isometric in FigCraft\", \"tilt it back in FigCraft\", \"FigCraft cube\", \"perspective card in FigCraft\". FigCraft counterpart of figma-3d-transforms; for Figma `transform3d` / `scene3d` use figma-3d-transforms.",
+      "installPath": ".claude/skills/figcraft-3d-transforms",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-3d-transforms/SKILL.md",
+        ".claude/skills/figcraft-3d-transforms/scripts/project.py"
+      ],
+      "fileCount": 2,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-3d-transforms.zip",
+      "sha256": "b672bb8a0ac7a67b53f872f9d9cb7559554289a6dabfa97c42043c982510d82f",
+      "size": 5789,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-3d-transforms/SKILL.md": "6a23c0ebdffd2282fa8a7efa15318c3485c4d2ad950c097e28a5daddc95d4846",
+        ".claude/skills/figcraft-3d-transforms/scripts/project.py": "e5f78fd7495cfa3930029abf30defc06b9a5c92c805a1c2ad2d5a76211c5cce5"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-3d-transforms.zip"
+    },
+    {
+      "id": "Skills/figcraft-build",
+      "name": "figcraft-build",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/figcraft-build",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-build/SKILL.md",
+        ".claude/skills/figcraft-build/reference/build-plan.md",
+        ".claude/skills/figcraft-build/reference/figcraft-ops.md",
+        ".claude/skills/figcraft-build/scripts/figcraft_build.py"
+      ],
+      "fileCount": 4,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-build.zip",
+      "sha256": "73ded3dd5b12b72fa93bf770cadee68e011f0e1e5a2f3bd6d01b20ea0e41fe6a",
+      "size": 16690,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-build/SKILL.md": "c9a6ecf04fd88ce939bf8aa5ea656a08f432448d9a932b4be80e9871b3cf3286",
+        ".claude/skills/figcraft-build/reference/build-plan.md": "7cd5d2b298d1e7ddb7c30c831bc5440ba9576340504a34987750491248b5c87c",
+        ".claude/skills/figcraft-build/reference/figcraft-ops.md": "c87b16e9425eb01d3861e335bbf4efc4887df8fb4f9d277217f43d843dfe7536",
+        ".claude/skills/figcraft-build/scripts/figcraft_build.py": "6ba59f628aeef947dc02d299b958c69e014e6b7c9023f7204155eb80ac3340df"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-build.zip"
+    },
+    {
+      "id": "Skills/figcraft-code-connect",
+      "name": "figcraft-code-connect",
+      "category": "Skills",
+      "description": "Create and maintain FigCraft Code Connect links that map FigCraft components (in a `.figcraft` file) to code components, with `codeConnect.set`, `codeConnect.export`/`import`, the repo's `figcraft.connect.json` and `figcraft-cli connect publish`. Use when the user mentions FigCraft Code Connect, connecting FigCraft components to code, `figcraft.connect.json`, or asks to map a FigCraft component to its code. FigCraft counterpart of figma-code-connect; for Figma `.figma.ts` templates use figma-code-connect.",
+      "installPath": ".claude/skills/figcraft-code-connect",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-code-connect/SKILL.md",
+        ".claude/skills/figcraft-code-connect/references/template-language.md"
+      ],
+      "fileCount": 2,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-code-connect.zip",
+      "sha256": "ba33c7a80235ef713c0f468a99b7e30b020916e666561763a680436b0ed18199",
+      "size": 5496,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-code-connect/SKILL.md": "addb683644791244f5527f8c960be5a83815b8fb4ed8ad7101fbc606945cf7cd",
+        ".claude/skills/figcraft-code-connect/references/template-language.md": "bd1d94964722e6a0daa65675ece7f415c5329a3d2153a03bdfa9dbdbb1ec76e4"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-code-connect.zip"
+    },
+    {
+      "id": "Skills/figcraft-code-workflows",
+      "name": "figcraft-code-workflows",
+      "category": "Skills",
+      "description": "Bring local HTML, a running app or project files into FigCraft (a `.figcraft` file): choose the output (editable design layers, an imported SVG, a clickable prototype) and route to the right FigCraft workflow, and say plainly what FigCraft cannot import. Use only when the user explicitly asks to import, upload or put code, HTML or an app into FigCraft, or gives a `.figcraft` file as the destination. FigCraft counterpart of figma-code-workflows; for Figma Code Layers or Make use figma-code-workflows.",
+      "installPath": ".claude/skills/figcraft-code-workflows",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-code-workflows/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-code-workflows.zip",
+      "sha256": "371f9dea4243a2bc42cda90c3c8e6d9dab892023b6e0f543d0fc2c3d91825c4f",
+      "size": 2153,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-code-workflows/SKILL.md": "51b4e971b46faa6c0cb86e3b74e8ccb6484f4dfce34f9a062e1543cd9e88cc87"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-code-workflows.zip"
+    },
+    {
+      "id": "Skills/figcraft-components",
+      "name": "figcraft-components",
+      "category": "Skills",
+      "description": "Build and grow the component layer of a Unity / game UI FigCraft file (.figcraft) — single-axis component sets, State ladders, component properties, slots, promotion of repeated screen art into masters, and instance adoption — with FigCraft commands and headless scripts. Use when asked to \"add a component in FigCraft\", \"add states to a FigCraft button\", \"make this reusable in figcraft\", \"the FigCraft Components page is thin\", \"extract this card into a FigCraft component\", \"add a variant in FigCraft\", \"swap the copies for instances in FigCraft\", or when a game UI FigCraft screen holds art that repeats. Does NOT cover web/app multi-theme CSS libraries (use figcraft-generate-library), does NOT create variables or bind tokens (use figcraft-tokens), does NOT build screens from a plan (use figcraft-build), does NOT run the structure or 9-slice gate (use figcraft-hygiene). Figma files use figma-components.",
+      "installPath": ".claude/skills/figcraft-components",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-components/PROVENANCE.md",
+        ".claude/skills/figcraft-components/SKILL.md",
+        ".claude/skills/figcraft-components/reference/component-creation.md",
+        ".claude/skills/figcraft-components/reference/component-spec.md",
+        ".claude/skills/figcraft-components/reference/discovery-phase.md",
+        ".claude/skills/figcraft-components/reference/error-recovery.md",
+        ".claude/skills/figcraft-components/reference/instances-and-overrides.md",
+        ".claude/skills/figcraft-components/reference/patterns-guide.md",
+        ".claude/skills/figcraft-components/reference/slots-guide.md",
+        ".claude/skills/figcraft-components/scripts/cleanup.py",
+        ".claude/skills/figcraft-components/scripts/coverage.py",
+        ".claude/skills/figcraft-components/scripts/promote.py",
+        ".claude/skills/figcraft-components/scripts/states.py",
+        ".claude/skills/figcraft-components/scripts/validate.py",
+        ".claude/skills/figcraft-components/scripts/variants.py"
+      ],
+      "fileCount": 15,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-components.zip",
+      "sha256": "2342a274db0fab90d82b4be8a023b8a2a1febb0af5ffd65f8aa269298e3a4804",
+      "size": 42512,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-components/PROVENANCE.md": "cfcdf76e1378ab605fc85a76c1c2994bf5ed0f80167509bda7d142faf242ceb0",
+        ".claude/skills/figcraft-components/SKILL.md": "aee9bf4dcb05b1c2a8f2d70636116d4218d3a709f471040fa8f47eb36d0018b1",
+        ".claude/skills/figcraft-components/reference/component-creation.md": "10e980d84bf55105aaa4d80ab118b4f41dedb37d1c26003ef986d3544012e22c",
+        ".claude/skills/figcraft-components/reference/component-spec.md": "e6fdef3c881767ef8b1c2758f992c55dbe7f80584a513b852d991efc59e2940e",
+        ".claude/skills/figcraft-components/reference/discovery-phase.md": "523560e9992f09e9c781ec438860c76fb6a2ba4af0ef88b63ecce92a94b4fce1",
+        ".claude/skills/figcraft-components/reference/error-recovery.md": "d809f1065876523db6ffa40b51ca64ed5f9ba6e37862993d380f7706eb5f5b52",
+        ".claude/skills/figcraft-components/reference/instances-and-overrides.md": "27e12f21188195cf9c1284d42d5c19f0792f5afb065eaff00ba3e6e2abbf0513",
+        ".claude/skills/figcraft-components/reference/patterns-guide.md": "8ca95bb35facf1c4ae06b770a76209d588ab73a0a63915b26f02f3a3c89615df",
+        ".claude/skills/figcraft-components/reference/slots-guide.md": "5fa6496578b9b0ef314a62d20d57db4397a444993cc04a776d3a2260e66ad7b6",
+        ".claude/skills/figcraft-components/scripts/cleanup.py": "a4030cb062de12c0e0f75841d5dea7f37cbe2018acd4a362eaabf1aaf51ffb9b",
+        ".claude/skills/figcraft-components/scripts/coverage.py": "d59e4beb1d71231cd2f1108adf114cdfae98dd9bec71e662741d5448dd7f4d64",
+        ".claude/skills/figcraft-components/scripts/promote.py": "ff1bc034c71cb43cf368b15f4be5dc3a4847fd5855b40527799dd1ff8417404e",
+        ".claude/skills/figcraft-components/scripts/states.py": "6a813ed41c611bb1d0fa9937d53a4495b441238e47d5b5cfd925aafd1bad9843",
+        ".claude/skills/figcraft-components/scripts/validate.py": "a9123510005079975bf0326da35f0b982da3a9990c07659909b5a07f1c7d871e",
+        ".claude/skills/figcraft-components/scripts/variants.py": "2f9de80120f8133c401011d41979f68dfa3c1d55eb6c4c937ac3921c23c219fb"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-components.zip"
+    },
+    {
+      "id": "Skills/figcraft-create-new-file",
+      "name": "figcraft-create-new-file",
+      "category": "Skills",
+      "description": "Use when the user wants a new FigCraft file: a design file, a board (whiteboard), or a file from one of FigCraft's starter templates, saved as `.figcraft`. Load it before `file.new`, `file.newBoard` or `file.newFromTemplate` on the FigCraft MCP servers. Triggers: \\\"new FigCraft file\\\", \\\"create a figcraft file\\\", \\\"start a FigCraft board\\\", \\\"FigCraft from template\\\". FigCraft counterpart of figma-create-new-file; for Figma files use figma-create-new-file.",
+      "installPath": ".claude/skills/figcraft-create-new-file",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-create-new-file/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-create-new-file.zip",
+      "sha256": "218f7a2cff1d052735e6f586aed922d987b59dcdcd1d18418c93c797c24a013c",
+      "size": 1713,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-create-new-file/SKILL.md": "bbdb85ae19eb54e0d0afa89a73b2c813789e2171639fc5ae5471e592238fb541"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-create-new-file.zip"
+    },
+    {
+      "id": "Skills/figcraft-design-to-code",
+      "name": "figcraft-design-to-code",
+      "category": "Skills",
+      "description": "Implement a FigCraft design (a frame, screen or component in a `.figcraft` file) as code in the user's project, using FigCraft's Dev Mode inspect commands (`inspect.code`, `inspect.componentCode`, `inspect.properties`, `inspect.assets`) as the reference. Use when the user wants to implement, build, port or code up a FigCraft design: 'implement this FigCraft screen', 'build this from the .figcraft file', 'FigCraft design to code', 'turn this FigCraft frame into code'. FigCraft counterpart of figma-design-to-code; for figma.com designs use figma-design-to-code.",
+      "installPath": ".claude/skills/figcraft-design-to-code",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-design-to-code/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-design-to-code.zip",
+      "sha256": "3ec0c87b7a088a64b5d1db42e50f29aa4e150b44d32c46142e4393b6ec6c3734",
+      "size": 3391,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-design-to-code/SKILL.md": "fc8e9f29064b28fa46e5fad443a4de1f4214a264a779c8c5103246a01478b8a2"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-design-to-code.zip"
+    },
+    {
+      "id": "Skills/figcraft-generate-design",
+      "name": "figcraft-generate-design",
+      "category": "Skills",
+      "description": "Build or update a full screen, page, modal, dialog, drawer, sidebar, panel, form, dashboard, list, card or other composed UI in FigCraft (a `.figcraft` file) from code or a description, by reusing the file's and its libraries' components, variables and styles. Use with figcraft-use when the user says 'build this screen in FigCraft', 'push this page to FigCraft', 'create in FigCraft from code', 'update the FigCraft screen to match code', or 'convert this modal to FigCraft'. FigCraft counterpart of figma-generate-design; for Figma files use figma-generate-design.",
+      "installPath": ".claude/skills/figcraft-generate-design",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-generate-design/SKILL.md",
+        ".claude/skills/figcraft-generate-design/references/componentization.md",
+        ".claude/skills/figcraft-generate-design/references/discover-product-font.md"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-generate-design.zip",
+      "sha256": "a4484d50a9c1f509a19a3177fd5c675565f6df1dae5a2054e32af61720d6cbe4",
+      "size": 9929,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-generate-design/SKILL.md": "d270c153a1a6aac55220fdd87321c0a86052ead7080e74f6763fbd057f50850b",
+        ".claude/skills/figcraft-generate-design/references/componentization.md": "da735293a43b9ede0c8dec134acebe6dd376fe11e62adb76c29055da76140a26",
+        ".claude/skills/figcraft-generate-design/references/discover-product-font.md": "a4036bc019988325ee7a2402bd6a7a736f7cdb94a94c64163313a96befdc6ceb"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-generate-design.zip"
+    },
+    {
+      "id": "Skills/figcraft-generate-diagram",
+      "name": "figcraft-generate-diagram",
+      "category": "Skills",
+      "description": "Draw a diagram on a FigCraft board: flowchart, decision tree, process or pipeline, architecture diagram, sequence diagram, state diagram, ER diagram, gantt chart or timeline, built from FigCraft board shapes and connectors with a layout script. Use when the user asks for a diagram in FigCraft or in a `.figcraft` file: 'FigCraft flowchart', 'draw the architecture in FigCraft', 'sequence diagram on the FigCraft board', 'turn this Mermaid into FigCraft'. FigCraft counterpart of figma-generate-diagram; for FigJam `generate_diagram` use figma-generate-diagram.",
+      "installPath": ".claude/skills/figcraft-generate-diagram",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-generate-diagram/SKILL.md",
+        ".claude/skills/figcraft-generate-diagram/references/diagram-types.md",
+        ".claude/skills/figcraft-generate-diagram/scripts/diagram.py"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-generate-diagram.zip",
+      "sha256": "ef82749f95b6b985e5244d26da8b1552cdfd28cf7eee7aba2a6c4f3a7b661388",
+      "size": 10400,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-generate-diagram/SKILL.md": "a41c2e6df96481c9f613c335adf9352d358b8075fc55c5f7c3e1d84fcb3893b8",
+        ".claude/skills/figcraft-generate-diagram/references/diagram-types.md": "084f215809c7aef61ce9aef7bfb65c4c5ce4fdc9601d51e68954ad7d299f3dba",
+        ".claude/skills/figcraft-generate-diagram/scripts/diagram.py": "dda0a5ceb698c8c8c6c20612b6a965499839b93b39b0ccd233b734b7999cb5af"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-generate-diagram.zip"
+    },
+    {
+      "id": "Skills/figcraft-generate-library",
+      "name": "figcraft-generate-library",
+      "category": "Skills",
+      "description": "Build or update a multi-theme web / mobile-app code-driven design system in FigCraft (.figcraft files) from a codebase: Primitives + Aliases variable collections, Light/Dark modes, scopes and CSS codeSyntax, text and effect styles, component libraries with variant sets, properties and variable bindings, foundations documentation, Code Connect, and reconciling code with FigCraft. Use when the user wants a code-driven multi-theme FigCraft library, theming, foundations docs, or Code Connect. Do NOT use for Unity / single-theme game UI files — use figcraft-tokens + figcraft-components instead. Load figcraft-use for command rules. Figma files use figma-generate-library.",
+      "installPath": ".claude/skills/figcraft-generate-library",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-generate-library/SKILL.md",
+        ".claude/skills/figcraft-generate-library/references/code-connect-setup.md",
+        ".claude/skills/figcraft-generate-library/references/component-creation.md",
+        ".claude/skills/figcraft-generate-library/references/discovery-phase.md",
+        ".claude/skills/figcraft-generate-library/references/documentation-creation.md",
+        ".claude/skills/figcraft-generate-library/references/error-recovery.md",
+        ".claude/skills/figcraft-generate-library/references/naming-conventions.md",
+        ".claude/skills/figcraft-generate-library/references/token-creation.md",
+        ".claude/skills/figcraft-generate-library/scripts/cleanup.py",
+        ".claude/skills/figcraft-generate-library/scripts/doc_page.py",
+        ".claude/skills/figcraft-generate-library/scripts/inspect.py",
+        ".claude/skills/figcraft-generate-library/scripts/tokens.py",
+        ".claude/skills/figcraft-generate-library/scripts/validate.py"
+      ],
+      "fileCount": 13,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-generate-library.zip",
+      "sha256": "9695f45a29baaab37c36f422a60fd9b29c5fa74d8926a68f3964d74f79abafc9",
+      "size": 34916,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-generate-library/SKILL.md": "0b2d5ae4fd59e01b99597399cc8bd834ff0f649770b4bca11ec7ec5af29acf77",
+        ".claude/skills/figcraft-generate-library/references/code-connect-setup.md": "19bc1eed009789cccc0f566ed9936f37e20b5889f83a886a1f9f2352f613fa08",
+        ".claude/skills/figcraft-generate-library/references/component-creation.md": "b083f0801e65310448d0de143c76396cd90e546596f8fea52bbfc8409d4aa31d",
+        ".claude/skills/figcraft-generate-library/references/discovery-phase.md": "75cd698bf6072bf42517fe45e8fff5c2dafdf86c2a86eabea502d7c33a7c59b7",
+        ".claude/skills/figcraft-generate-library/references/documentation-creation.md": "4691171e94654c58ebfdcf349b96f8ae85e84dbf3cfbe05584be1c797c1487b4",
+        ".claude/skills/figcraft-generate-library/references/error-recovery.md": "31504ab611be5550844cec8175c57c7ec834a2d521c72ebe04515f9713eda65a",
+        ".claude/skills/figcraft-generate-library/references/naming-conventions.md": "b649a9eca1ce3d9c52ce07c061439b6ce705e68e97ce8b470dfdf633c3c24546",
+        ".claude/skills/figcraft-generate-library/references/token-creation.md": "84ab7de9e4457d2162bde37ffc3d30c978506f6daf230c18105fa0bd4dd4ce68",
+        ".claude/skills/figcraft-generate-library/scripts/cleanup.py": "2cae7a3871943eb356c48c7da4f9f3f05dfd9a4cadafa722b493f30b376239b2",
+        ".claude/skills/figcraft-generate-library/scripts/doc_page.py": "e504b2f2fe4088b86ff12f89acd89e31c11fff73166ea2978b153902650ecde8",
+        ".claude/skills/figcraft-generate-library/scripts/inspect.py": "13d9b02cb64c9316af1a664979e3ecf45ee061d97ccd51fff1d3882bcc1ea889",
+        ".claude/skills/figcraft-generate-library/scripts/tokens.py": "3045d8a711ab6b2b7c71d08cd39c7a8eadc0bcfc65a465712495e6fed4db6d4a",
+        ".claude/skills/figcraft-generate-library/scripts/validate.py": "7c83bc97bbb6d351c79730ee9f692f3cce20adb188c42ebd977e0c0b5256fb6b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-generate-library.zip"
+    },
+    {
+      "id": "Skills/figcraft-generative-plugins",
+      "name": "figcraft-generative-plugins",
+      "category": "Skills",
+      "description": "Create or change a FigCraft plugin or widget: a sandboxed WebAssembly module (Rust, `figcraft-plugin-sdk`) with a `figcraft-plugin.json` manifest, commands with parameter forms, panels, settings and canvas widgets, imported and run with the `plugin.*` and `widget.*` commands. Use when the user asks to create, author, fix or extend a plugin, a generator, a tool or a widget for FigCraft or `.figcraft` files: 'make a FigCraft plugin', 'FigCraft widget', 'a FigCraft tool that generates...'. FigCraft counterpart of figma-generative-plugins; for Figma `create_generative_plugin` use figma-generative-plugins.",
+      "installPath": ".claude/skills/figcraft-generative-plugins",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-generative-plugins/SKILL.md",
+        ".claude/skills/figcraft-generative-plugins/references/figcraft-plugins.md"
+      ],
+      "fileCount": 2,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-generative-plugins.zip",
+      "sha256": "dc9f45413579a882161b2298cd4a966c0b7f4209d64dc50e4e4e6a9d0a2fc8cc",
+      "size": 19206,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-generative-plugins/SKILL.md": "c2958736227c1c7ec5e3d1c496ebda19c5b407189148c15e1dd5c6ce4b0e1a68",
+        ".claude/skills/figcraft-generative-plugins/references/figcraft-plugins.md": "a4e7433a4a03787b7a438139abb20638ca62716765605324f09caf77d30a22d5"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-generative-plugins.zip"
+    },
+    {
+      "id": "Skills/figcraft-hygiene",
+      "name": "figcraft-hygiene",
+      "category": "Skills",
+      "description": "Pre-flight and post-flight contract gate for FigCraft design files (`.figcraft`). Checks structure (no flat screens, naming, grouping, a tidy canvas with nodes at most 100 px apart) and visual integrity (9-slice, component reuse, text style binding, layout grid, concentric radius, face centre) on FigCraft's own layer JSON. Runs inline before and after any FigCraft write workflow and blocks on failure. Use when the user says \"figcraft hygiene\", \"check the FigCraft file\", \"tidy the FigCraft canvas\", or types /figcraft-hygiene. Figma files use figma-hygiene.",
+      "installPath": ".claude/skills/figcraft-hygiene",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-hygiene/SKILL.md",
+        ".claude/skills/figcraft-hygiene/debt-codes.json",
+        ".claude/skills/figcraft-hygiene/predicates/prelude.js",
+        ".claude/skills/figcraft-hygiene/predicates/s1-flat.js",
+        ".claude/skills/figcraft-hygiene/predicates/s2-generic.js",
+        ".claude/skills/figcraft-hygiene/predicates/s3-container.js",
+        ".claude/skills/figcraft-hygiene/predicates/s4-autolayout.js",
+        ".claude/skills/figcraft-hygiene/predicates/s5-grid.js",
+        ".claude/skills/figcraft-hygiene/predicates/s6-reuse.js",
+        ".claude/skills/figcraft-hygiene/predicates/s7-clip.js",
+        ".claude/skills/figcraft-hygiene/predicates/s8-popup.js",
+        ".claude/skills/figcraft-hygiene/predicates/s9-names.js",
+        ".claude/skills/figcraft-hygiene/predicates/v1-nine-slice.js",
+        ".claude/skills/figcraft-hygiene/predicates/v3-text-style.js",
+        ".claude/skills/figcraft-hygiene/predicates/v4-grid.js",
+        ".claude/skills/figcraft-hygiene/predicates/v5-concentric.js",
+        ".claude/skills/figcraft-hygiene/predicates/v6-face-centre.js",
+        ".claude/skills/figcraft-hygiene/references/design-rules.md",
+        ".claude/skills/figcraft-hygiene/references/running.md",
+        ".claude/skills/figcraft-hygiene/rules.json",
+        ".claude/skills/figcraft-hygiene/scripts/adapt.mjs",
+        ".claude/skills/figcraft-hygiene/scripts/audit.mjs",
+        ".claude/skills/figcraft-hygiene/scripts/figcraft-client.mjs",
+        ".claude/skills/figcraft-hygiene/scripts/rules.mjs",
+        ".claude/skills/figcraft-hygiene/scripts/tidyCanvas.mjs",
+        ".claude/skills/figcraft-hygiene/tests/adapt.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/audit.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/check_skill_doc.py",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/project.json",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/shop-inspect.json",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/shop.figcraft",
+        ".claude/skills/figcraft-hygiene/tests/harness.mjs",
+        ".claude/skills/figcraft-hygiene/tests/new-rules.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/prelude.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/rules.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s1-flat.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s3-container.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s4-autolayout.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s5-grid.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s7-clip.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/s8-popup.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/tidy-canvas.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/v1-nine-slice.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/v4-grid.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/v5-concentric.test.mjs",
+        ".claude/skills/figcraft-hygiene/tests/v6-face-centre.test.mjs"
+      ],
+      "fileCount": 46,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-hygiene.zip",
+      "sha256": "ab16a11f31f9aa8b42c49e9d1e2ccc5238276606eb2700222a2ef8bde4bc9a53",
+      "size": 73037,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-hygiene/SKILL.md": "4249f484d70014be7e458cdee668e74092f1a3a8bc4cecfbb542e25a718c98c7",
+        ".claude/skills/figcraft-hygiene/debt-codes.json": "436952160ce91d8f9d70dc1a96be55cf527b264505689af17f7a66d98ebd2044",
+        ".claude/skills/figcraft-hygiene/predicates/prelude.js": "96880b1adb44f5336776bab26d736810ab9e9862f2ed38e80d277249a2643821",
+        ".claude/skills/figcraft-hygiene/predicates/s1-flat.js": "e7e452e67010a64058ea5cb725b78879eb3080350e823942e63247e1dd6d3a28",
+        ".claude/skills/figcraft-hygiene/predicates/s2-generic.js": "843a2330f535758c9c7679a1a87c256866c7be4f7734ad5d9b798fe2a0f993fa",
+        ".claude/skills/figcraft-hygiene/predicates/s3-container.js": "455ae37030279149a19d295ad8596e9cf00ae5f44a6c15d81f7f57cb3626b22d",
+        ".claude/skills/figcraft-hygiene/predicates/s4-autolayout.js": "9a272b33d9e8abf057bc845f2cb056b5e82d6050467d6f1d63a4355bc3eb9b2d",
+        ".claude/skills/figcraft-hygiene/predicates/s5-grid.js": "8207ccd0ee96c82fc643952a2967175c1933e5159b9f374884ad0d0efc6f8894",
+        ".claude/skills/figcraft-hygiene/predicates/s6-reuse.js": "cc19c54a633e264fc1ae4c4e5a9198048e32d5a1d55da8bb123c4f79772afa37",
+        ".claude/skills/figcraft-hygiene/predicates/s7-clip.js": "e346126f02d3402fcf113d8aa5743609670cb5912bb9bbaa83c0dfd9b070cd28",
+        ".claude/skills/figcraft-hygiene/predicates/s8-popup.js": "32cf604cd11ec77918e4b49f29a27d3456fd1535cf8fd763da9e1bbf9c1c1556",
+        ".claude/skills/figcraft-hygiene/predicates/s9-names.js": "6f0239508f3202cf493f7fee33e391bdc790c983d450623e3f2798371a24d304",
+        ".claude/skills/figcraft-hygiene/predicates/v1-nine-slice.js": "d636132f83fd13691393006a9431a4b36cc126871d614aebff775654944ce5e8",
+        ".claude/skills/figcraft-hygiene/predicates/v3-text-style.js": "35e957279734c7b661a686d8c3c9137d79c739157a9acdee68558effe7912910",
+        ".claude/skills/figcraft-hygiene/predicates/v4-grid.js": "99d41731c6754ba1682e73d65786fdc00669b9bd7229db5145045ca92e4784ab",
+        ".claude/skills/figcraft-hygiene/predicates/v5-concentric.js": "5c09aaeebea85df2447acade34432ab84e785ea2d5c5b93a3fe32b0e6d52b783",
+        ".claude/skills/figcraft-hygiene/predicates/v6-face-centre.js": "ef0a3d349139731780463cb0d5eb9b8126c012ce045e0c23de0450337c0f5ac9",
+        ".claude/skills/figcraft-hygiene/references/design-rules.md": "9f4e53569062daa87f170cded173adc1e0d578872ec6a90917f9d968f809282a",
+        ".claude/skills/figcraft-hygiene/references/running.md": "982681ed49be86b493878e9bae36b0abe78c715136bdfc78ea9c8f8b3b8608fa",
+        ".claude/skills/figcraft-hygiene/rules.json": "c74e66cd5d6d4219f84910ad7d82ab35b6d5e07ee0dc018e55851e6ea99ca012",
+        ".claude/skills/figcraft-hygiene/scripts/adapt.mjs": "0eb4b274d9ff3de84ab72eb7f649f49a7e4e6d0e4eea9a8ea7d35eaa18dd8c32",
+        ".claude/skills/figcraft-hygiene/scripts/audit.mjs": "7efff4d7032a187ce3bba654c216f0858b9be5c55f40dfead32d7590f937fc5a",
+        ".claude/skills/figcraft-hygiene/scripts/figcraft-client.mjs": "3bafc667004ced37bfc0930b52d827967a38acb5a8f3f36c6ca4cd468f32e8af",
+        ".claude/skills/figcraft-hygiene/scripts/rules.mjs": "20e7b506de402af180e7c8f559a9cfa44b49a80723ed47477895b6d7e1d7d2af",
+        ".claude/skills/figcraft-hygiene/scripts/tidyCanvas.mjs": "85329a7378eb8f900fbd76f4919ecf8b91cebab10fd27a4786ad220645c9c84b",
+        ".claude/skills/figcraft-hygiene/tests/adapt.test.mjs": "cb0bb254688573b1b3063c86a547acbdcdcbe5ec866e6ded2999253b11cb06b7",
+        ".claude/skills/figcraft-hygiene/tests/audit.test.mjs": "75280f39ae487b17e90da931f8ebb8190e0c6e3c15a6e77d51ba2c1ff50c1ba1",
+        ".claude/skills/figcraft-hygiene/tests/check_skill_doc.py": "36f13ec9ffc63c26d3af3d680e2c7190fa1f3b8f1aa8f57e262c830230b3f678",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/project.json": "4c2ed02746be88fe5f50d3eface43bc5b07feb1a406403e9eac3cfe70db08c49",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/shop-inspect.json": "c29d06cb3f4194cf8d0262bd0b5c8c9801457ee0a775dceea815b2a53c96f417",
+        ".claude/skills/figcraft-hygiene/tests/fixtures/shop.figcraft": "93eef0e5edd8d0a67ff36d09687ca13b3b0eb8fda9a65dc6492a2e38cc9eb982",
+        ".claude/skills/figcraft-hygiene/tests/harness.mjs": "504e34f90b6bbda0d0e1ed646dbd773f99aacb2569c14cdec6d296073e4e2a35",
+        ".claude/skills/figcraft-hygiene/tests/new-rules.test.mjs": "94ffc59a9bb11c2e88e728de75bf8e137bae2dd8215df7f4bed3f061aaba38e0",
+        ".claude/skills/figcraft-hygiene/tests/prelude.test.mjs": "54c3fe8a03e6f7ff3f4cf3c6fec184f473b857cf644938b7f5ca47b5ff0667d7",
+        ".claude/skills/figcraft-hygiene/tests/rules.test.mjs": "c31e74797bed17ac5df0cb4915896aece7e2826a0e8e03eb9e9d5ec626dc5df3",
+        ".claude/skills/figcraft-hygiene/tests/s1-flat.test.mjs": "3a62c439808515eb85f91f931caa6485e40caa9bd823ff7a26e17738c507caa7",
+        ".claude/skills/figcraft-hygiene/tests/s3-container.test.mjs": "0e81b78c4a4c1f2491e378bc3c05d2bbe331607de6e20152b355f37e479207d7",
+        ".claude/skills/figcraft-hygiene/tests/s4-autolayout.test.mjs": "e2accc10a9c7a62b4b3873907c045b2e82df125d096b8128f973be05fbc46a4a",
+        ".claude/skills/figcraft-hygiene/tests/s5-grid.test.mjs": "b9bc49c3a27ab1e3adebec53970310326a61a3b2a6d4b5816142f1776c47592f",
+        ".claude/skills/figcraft-hygiene/tests/s7-clip.test.mjs": "96dd440b1d04a227941a255553260ae718723d0c52ddac5cc638d2e7a9505c30",
+        ".claude/skills/figcraft-hygiene/tests/s8-popup.test.mjs": "fcf03bd4a19aa9f69d067e8b5b908df53a22f59f2da4462e9f3968d04fc6eb49",
+        ".claude/skills/figcraft-hygiene/tests/tidy-canvas.test.mjs": "d2af80cb2b19e8167aa0eb1e66396c1ce2f67054690404e3de42f0288868bba0",
+        ".claude/skills/figcraft-hygiene/tests/v1-nine-slice.test.mjs": "fad13abb747dffc6c21a8efcd2277d8c64bf998028ae98a26e161ddb4feaccb1",
+        ".claude/skills/figcraft-hygiene/tests/v4-grid.test.mjs": "0c1ddd5aaa4fd081f9285ad2ae417afaa8e274b6ff1307a365177dbe96e38971",
+        ".claude/skills/figcraft-hygiene/tests/v5-concentric.test.mjs": "a5f4e7d2b6524ba874954b4774b0771ad0188898aa4106e15711cefc742dc27c",
+        ".claude/skills/figcraft-hygiene/tests/v6-face-centre.test.mjs": "c301547aa78df8aabd4cdf0872d3830fcc8b1bb1752c7823069db44c0d2d0a77"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-hygiene.zip"
+    },
+    {
+      "id": "Skills/figcraft-implement-motion",
+      "name": "figcraft-implement-motion",
+      "category": "Skills",
+      "description": "Turn the motion in a FigCraft design (prototype transitions, smart animate between frames or variants, easing, springs, after-delay sequences, interactive components) into production code: motion.dev, CSS, SwiftUI, Compose or Unity tweens. Use when implementing animation from a FigCraft file (`.figcraft`): 'implement this FigCraft motion', 'code the FigCraft transition', 'animate this component like the FigCraft prototype'. FigCraft counterpart of figma-implement-motion; for Figma motion (`get_motion_context`) use figma-implement-motion.",
+      "installPath": ".claude/skills/figcraft-implement-motion",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-implement-motion/SKILL.md",
+        ".claude/skills/figcraft-implement-motion/references/framework-recommendations.md",
+        ".claude/skills/figcraft-implement-motion/scripts/motion_context.py"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-implement-motion.zip",
+      "sha256": "63d1c1a470118bfa013d567aff048e285690fd219c271123463030cebac81a71",
+      "size": 7872,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-implement-motion/SKILL.md": "3ec4e2a648612f1ef18200e9108d22b2d45199c4f3f51da1cb15092e5367372f",
+        ".claude/skills/figcraft-implement-motion/references/framework-recommendations.md": "093df365ed3fc6b14881c00bf67ba207c51d21e205163acb05f61e6b5ffcb1e2",
+        ".claude/skills/figcraft-implement-motion/scripts/motion_context.py": "15d261690295e811df53521f066a7cc96b7b7d4ad24e093e6a12239bf1a8200b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-implement-motion.zip"
+    },
+    {
+      "id": "Skills/figcraft-nested-instances",
+      "name": "figcraft-nested-instances",
+      "category": "Skills",
+      "description": "Explains and applies the \"nested instances\" technique in FigCraft (.figcraft files) — combining component variants that were never drawn together by nesting instances of independent single-property component sets inside each other and overriding each nested instance's own variant per placement. Use when asked to reduce a large flat variant matrix (Type x Status, Size x Color x State) in a FigCraft file into small composable sets, when inspecting a FigCraft file for how a combination \"appears\" without being a drawn variant, or when deciding whether a FigCraft set can be restructured this way. Figma files use figma-nested-instances.",
+      "installPath": ".claude/skills/figcraft-nested-instances",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-nested-instances/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-nested-instances.zip",
+      "sha256": "5d5ea9b6f9146dfdbefe5cd4b9b5faf766be48a0f6aad31c3f240b3b667867d6",
+      "size": 3030,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-nested-instances/SKILL.md": "5b24f0eb7c0a63490e2e19c94215143dc2cb418b369095f79d0e9ec77f2c9d68"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-nested-instances.zip"
+    },
+    {
+      "id": "Skills/figcraft-shaders",
+      "name": "figcraft-shaders",
+      "category": "Skills",
+      "description": "Shader-like looks in FigCraft, which has no shaders: procedural fills and post effects built from FigCraft's effects (glass, noise, texture, blurs, shadows), gradients (linear, radial, angular, diamond), pattern fills, blend modes, image filters, and procedural textures baked to an image and placed as a fill. Use when the user asks for a shader, shader fill, custom effect, procedural texture, noise, grain, glass, glow or generated background in FigCraft or a `.figcraft` file: 'FigCraft shader', 'procedural fill in FigCraft', 'make a glass effect in FigCraft'. FigCraft counterpart of figma-shaders; for Figma `create_shader` / `update_shader` use figma-shaders.",
+      "installPath": ".claude/skills/figcraft-shaders",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-shaders/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-shaders.zip",
+      "sha256": "79027cf58b7bb2b1401b2503810f9b2e7f5b71c64854f2d7d700309d7dfdb871",
+      "size": 3177,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-shaders/SKILL.md": "84cdd974fdd4aeea4d40038a208e32dcc837414ca668682d815c8c65afeed3fd"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-shaders.zip"
+    },
+    {
+      "id": "Skills/figcraft-spec",
+      "name": "figcraft-spec",
+      "category": "Skills",
+      "description": "Work on a PRD, brief, RFC or other product spec that belongs to a FigCraft design (`.figcraft` file): FigCraft has no spec documents, so this skill keeps the spec as Markdown outside FigCraft and ties it to the design with dev resource links, annotations and comment threads. Use when the user asks to create, read, edit, review or comment on a spec, PRD, brief or RFC for a FigCraft file, or asks for a 'FigCraft spec'. FigCraft counterpart of figma-spec; for Figma Specs (figma.com/spec or spec blocks) use figma-spec.",
+      "installPath": ".claude/skills/figcraft-spec",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-spec/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-spec.zip",
+      "sha256": "4bd0a217ad6c433f760ba6ab2fb078a95ac97256d3c0baf6911ccd4cd19ca734",
+      "size": 2788,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-spec/SKILL.md": "bba831795589cf477cb229fd3a42a273bb85d28e191e6a7c360f0430836b5ff8"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-spec.zip"
+    },
+    {
+      "id": "Skills/figcraft-swiftui",
+      "name": "figcraft-swiftui",
+      "category": "Skills",
+      "description": "SwiftUI ↔ FigCraft translation, both directions: implement a FigCraft design (`.figcraft` file) in SwiftUI (design → code), or push SwiftUI views, screens or tokens into a FigCraft file (code → design). Use when Swift, SwiftUI, iOS, iPhone or iPad comes up together with FigCraft or a `.figcraft` file: 'implement this FigCraft screen in SwiftUI', 'build this FigCraft design in Swift', 'push this SwiftUI view to FigCraft', 'mirror my Swift code in a FigCraft file'. FigCraft counterpart of figma-swiftui; for figma.com files use figma-swiftui.",
+      "installPath": ".claude/skills/figcraft-swiftui",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-swiftui/SKILL.md",
+        ".claude/skills/figcraft-swiftui/references/code-to-design.md",
+        ".claude/skills/figcraft-swiftui/references/design-to-code.md"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-swiftui.zip",
+      "sha256": "78eb53cb7b5a5cb007ac9d71eeec7b129e734dba004a0eb29933a480f8804d19",
+      "size": 14285,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-swiftui/SKILL.md": "56e7046f9c6738beb0cdffb3c917f183463b38a556a42b3920a88265d5add87a",
+        ".claude/skills/figcraft-swiftui/references/code-to-design.md": "fd6313b543bc62bfc9659dea5c6f4de26dae096a4f877810e10f45ab86252938",
+        ".claude/skills/figcraft-swiftui/references/design-to-code.md": "2c6542742b5af3eec3be63365c5dcf35cbeafd45679f85731f76899998af2b12"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-swiftui.zip"
+    },
+    {
+      "id": "Skills/figcraft-to-unity",
+      "name": "figcraft-to-unity",
+      "category": "Skills",
+      "description": "Import FigCraft screens (a `.figcraft` file) into Unity as UGUI prefabs with the EZG FigCraft Bridge (com.ezg.figcraft-bridge), which reads the file through `figcraft-cli`, skin the import onto code-built game prefabs, and prove the result matches FigCraft with the bridge's visual check. Use when asked to \"import a screen from FigCraft\", \"bring the FigCraft UI into Unity\", \"re-import after the FigCraft design changed\", \"the screen imported from FigCraft looks wrong\", \"check the import against FigCraft\", or when given a .figcraft file and a screen to build in Unity. Figma links and Figma files use figma-to-unity.",
+      "installPath": ".claude/skills/figcraft-to-unity",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-to-unity/SKILL.md",
+        ".claude/skills/figcraft-to-unity/references/engine-to-design.md",
+        ".claude/skills/figcraft-to-unity/scripts/bridge_tool.py",
+        ".claude/skills/figcraft-to-unity/scripts/check_gate.py",
+        ".claude/skills/figcraft-to-unity/scripts/figcraft_roundtrip.py",
+        ".claude/skills/figcraft-to-unity/scripts/figcraft_to_rest.mjs",
+        ".claude/skills/figcraft-to-unity/tests/figcraft_to_rest.test.mjs",
+        ".claude/skills/figcraft-to-unity/tests/fixtures/shop-unity.figcraft"
+      ],
+      "fileCount": 8,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-to-unity.zip",
+      "sha256": "85c6f2c00c91dbaad06a102bfd941730f6700bc299caf8ec06af3423bf303a96",
+      "size": 28034,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-to-unity/SKILL.md": "11cf98c140db396321a37ecf3b30a6d0469b0aea8a25e6199330386cbe920ab5",
+        ".claude/skills/figcraft-to-unity/references/engine-to-design.md": "08f5d5db8e5f09ecf9b6d7f019ec237ab82b495223b54f005db7c28d5ad24815",
+        ".claude/skills/figcraft-to-unity/scripts/bridge_tool.py": "7002399dbdd118c3a19b19125b31d3ddd3b97924ac10c94ec745a5b35f4ff2d0",
+        ".claude/skills/figcraft-to-unity/scripts/check_gate.py": "f40f82772e469d78fd34926daefa46497e32c8ed00f2dc87ca9b57b481bf3a20",
+        ".claude/skills/figcraft-to-unity/scripts/figcraft_roundtrip.py": "3d928b3055e71930a60d12c2acd09bc4f90ff3847ed35fd5ce238a63244057bb",
+        ".claude/skills/figcraft-to-unity/scripts/figcraft_to_rest.mjs": "9634aaeddc29b2fb59038ea5a7bee802f9f1bb34d595968acd0f9c066ac9b2aa",
+        ".claude/skills/figcraft-to-unity/tests/figcraft_to_rest.test.mjs": "f859982a44f304738aa51238cd9a855eace3e0439326ddfa3b7a417a190e7eec",
+        ".claude/skills/figcraft-to-unity/tests/fixtures/shop-unity.figcraft": "1d5575d8d2d205d375f8350a1bc4642d264eb1adb0804e380e3b34b36e7c8b74"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-to-unity.zip"
+    },
+    {
+      "id": "Skills/figcraft-tokens",
+      "name": "figcraft-tokens",
+      "category": "Skills",
+      "description": "Build and audit the single-collection design-token layer of a Unity / game UI FigCraft file (.figcraft) — literal Semantic variables, scopes, bindings, text/effect styles, and component descriptions — with FigCraft commands and headless audit scripts. Use when asked to \"set up tokens in FigCraft\", \"create FigCraft variables\", \"audit the FigCraft design system\", \"find hardcoded colors in the figcraft file\", \"bind values to variables in FigCraft\", \"fix ALL_SCOPES in FigCraft\", \"write component descriptions in FigCraft\", or when a game UI FigCraft change needs a token instead of a pasted value. Does NOT cover web/app multi-theme CSS token libraries (use figcraft-generate-library), does NOT build screens (use figcraft-build), does NOT build component sets (use figcraft-components), does NOT check structure or 9-slice (use figcraft-hygiene). Figma files use figma-tokens.",
+      "installPath": ".claude/skills/figcraft-tokens",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-tokens/PROVENANCE.md",
+        ".claude/skills/figcraft-tokens/SKILL.md",
+        ".claude/skills/figcraft-tokens/reference/component-description-template.md",
+        ".claude/skills/figcraft-tokens/reference/naming-conventions.md",
+        ".claude/skills/figcraft-tokens/reference/token-taxonomy.md",
+        ".claude/skills/figcraft-tokens/scripts/audit.py",
+        ".claude/skills/figcraft-tokens/scripts/fc_read.py",
+        ".claude/skills/figcraft-tokens/scripts/fix_hardcoded.py"
+      ],
+      "fileCount": 8,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-tokens.zip",
+      "sha256": "ea5464989703d04b8a82037682cef773b26e342a312481f3624073f4a56ec2b9",
+      "size": 31482,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-tokens/PROVENANCE.md": "cbc6d303f6e29501f03192e72a23a902158337414abee69f30c1996aa1295d6b",
+        ".claude/skills/figcraft-tokens/SKILL.md": "807a0c775fd8031e35104626f58a8d70757eea8e8b6fe63a348528e6ead410ce",
+        ".claude/skills/figcraft-tokens/reference/component-description-template.md": "46e0e315d6e02f290dd5cc38972719ca172eca2fef7f13dbb90ebe2c9a954df7",
+        ".claude/skills/figcraft-tokens/reference/naming-conventions.md": "e497bb2ddeb4d2b6481c407f981a02ca4ef6835c7ba82d4093f072ad7a7e5d28",
+        ".claude/skills/figcraft-tokens/reference/token-taxonomy.md": "c8227e8e4b8d013c0373c451bea92a07b1a44c4fdc6dd4dc0fa446146ed5b4fb",
+        ".claude/skills/figcraft-tokens/scripts/audit.py": "dd26808f331ead30eae752894b59bcf98ab0b3d202802603106e8e9880d089c0",
+        ".claude/skills/figcraft-tokens/scripts/fc_read.py": "280228a3a528cc045a70e5d1e1a86c37292c18547f668c783837a6b814e8d7f3",
+        ".claude/skills/figcraft-tokens/scripts/fix_hardcoded.py": "57b090dd151cf4d099157c3c691f0edbda72d8b9a760e16222269fd802dfa8a6"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-tokens.zip"
+    },
+    {
+      "id": "Skills/figcraft-use",
+      "name": "figcraft-use",
+      "category": "Skills",
+      "description": "Mandatory before writing to a FigCraft file (`.figcraft`) with the FigCraft MCP tools (`batch`, `run_command`, `create_node`, `set_properties` on the `figcraft` or `figcraft-app` servers). The command rules, the command reference grouped by area, tested examples and gotchas: create, edit or delete layers, auto layout, fills, text, variables and tokens, styles, components, variants and instances, and inspecting a FigCraft file. Use when the user says \\\"FigCraft\\\" or \\\"figcraft\\\" and wants something built, changed or read in a FigCraft file. FigCraft counterpart of figma-use; for Figma files use figma-use.",
+      "installPath": ".claude/skills/figcraft-use",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-use/SKILL.md",
+        ".claude/skills/figcraft-use/references/commands-by-area.md",
+        ".claude/skills/figcraft-use/references/core.md",
+        ".claude/skills/figcraft-use/references/examples/button-variants.json",
+        ".claude/skills/figcraft-use/references/examples/card-autolayout.json",
+        ".claude/skills/figcraft-use/references/examples/styles.json",
+        ".claude/skills/figcraft-use/references/examples/tokens.json",
+        ".claude/skills/figcraft-use/references/gotchas.md"
+      ],
+      "fileCount": 8,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-use.zip",
+      "sha256": "0a332f923384f416b83dd0f9212e03961b348a191e13058d456ac6ef629b02be",
+      "size": 28433,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-use/SKILL.md": "6322d1ffef82df96bac3c315a5ec99178328c0f9b9f7f5579ce21db0691f2e71",
+        ".claude/skills/figcraft-use/references/commands-by-area.md": "8e22432e8adbf4a80e32832e1e2851a0c4fe2152068fbb661cb54489654ce04f",
+        ".claude/skills/figcraft-use/references/core.md": "a4c61e6ca840c95bac08ec057dd8cb3e4d1180e9344d843f843a2d64dfcdb5bb",
+        ".claude/skills/figcraft-use/references/examples/button-variants.json": "0464174d314cca2112a13211d77f6d5e7eca4264519a904ba4536d35232c6bc7",
+        ".claude/skills/figcraft-use/references/examples/card-autolayout.json": "3fbf5c501593fbf3d11aae38472a583140275e07b3d5fa4263eabc5f9b8ddd2c",
+        ".claude/skills/figcraft-use/references/examples/styles.json": "035cffead32f514be4ec182860d38aa692dd129d0aa21a6a7c8b97771f61f6c9",
+        ".claude/skills/figcraft-use/references/examples/tokens.json": "7d4fea25f6e34bc1fa6fa7bc5e81412f0a2ac9a1e240bfd6204cc74831e181d4",
+        ".claude/skills/figcraft-use/references/gotchas.md": "2e23ad0456c9b34ddf3cdd178708f429a87d4762d554b612219b86c0dbe4a83b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-use.zip"
+    },
+    {
+      "id": "Skills/figcraft-use-figjam",
+      "name": "figcraft-use-figjam",
+      "category": "Skills",
+      "description": "Board work in FigCraft: sticky notes, shapes with text, connectors, sections, tables, mind maps, stamps, marker, board templates, voting and the timer, in a FigCraft board file (`file.newBoard`, `board.*` commands). Use with figcraft-use when the user wants a whiteboard, retro, brainstorm, workshop, kanban, meeting or planning board in FigCraft or a `.figcraft` board: 'make a FigCraft board', 'retro board in FigCraft', 'add stickies in FigCraft'. FigCraft counterpart of figma-use-figjam; for FigJam (figma.com/board) use figma-use-figjam.",
+      "installPath": ".claude/skills/figcraft-use-figjam",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-use-figjam/SKILL.md",
+        ".claude/skills/figcraft-use-figjam/references/board-reference.md",
+        ".claude/skills/figcraft-use-figjam/references/plan-board-content.md"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-use-figjam.zip",
+      "sha256": "8580a627a2944b2d57a7edd65cda27f8bed04e6f41a7920078922e7ceacec7fa",
+      "size": 11141,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-use-figjam/SKILL.md": "163a61907a09b3efce85797f1f8c2d6173fcfcd9903d3270695ed9aca4ff7669",
+        ".claude/skills/figcraft-use-figjam/references/board-reference.md": "2473ce60d372e21933d95bdfd661faa9cd303525eb544bf86ba20a21b1042b05",
+        ".claude/skills/figcraft-use-figjam/references/plan-board-content.md": "e146102996e0ecd66e90684beb56a3db3616486f2c6194f8f8b7b9f3759c50df"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-use-figjam.zip"
+    },
+    {
+      "id": "Skills/figcraft-use-motion",
+      "name": "figcraft-use-motion",
+      "category": "Skills",
+      "description": "Motion and animation in FigCraft: smart animate between frames or variants, prototype transitions (dissolve, move, push, slide), easing curves and springs, after-delay sequences and loops, hover and press micro-interactions, interactive components (changeTo), with the FigCraft `proto.*` commands. Use with figcraft-use when the user wants something animated, a transition, an easing or a micro-interaction in FigCraft or a `.figcraft` file: 'animate this in FigCraft', 'FigCraft smart animate', 'add a press animation to the FigCraft button'. FigCraft counterpart of figma-use-motion; for Figma keyframes and animation styles use figma-use-motion.",
+      "installPath": ".claude/skills/figcraft-use-motion",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-use-motion/SKILL.md",
+        ".claude/skills/figcraft-use-motion/references/motion-easing.md",
+        ".claude/skills/figcraft-use-motion/references/motion-patterns.md"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-use-motion.zip",
+      "sha256": "223e60deedc393894b0023bf1ef0bd534b2588c65d07bee379aa987bf84b31ad",
+      "size": 6001,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-use-motion/SKILL.md": "c7cfc725a619a2f71b0eb459ca6cc3aee43936fcaa354990ea5c15d302d51d6b",
+        ".claude/skills/figcraft-use-motion/references/motion-easing.md": "8f6a0259633b6670a197c444606c213fa932f41d8015ef7b9bef3602d81ec35e",
+        ".claude/skills/figcraft-use-motion/references/motion-patterns.md": "5cbd2dca9c6a02b153ddf4fc2f728e51da70202c09de616959d66a641fcc649f"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-use-motion.zip"
+    },
+    {
+      "id": "Skills/figcraft-use-slides",
+      "name": "figcraft-use-slides",
+      "category": "Skills",
+      "description": "Build or edit a slide deck in FigCraft: a page of 1920 x 1080 slide frames (the 'Presentation slides' starter or 'Slide 16:9' frames), slide design, deck planning, notes, keyboard navigation, presenting and PDF export, with the FigCraft MCP tools. Use with figcraft-use when the user wants a presentation, deck, pitch, keynote or slides in FigCraft or a `.figcraft` file: 'make a deck in FigCraft', 'FigCraft slides', 'redesign this FigCraft presentation'. FigCraft counterpart of figma-use-slides; for Figma Slides (figma.com/slides) use figma-use-slides.",
+      "installPath": ".claude/skills/figcraft-use-slides",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/figcraft-use-slides/SKILL.md",
+        ".claude/skills/figcraft-use-slides/references/slide-design.md"
+      ],
+      "fileCount": 2,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "figcraft-use-slides.zip",
+      "sha256": "14eea08589334a721a97da2b291936b241a7d8cbcf052a6979f9876264437d33",
+      "size": 10415,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/figcraft-use-slides/SKILL.md": "65f28fed8119088d7b637da3ce5b81764d9f3c49546dfc3166d9ebe155425111",
+        ".claude/skills/figcraft-use-slides/references/slide-design.md": "3816a377ffc78d3d67ad4417800610f5f2d6cb26cc7f762a7318e4d2d94b340d"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/figcraft-use-slides.zip"
     },
     {
       "id": "Skills/figma-build",
@@ -3865,6 +5088,38 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-animation.zip"
     },
     {
+      "id": "Skills/game-animation-craft",
+      "name": "game-animation-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-animation-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-animation-craft/SKILL.md",
+        ".claude/skills/game-animation-craft/references/choices.md",
+        ".claude/skills/game-animation-craft/references/clip-checks.md",
+        ".claude/skills/game-animation-craft/references/scripts/audit_clip_contacts.py",
+        ".claude/skills/game-animation-craft/references/scripts/fix_shared_channels.py",
+        ".claude/skills/game-animation-craft/references/sources.md"
+      ],
+      "fileCount": 6,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-animation-craft.zip",
+      "sha256": "626ce8615dbf3ecdcb824869836de03a3dcd3ad37d408142e7875d8a2523573d",
+      "size": 24948,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-animation-craft/SKILL.md": "037fb141a1fe6dc07d2766cde31cab2166643c57ed263f34dd52de09876c9522",
+        ".claude/skills/game-animation-craft/references/choices.md": "cc31c51324614092d6e615c641673fc392fdbdf94aee7c47ee18eac14a915d95",
+        ".claude/skills/game-animation-craft/references/clip-checks.md": "5f487b9c9232d05e1bb370d8ad715a5b3cb0b55090fddc475da37d6fe03fbac3",
+        ".claude/skills/game-animation-craft/references/scripts/audit_clip_contacts.py": "3e00a8883fb6dd04f83b13be31128e94a7e87560061ecd456399f2831920461c",
+        ".claude/skills/game-animation-craft/references/scripts/fix_shared_channels.py": "fee1a1f9f321c6fce8dcbab325f42cecd87225ff8270c7a5d17fd30eba8e41c1",
+        ".claude/skills/game-animation-craft/references/sources.md": "68e61929495943bd3d56099dacb1443d67cdfa535cd5686b9836c9f87197e754"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-animation-craft.zip"
+    },
+    {
       "id": "Skills/game-docs",
       "name": "game-docs",
       "category": "Skills",
@@ -3887,6 +5142,106 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-docs.zip"
     },
     {
+      "id": "Skills/game-mesh-craft",
+      "name": "game-mesh-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-mesh-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-mesh-craft/SKILL.md",
+        ".claude/skills/game-mesh-craft/references/ai-generation.md",
+        ".claude/skills/game-mesh-craft/references/artist-loop.md",
+        ".claude/skills/game-mesh-craft/references/blender-5.2-api.md",
+        ".claude/skills/game-mesh-craft/references/blender-5.2.md",
+        ".claude/skills/game-mesh-craft/references/choices.md",
+        ".claude/skills/game-mesh-craft/references/mesh-methods.md",
+        ".claude/skills/game-mesh-craft/references/rigging.md",
+        ".claude/skills/game-mesh-craft/references/scene-cost.md",
+        ".claude/skills/game-mesh-craft/references/scripts/README.md",
+        ".claude/skills/game-mesh-craft/references/scripts/ai_texture.py",
+        ".claude/skills/game-mesh-craft/references/scripts/compare_ref.py",
+        ".claude/skills/game-mesh-craft/references/scripts/export_fbx_static.py",
+        ".claude/skills/game-mesh-craft/references/scripts/fix_face_normals_in_box.py",
+        ".claude/skills/game-mesh-craft/references/scripts/inspect_mesh.py",
+        ".claude/skills/game-mesh-craft/references/scripts/measure_ref.py",
+        ".claude/skills/game-mesh-craft/references/scripts/normalize_ai_glb.py",
+        ".claude/skills/game-mesh-craft/references/scripts/optimize_mesh.py",
+        ".claude/skills/game-mesh-craft/references/scripts/qa_mesh.py",
+        ".claude/skills/game-mesh-craft/references/scripts/qa_weights.py",
+        ".claude/skills/game-mesh-craft/references/scripts/revolve_loops.py",
+        ".claude/skills/game-mesh-craft/references/scripts/threejs_split_glb_zones.mjs",
+        ".claude/skills/game-mesh-craft/references/scripts/unity_ModelClipSync.cs",
+        ".claude/skills/game-mesh-craft/references/scripts/unity_SmoothedNormalOutlineBaker.cs",
+        ".claude/skills/game-mesh-craft/references/scripts/uv_cell_snap.py",
+        ".claude/skills/game-mesh-craft/references/sources.md",
+        ".claude/skills/game-mesh-craft/references/threejs.md",
+        ".claude/skills/game-mesh-craft/references/tools.md",
+        ".claude/skills/game-mesh-craft/references/unity.md"
+      ],
+      "fileCount": 29,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-mesh-craft.zip",
+      "sha256": "0fcd48963188343c907a5608fd91ab91b8b1b2a590906d2b637d4c2bbd9da233",
+      "size": 134420,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-mesh-craft/SKILL.md": "23e22ec197c5a027dfab582173b5ea0f67775c0ffefab42c9a32b5a196d9ed87",
+        ".claude/skills/game-mesh-craft/references/ai-generation.md": "37fb1c354764d18d57f5d5e5f9deb9b09a1409518d4a07c513500997b2fc3d63",
+        ".claude/skills/game-mesh-craft/references/artist-loop.md": "7f199dc1099f69be3ef497b75b9e4cb33177ce52d0658e0f1f281913a1858d59",
+        ".claude/skills/game-mesh-craft/references/blender-5.2-api.md": "775d2cafa5928b974023f750b0cf7bd03e3e409abcb8d3c8d472a61e12c475f6",
+        ".claude/skills/game-mesh-craft/references/blender-5.2.md": "ddae4b70703cd24bec4930ee688ac4fd58dc0e4dca8fbd60576bcfa22e417608",
+        ".claude/skills/game-mesh-craft/references/choices.md": "b684f5c5b4eb2eabbc0852cb065eb7eea3f99745cea783d271d8cd9cef139dcc",
+        ".claude/skills/game-mesh-craft/references/mesh-methods.md": "a1c284977ea8e5edff2236fdfc98c712a4dc22a77d071cd6fed8ef89b28df8d8",
+        ".claude/skills/game-mesh-craft/references/rigging.md": "9ccfdf64df22a8498337f1d882fb7fea39063676e3dd048de88e5c6786ccbda5",
+        ".claude/skills/game-mesh-craft/references/scene-cost.md": "2c8f57d506963609a14cb792e920a1edc125864771303bce5a14cdd88a2c0cb3",
+        ".claude/skills/game-mesh-craft/references/scripts/README.md": "58158f861c36edbf958108f0821a1a6df1f42457657ba21d2029a6ac9f04de85",
+        ".claude/skills/game-mesh-craft/references/scripts/ai_texture.py": "f8e15d3adda592369fc1d4a02f1be33f5fc5245b12e0bef8aa2f90a2e9bac2e1",
+        ".claude/skills/game-mesh-craft/references/scripts/compare_ref.py": "61487572e995e46d600611651ec65a050c3fdc960a2df16bada4657b89e94d42",
+        ".claude/skills/game-mesh-craft/references/scripts/export_fbx_static.py": "7a767b8109121c911913e0f9a590a6c7794ad37c46fb5e21b0eae3d3189c8c2b",
+        ".claude/skills/game-mesh-craft/references/scripts/fix_face_normals_in_box.py": "b43445598bfccd5fff69540d46631af83ac4dae58c67cf377b381ee424bbf807",
+        ".claude/skills/game-mesh-craft/references/scripts/inspect_mesh.py": "c7e37325541ea4c695db9bd9a6190ad61431b4e38490f7738013b8d181fc3d60",
+        ".claude/skills/game-mesh-craft/references/scripts/measure_ref.py": "cfe52e29cd169d098be9df6edb681fbeecfdbce40d8115386914b2befc3a9bbd",
+        ".claude/skills/game-mesh-craft/references/scripts/normalize_ai_glb.py": "7c75d696b3603361022077d50fa4254a6662e9caf0bbd25f663eb9b85b0f0597",
+        ".claude/skills/game-mesh-craft/references/scripts/optimize_mesh.py": "23741fffd57b38549946f78b2d1d1a3bf7c793e1b9ac3e9b05580df2a210022f",
+        ".claude/skills/game-mesh-craft/references/scripts/qa_mesh.py": "e3db9b67f01b652ffccd753e70e87bd493a42d1d18a50e67eea30fcb9942538f",
+        ".claude/skills/game-mesh-craft/references/scripts/qa_weights.py": "c9ee9be4e80c9aa1ac3797e74e99c9aa482c5fbe399fdb5140a17052ca55e7a8",
+        ".claude/skills/game-mesh-craft/references/scripts/revolve_loops.py": "3e15053656028c0968d5b0a8c6a0933e2ea84593c41b32fc4bd93f43762bca4d",
+        ".claude/skills/game-mesh-craft/references/scripts/threejs_split_glb_zones.mjs": "625cbf58d63d0d5b07c99b95a4f21c1e738fe559381ce45a252c6e5cbd10f0ab",
+        ".claude/skills/game-mesh-craft/references/scripts/unity_ModelClipSync.cs": "f0c7cd0380048e07895c62eb7aaff434948db708c30fdf7f349b968a4f094d5a",
+        ".claude/skills/game-mesh-craft/references/scripts/unity_SmoothedNormalOutlineBaker.cs": "760a3b4538e0437f21d9103f6c900f7d56e7f272f458c45c8535e00d19a152ab",
+        ".claude/skills/game-mesh-craft/references/scripts/uv_cell_snap.py": "3bb750037970a9d83e8280d5711d6e4d1fc47aa1bf719dd1f164614136c0d939",
+        ".claude/skills/game-mesh-craft/references/sources.md": "f58918c4b2fc61c30ec15e8c9066a2383ab7e94223d4e7aad4e8caa1551afc2d",
+        ".claude/skills/game-mesh-craft/references/threejs.md": "a423ae54bd704158659b15e12ee949f004aecb5bafd997754ad554008340158a",
+        ".claude/skills/game-mesh-craft/references/tools.md": "ef36c0a2d8de2e13886161a9bab39975e5694a45ac745a46f24957c5cd675b68",
+        ".claude/skills/game-mesh-craft/references/unity.md": "96cbfe32b68af0ca6f65d77a76d8ea17716dfa94b3c12ec5ee122e5b83276875"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-mesh-craft.zip"
+    },
+    {
+      "id": "Skills/game-profile",
+      "name": "game-profile",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-profile",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-profile/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-profile.zip",
+      "sha256": "e5df8eb2aac6c758eef92993f73cee790ab1d4ddefee6d84d22eec11882e116d",
+      "size": 3883,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-profile/SKILL.md": "965a0019064a77c29e6e2950abdbc8a9e1301a2106c6e35bbcb151860571d1d7"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-profile.zip"
+    },
+    {
       "id": "Skills/game-systems",
       "name": "game-systems",
       "category": "Skills",
@@ -3907,6 +5262,74 @@
         ".claude/skills/game-systems/SKILL.md": "516eeed8234bdc713a3adf7249870f71f3d6117b672fa4c1be16f72be059af6b"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-systems.zip"
+    },
+    {
+      "id": "Skills/game-ui-art-craft",
+      "name": "game-ui-art-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-ui-art-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-ui-art-craft/SKILL.md",
+        ".claude/skills/game-ui-art-craft/references/icons-and-art.md",
+        ".claude/skills/game-ui-art-craft/references/image-gen.md",
+        ".claude/skills/game-ui-art-craft/references/kit-build.md",
+        ".claude/skills/game-ui-art-craft/references/unity-ugui.md"
+      ],
+      "fileCount": 5,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-ui-art-craft.zip",
+      "sha256": "d9c0e5f8beaf086a980dbdd4d08918b55ead6870c58182f78c6059fc8ad0e8b5",
+      "size": 27979,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-ui-art-craft/SKILL.md": "6e0b464802303131f9e3755fdad79fddf922682b3307cbfa02e992dd9b73ded2",
+        ".claude/skills/game-ui-art-craft/references/icons-and-art.md": "2b7862466940f66eb942d22a2d83535de5323f0c52a56f8c83a475c4461936c3",
+        ".claude/skills/game-ui-art-craft/references/image-gen.md": "89b9ec414a35916a1169edc076bc5af064e5a4c1c567f4cb6c698de8f70e99e9",
+        ".claude/skills/game-ui-art-craft/references/kit-build.md": "4af9de6114ffa4ee858a47b42cdf67a07a2429de9919342bc55f8d15fd0e15d7",
+        ".claude/skills/game-ui-art-craft/references/unity-ugui.md": "529a9de6b56c872286136274b1eaf2760e015e12345d15cc06195538578a16f9"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-ui-art-craft.zip"
+    },
+    {
+      "id": "Skills/game-ui-craft",
+      "name": "game-ui-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/game-ui-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/game-ui-craft/SKILL.md",
+        ".claude/skills/game-ui-craft/references/games.md",
+        ".claude/skills/game-ui-craft/references/lenses-layout.md",
+        ".claude/skills/game-ui-craft/references/lenses-read.md",
+        ".claude/skills/game-ui-craft/references/lenses-states.md",
+        ".claude/skills/game-ui-craft/references/parts.md",
+        ".claude/skills/game-ui-craft/references/platform.md",
+        ".claude/skills/game-ui-craft/references/sources.md",
+        ".claude/skills/game-ui-craft/references/ux.md"
+      ],
+      "fileCount": 9,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "game-ui-craft.zip",
+      "sha256": "ddc679094283e2e1c501c241d86097353ac0b5761862960ad13aae5ab2fa2e15",
+      "size": 42467,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/game-ui-craft/SKILL.md": "7ed1120fea89456fdf874ffeb363f217aa3f767414e13f3619d23ac997f7a43e",
+        ".claude/skills/game-ui-craft/references/games.md": "ffb8aa9176d882f42443376df0e32accaf1bc62617e49ec21edb655118bf96de",
+        ".claude/skills/game-ui-craft/references/lenses-layout.md": "d763550d44b3316a3380bd269dbcdbc7451742a43682b7f2aeef53cad96d4f83",
+        ".claude/skills/game-ui-craft/references/lenses-read.md": "e2d9e52657c1ec42faf5445ea065559b7db587c1055fbb039207b9826e29e9fc",
+        ".claude/skills/game-ui-craft/references/lenses-states.md": "631f5d6d10c461f2c5eec08a8fd96d9e30f1a94a7c543178fba8364df1365bc2",
+        ".claude/skills/game-ui-craft/references/parts.md": "3d528cf12d0a48d3f2996d709d3cd8bcd8723be8eaa625031101cf235e5525d0",
+        ".claude/skills/game-ui-craft/references/platform.md": "1b02773ab08ea4abb27500a5b3d3b7f4737e564016ed0a6e7d3ea3e9b524dbea",
+        ".claude/skills/game-ui-craft/references/sources.md": "c1692d177e8fc2acb8f582d9ba464de365a5b71a16c7e1f6cdc26e9d70733b9d",
+        ".claude/skills/game-ui-craft/references/ux.md": "f78f63714b161a85005d6d07798c84168ee473846dc9bea089f03804fcc19d57"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/game-ui-craft.zip"
     },
     {
       "id": "Skills/game-vfx",
@@ -4185,6 +5608,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/item-preview.zip"
     },
     {
+      "id": "Skills/merge-craft",
+      "name": "merge-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/merge-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/merge-craft/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "merge-craft.zip",
+      "sha256": "7eeb5b304eefc2430bb96c444422aab6366e69db81cde36f8f53c12246951539",
+      "size": 2299,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/merge-craft/SKILL.md": "485db8b4e7dac8cf84fd247ecb5cf7b56fb7914749bd27b32e3ab313a84e41f4"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/merge-craft.zip"
+    },
+    {
       "id": "Skills/package-module",
       "name": "package-module",
       "category": "Skills",
@@ -4305,6 +5750,42 @@
         ".claude/skills/psd-to-feature/scripts/psd_export.py": "1e790df28fdff361c6d99d561d15ceaa05877b2ed11de12d04e69cf048a3b48d"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/psd-to-feature.zip"
+    },
+    {
+      "id": "Skills/psd-to-figcraft",
+      "name": "psd-to-figcraft",
+      "category": "Skills",
+      "description": "Import a Photoshop screen into the project's FigCraft design file (`.figcraft`) as editable layers — art as PNG image layers, text as real FigCraft text — then prove it matches the PSD numerically. Use when asked to \"import a PSD to FigCraft\", \"bring this PSD screen into FigCraft\", \"add a screen from Photoshop to the .figcraft file\", or whenever a .psd under the project's PSD source directory must become a FigCraft frame. Also use before editing an already-imported FigCraft screen, because it defines the naming, 9-slice, component-reuse and verify contracts that edit must not break. PSD to Figma uses psd-to-figma.",
+      "installPath": ".claude/skills/psd-to-figcraft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/psd-to-figcraft/SKILL.md",
+        ".claude/skills/psd-to-figcraft/reference/figcraft-traps.md",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_build_save.py",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_extract.py",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_images.py",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_mcp.py",
+        ".claude/skills/psd-to-figcraft/scripts/registry_add.py",
+        ".claude/skills/psd-to-figcraft/tests/test_figcraft_scripts.py"
+      ],
+      "fileCount": 8,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "psd-to-figcraft.zip",
+      "sha256": "1abe07ba128b84a2190054a764ce9ed2a0c1beb6b232defc3c5b39bc971419f7",
+      "size": 16508,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/psd-to-figcraft/SKILL.md": "d9bffae8d1b2f12b7e36539b00c836cf4efabe22cceafec1a1394ffce792d370",
+        ".claude/skills/psd-to-figcraft/reference/figcraft-traps.md": "903f3862e2b88330f65780195b0e9915c4d7d2b9cd05334cd9162f6c5bff05ed",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_build_save.py": "465376790210f7d989745c6478aeade0039f3623af407513e1d9564da3715080",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_extract.py": "8fa14167550a0d2d425b73dc61f894a5f9877be11fca1440e0b1e95e227dba77",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_images.py": "2cee44764acfc1cc2532beea2db03f3097649c498c5971f0fee0b1c4ad8a199a",
+        ".claude/skills/psd-to-figcraft/scripts/figcraft_mcp.py": "5c84fdb7155edf146b20ac40177e67cee7ee668125faa09cac2659fb325a6a1c",
+        ".claude/skills/psd-to-figcraft/scripts/registry_add.py": "82f6f52e812952951ff62b7821ab30c232040a9fa2597ca7fa56c5758c85eee2",
+        ".claude/skills/psd-to-figcraft/tests/test_figcraft_scripts.py": "82242cb25bde456e0d540bfdd0327237f7a6c4a95f2bcdc51445c2d8a0bb9f9b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/psd-to-figcraft.zip"
     },
     {
       "id": "Skills/psd-to-figma",
@@ -4681,6 +6162,28 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/setup-project.zip"
     },
     {
+      "id": "Skills/share-craft",
+      "name": "share-craft",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/share-craft",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/share-craft/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "share-craft.zip",
+      "sha256": "a929055b94c061cbcbc908e3ff657863e86569ffe25cfed920e9e78ebc490d77",
+      "size": 2407,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/share-craft/SKILL.md": "72aad408b82c315636f14374fbc1bebd5d4b09c4ce9d89de90d979d0de6f5e6b"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/share-craft.zip"
+    },
+    {
       "id": "Skills/time-manager",
       "name": "time-manager",
       "category": "Skills",
@@ -4881,6 +6384,54 @@
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/ui-motion.zip"
     },
     {
+      "id": "Skills/ui-review",
+      "name": "ui-review",
+      "category": "Skills",
+      "description": ">-",
+      "installPath": ".claude/skills/ui-review",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/ui-review/SKILL.md"
+      ],
+      "fileCount": 1,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-review.zip",
+      "sha256": "2d86d650c8de7d73518fa8d6f26f1e61625022ae5b875fbae322c8e815aa55b1",
+      "size": 336,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/ui-review/SKILL.md": "6810759b4db832f831a0cf28179754d332f2c34fcc0b5c9b69ba18f5d45d6d85"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/ui-review.zip"
+    },
+    {
+      "id": "Skills/ui-surface-contrast-audit",
+      "name": "ui-surface-contrast-audit",
+      "category": "Skills",
+      "description": "Quantitative UI value and button-vs-surface contrast audit using ICC Gray Dot Gain 20% sheets (100% + 25% phone size) and CIEDE2000 ΔE00 + |ΔL*| checks between each button face and its surrounding frame/surface. Use during UI reviews or builds to catch buttons that match their parent frame colour or lose value separation in grayscale.",
+      "installPath": ".claude/skills/ui-surface-contrast-audit",
+      "isDirectory": true,
+      "files": [
+        ".claude/skills/ui-surface-contrast-audit/SKILL.md",
+        ".claude/skills/ui-surface-contrast-audit/scripts/button_surface_audit.py",
+        ".claude/skills/ui-surface-contrast-audit/scripts/gray_dotgain20.py"
+      ],
+      "fileCount": 3,
+      "installedByDefault": false,
+      "source": "extra",
+      "fileName": "ui-surface-contrast-audit.zip",
+      "sha256": "ecd335b544a303cbdcef355ce6d2abb845062b13a16bb655adf371abd11ee4c6",
+      "size": 7614,
+      "ownership": "base",
+      "fileHashes": {
+        ".claude/skills/ui-surface-contrast-audit/SKILL.md": "26f032918e0fc4c88cdf787d599fe71fb584785b1966190593f1d83809bba6cb",
+        ".claude/skills/ui-surface-contrast-audit/scripts/button_surface_audit.py": "3cceda7e79b9ae355cb6b73aef71a1f831b1154fe182b7fd8887287959b3c9fd",
+        ".claude/skills/ui-surface-contrast-audit/scripts/gray_dotgain20.py": "d09242fc8c524afc494b1104d18eb11db0fa7fe09a490ae257b425d4df2b82e4"
+      },
+      "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/ui-surface-contrast-audit.zip"
+    },
+    {
       "id": "Skills/unity-lite",
       "name": "unity-lite",
       "category": "Skills",
@@ -4920,12 +6471,12 @@
       "installedByDefault": true,
       "source": "defaultsetup",
       "fileName": "update-ai.zip",
-      "sha256": "c7d1674aac538bf08d8beebb941e2d934c1fc54f4feac95e6bb65a69bd2c1e0a",
-      "size": 26020,
+      "sha256": "353fd05b0c432ec58366b2017f2a77de5ba83c3e124d0726c6ea0a1ebd607ffa",
+      "size": 26040,
       "ownership": "base",
       "fileHashes": {
         ".claude/skills/update-ai/SKILL.md": "28d94158ed3a818ab89e8301bf0082d2a290ee2b865f2f98d7534834dbde6259",
-        ".claude/skills/update-ai/scripts/ezg_base.py": "7d2e7814431b1e85afba8299af7374ac8ed88df09ada2dcb5b016187801c57e8",
+        ".claude/skills/update-ai/scripts/ezg_base.py": "0c2c1a5c57767e9309b4b672a716a6b2ef3fbb683fba9bc2be102bce7b0090f8",
         ".claude/skills/update-ai/scripts/tests/test_ezg_base.py": "82f292970c0ade884cffab85ebf26a3996a1c70a53bad32d43721fe7818d4e10"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/update-ai.zip"
