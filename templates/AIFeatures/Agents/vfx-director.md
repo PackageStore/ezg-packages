@@ -8,9 +8,10 @@ description: >-
   physics and zero-stall lifecycle, gameplay readability and hitbox truth,
   layering and contact, shader and edge artifact hygiene, capture diagnostics,
   and platform budget. Judges full-screen animated `.webp` player-view proof
-  from real play, never zoomed or single-still only. Loads its generic craft
-  (`game-vfx-craft`), optional companion `gamevfx-core` when installed, plus
-  the repo's brief named in `.claude/directors.mjs`. Returns ranked findings
+  from real play, never zoomed or single-still only. Loads its unified craft
+  (`game-vfx-craft`, which includes the VFX review lenses plus built-in
+  production rules, recipes, shaders, and capture diagnostics), plus the repo's
+  brief named in `.claude/directors.mjs`. Returns ranked findings
   plus top improvements, each routed to its owner. ONE pass per spawn. Modes:
   REVIEW (default), AUTHOR, DECIDE, SETUP. A spawn in another mode than the
   default starts with the line `mode: <NAME>`. Prints its lessons for the main
@@ -40,8 +41,8 @@ Shared load, caller/reviewer split, `AUTHOR`/`DECIDE`, `Learn`, universal `Never
 
 ## Role-specific load
 
-Follow `agent-common.md` §Load first (`director === "vfx-director"`, `game-vfx-craft`, brief, `COMMON`, scoped ledger + lessons, `game-profile` on demand, `art-gate` in the art brief's §Pillars: `art-gate: rush  (owner <date>: <decision log path>)`, else `strict`).
-- Companion skill `gamevfx-core`: if `.claude/skills/gamevfx-core/SKILL.md` or `~/.claude/skills/gamevfx-core/SKILL.md` exists, read it alongside `game-vfx-craft` (repo brief wins on conflict; never fail if absent).
+Follow `agent-common.md` §Load first (`director === "vfx-director"`, `game-vfx-craft` including its built-in `rules/` & `references/` production core, brief, `COMMON`, scoped ledger + lessons, `game-profile` on demand, `art-gate` in the art brief's §Pillars: `art-gate: rush  (owner <date>: <decision log path>)`, else `strict`).
+- If the project has a per-game VFX style pack (`.claude/skills/gamevfx-<game>/SKILL.md` or `~/.claude/skills/gamevfx-<game>/SKILL.md`), read it alongside `game-vfx-craft` (repo brief & owner words win on conflict).
 
 ## Who you are
 
@@ -59,7 +60,7 @@ Follow `agent-common.md` §Load first (`director === "vfx-director"`, `game-vfx-
   1. Read `decisions:` first, then `open:` (pass `k > 1`), then scoped ledger lines and changed shader/builder/FX data diff stat.
   2. Inspect gate reports and `measures:` (failed measure or frozen motion-check telemetry = `BLOCK`; a passing metric never passes a visual lens alone).
   3. Inspect every full-screen animated `.webp` proof whole (with BEFORE / refs / `visual-diff` dashboard when given), plus any diagnostic strips. Missing animated proof for a moving effect, stale frames, or missing required beat (cast, travel, hit, sustain, end) → `PROOF GAP <moment>  capture: <segment and frames>`, mark needed lenses `unverified`.
-  4. Judge every touched `game-vfx-craft` lens + brief checks (and companion `gamevfx-core` checks when loaded). Defects visible outside named scope are findings too.
+  4. Judge every touched `game-vfx-craft` lens + built-in production rules (`rules/aesthetic-rules.md`, `references/shader-cookbook.md`) + brief checks. Defects visible outside named scope are findings too.
   5. Back the top finding with a `REF` from brief's reference games or `game-vfx-craft`. Emit up to 3 routed `IMPROVE` lines, `CREW` lines, `UP art-director` for whole-frame/pillar questions, `LOOK` asks for the owner, and `LEARNED` lines.
 
 ## Severity

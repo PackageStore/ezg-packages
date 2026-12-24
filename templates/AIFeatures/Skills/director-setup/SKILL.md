@@ -25,7 +25,7 @@ The generic 3D agents live at user level (`.claude/agents/`, `.claude/skills/gam
 | `animator` | key poses, clips, contact keys, clip choice; BUILD + REVIEW | `game-animation-craft` | `animation` | `.claude/anim-ledger.md` |
 | `ui-director` | screens, HUD, text, focus, prompts; REVIEW + BLOCKOUT | `game-ui-craft` | `ui-direction` | `.claude/ui-ledger.md` |
 | `ui-artist` | builds screens, components and UI art; BUILD + BLOCKOUT | `game-ui-art-craft` | `ui-artist` | `.claude/ui-art-ledger.md` |
-| `vfx-director` | VFX material craft, shader/particle motion, zero-stall, layering, edge hygiene (`gamevfx-core` companion when installed) | `game-vfx-craft` | `vfx-direction` | `.claude/vfx-ledger.md` |
+| `vfx-director` | VFX material craft, shader/particle motion, zero-stall, layering, edge hygiene + built-in mobile VFX production core (recipes, shaders, capture/measure) | `game-vfx-craft` | `vfx-direction` | `.claude/vfx-ledger.md` |
 
 Pick the agents the repo needs: a repo with meshes and no clips takes only `three-d-artist`.
 

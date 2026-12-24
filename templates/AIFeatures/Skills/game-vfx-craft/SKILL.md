@@ -1,21 +1,44 @@
 ---
 name: game-vfx-craft
 description: >-
-  Generic VFX director craft for any game repo: the role, the value split with
-  art/feel/animation/mesh/perf directors, companion integration with
-  `gamevfx-core`, the eight VFX review lenses with profile-tagged checks,
-  diagnostic measurement rules, and player-view `.webp` evidence rules.
-  Preloaded by the `vfx-director` agent, whose description holds the triggers.
-  Load it yourself only to judge or direct VFX without that agent.
+  Unified VFX craft and production core for any game repo: the VFX director
+  role, value split with art/feel/animation/mesh/perf directors, the eight VFX
+  review lenses with profile-tagged checks, diagnostic measurement & `.webp`
+  evidence rules, plus built-in mobile VFX production rules, recipes, 5 shaders
+  (cel, ring, water, shape erosion, proc), sample code, and Lab capture/compose
+  scripts. Preloaded by the `vfx-director` agent; also load directly when
+  building, tuning, capturing, or reviewing VFX in any Unity project.
 ---
 
 # Game VFX craft
 
 What a game VFX director checks, in any game. The repo brief (named in `.claude/directors.mjs`) adds this game's VFX pillars, shader/particle conventions, budgets, capture commands, and crew. Brief wins on conflict.
 
-## Companion skill: `gamevfx-core`
+## VFX Production Core (built-in)
 
-When the companion skill **`gamevfx-core`** is installed (`.claude/skills/gamevfx-core/SKILL.md` or `~/.claude/skills/gamevfx-core/SKILL.md`), load it alongside `game-vfx-craft` for shared VFX workflows, shader building blocks, and production checklists. Repo brief wins on conflict; if `gamevfx-core` is not installed yet, proceed normally with `game-vfx-craft` + the repo brief.
+Everything needed for both **directing/reviewing** and **building** mobile game VFX lives directly inside this skill (`rules/`, `references/`, `scripts/`, `templates/`, `styles/`) — no separate companion skill required. Per-game style packs (`gamevfx-<game-code>`) and the repo brief (named in `.claude/directors.mjs`) override shared defaults on conflict; owner words in the task win over all.
+
+### Production reading order (when making or fixing VFX)
+1. **`rules/working-rules.md`** — working loop: ≥ 3 distinct variants + current baseline first, real-speed clips, fix only what was criticised, measure never guess, commit only when asked.
+2. **`rules/aesthetic-rules.md`** — shared aesthetic rules with numbers (impact weight, alpha base under additive layers, material-based glow/outline, ms timing, 9 contrast/shape principles, zero-stall, ordered dissolve, rarity tiers, rings, procedural water, rising fire erosion, charge + muzzle, natural sparkle, hydra + flare, 2.5D ground shadow).
+3. **`references/project-onboarding.md`** — inspect existing VFX/ArtStyle/PolishRules, measure character sprite palette & scale, set up per-game style pack (`styles/README.md`).
+4. **`references/recipes.md`** — proven recipes + sample code (`templates/code/`).
+5. **`references/workflow.md`** & **`references/parallel-production.md`** — Lab → ≥ 3 variants → capture → approve → integrate → Before/After → parallel batch production.
+6. **`references/texture-design.md`** & **`references/shader-cookbook.md`** — 5 reusable shaders (`templates/shaders/FX_SH_*.shader`), keyword/stream/`_Time` traps.
+7. **`references/capture.md`** & **`references/reference-study.md`** (+ `references/ref-notes/`) — preview/Play capture, compose/measure scripts (`scripts/`), frame-by-frame reference study.
+8. **`references/game-vfx-standard.md`** — EZG mobile VFX standard & budgets; for EZG flipbook prefab generation (`make_vfx.py`, `GameVfxPrefabBuilder.cs`), use the project's built-in `.claude/skills/game-vfx/` (shipped in `DefaultSetup`).
+
+### Quick production routing
+| Task | Where to read |
+|---|---|
+| New project with no VFX style yet | `references/project-onboarding.md` → `styles/README.md` |
+| Basic attack / hit impact | `references/recipes.md` §1 → `references/workflow.md` §2–§4 |
+| Rage / support / ultimate VFX | `rules/aesthetic-rules.md` §L–§N · `references/recipes.md` §2–§9 |
+| Water / fire / ring / sparkle / shaders | `references/recipes.md` §4–§8 · `references/shader-cookbook.md` |
+| Batch VFX for many units | `references/parallel-production.md` |
+| Frozen / clipped / black-seam / `_Time` bugs | `references/shader-cookbook.md` · `references/capture.md` §E |
+| Reference video / GIF study | `references/capture.md` §F · `references/reference-study.md` |
+| EZG flipbook prefab generator & audit | `references/game-vfx-standard.md` → `.claude/skills/game-vfx/` |
 
 ## Role & value split
 
