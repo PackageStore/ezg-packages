@@ -2,6 +2,134 @@
 
 Phiên bản ghi ở `UIMotionDefaults.Version`, hiện trên Inspector của UIMotionSettings.
 
+## 0.8.2 — 2026-12-25
+
+Pivot khi co / nảy / xoay (`M-13`). Screen ghép tay hoặc sinh bằng code hay đặt `pivot` góc `(0, 1)`, `(0, 0)` hoặc cạnh trái
+`(0, 0.5)` cho tiện tính toạ độ; gắn motion vào thì nút, thẻ, tab co giật chéo về góc đó.
+
+**Nâng từ 0.8.1**: chép đè folder module. Gate báo thêm `M-13` ở object co / nảy / xoay đang để pivot lệch — project đặt gate
+chế độ Chặn build thì chạy gate trước khi build. Bấm **Sửa** (hoặc **Gắn tất cả**) trong cửa sổ Kiểm tra để đổi hàng loạt, hình
+đứng yên chỗ cũ. Code game đọc / ghi `anchoredPosition` của object được sửa thì số đổi theo pivot mới: soát lại các chỗ đó.
+
+- `UIMotionPivot` (mới): `SetKeepPlace` đổi pivot mà hình đứng yên (anchor điểm, anchor kéo giãn, scale, góc xoay, object đang
+  lưu scale 0); `IsValidForScale`, `NormalizeIfSkewed`. Chuẩn là tâm `(0.5, 0.5)`; tab / ô dock được dùng giữa cạnh đang bám
+  mép thanh (≤ 18 px); `Spinner` bắt buộc tâm.
+- `UIMotionBinder.Apply`: gắn component mới trong Editor (Quét và gắn, save prefab) thì chuẩn hoá luôn pivot của object đó, khung
+  popup, item trực tiếp của list. Lúc chạy (AutoBind) không đổi pivot. Gắn trong scene / Prefab Mode thì Undo được.
+- Gate **`M-13`** kèm nút **Sửa** cho prefab và scene đang mở; bỏ nhánh list cuộn tái dùng ô, không ghi override lên prefab lồng.
+- Quy chuẩn mục 3.5 và bảng gate mục 8. Test EditMode `UIMotion082Tests` và `Pivot_M13_…` trong `UIMotionPhase5Tests`.
+
+## 0.8.1 — 2026-12-17
+
+Nút bẹp như bị đè. Một game cần nút lúc nhấn co dọc nhiều hơn ngang, nhả chậm hơn và nảy mạnh hơn popup, mà Profile chỉ có
+một PressScale co đều, nhả = nhấn × 2 cố định, nảy chung Overshoot với popup.
+
+**Nâng từ 0.8.0**: chép đè folder module. Không ghi đè gì thì nút không đổi (ba tham số mới đi theo tham số gốc). Project đã tự
+thêm các tham số này vào module (cùng tên, đặt sau `FlyArc`) thì số trong asset Profile lệch một bậc vì `Squash` chen trước:
+dời `Param` của ba dòng ghi đè đó lên 1 trước khi mở Unity.
+
+- Tham số mới cuối `UIMotionParam`: `PressScaleY`, `PressReleaseDuration`, `PressOvershoot`. Chưa ai ghi đè thì Profile điền
+  theo PressScale / PressDuration × `PressReleaseRatio` / Overshoot sau khi áp ghi đè (preset đổi PressScale thì nút theo).
+- `UIMotion.PressDown` / `PressUp` / `Press` dùng hai trục + thời lượng nhả + overshoot riêng; `Press(…, duration)` truyền tay
+  vẫn nhả theo tỉ lệ cũ. `UIMotion.PressMinScale` (trục co nhiều hơn) cho `UIMotionButton` nới vùng chạm. Recipe nút trong
+  Role Sandbox chờ đúng nhấn + nhả.
+- Quy chuẩn mục 2.1 (đoạn "Nhấn nút").
+- Test EditMode `UIMotion081Tests`: ba tham số theo tham số gốc ở mọi preset, Team nhả 0.2 s, ghi đè của project tách khỏi
+  gốc và giữ qua áp preset, `PressMinScale`.
+
+## 0.8.0 — 2026-12-17
+
+Bài học từ một game đã dựng xong UI meta trên module: list cuộn tái dùng ô diễn lỗi, lưới cần hiện lan từ tâm / theo thứ tự đọc,
+CTA thở thì mất nhấn, áp preset làm mất số đã duyệt, HUD trận cần rung / loé theo thời gian game; kèm hướng dẫn cho code game
+nằm trong asmdef và việc phải làm sau merge.
+
+**Nâng từ 0.7.2**: chép đè folder module, rồi Tools/UI Motion/Cập nhật RoleMap theo bản module mới (đánh dấu bản; bảng mặc
+định không thêm dòng) và Áp luật riêng của project. Motion của project đang có không đổi (List mặc định vẫn thứ tự con; nút
+không tự thở). Project từng tự gắn `UIMotionRole` None + bỏ qua con cháu lên list tái dùng ô thì giữ hay
+bỏ đều được. Project đã ghi đè số Profile bằng tay: áp lại preset một lần (số không thuộc preset tự sang Ghi đè của project) hoặc
+khai `profile.params` trong file luật.
+
+- **List cuộn tái dùng ô** bỏ qua cả nhánh: resolver nhận ra EnhancedScroller, LoopScrollRect / LoopScrollRectBase,
+  LoopListView2, LoopGridView, LoopStaggeredGridView, RecyclableScrollRect, RecyclingListView, InfiniteScroll (so cả lớp cha) →
+  role None, `SkipChildren` — nhận bằng code (`UIMotionRoleMap.RecycledScrollerTypes`), không cần dòng RoleMap. Trước đây ScrollRect cùng object vẫn ra List: AutoBind gắn List lên
+  Content, mỗi lần nạp lại bảng ô tái dùng trượt từ dòng cũ sang dòng mới (~0.5 s). Luật Component có cờ mới **Bỏ qua con cháu**
+  (`SkipChildren`, khoá JSON `skipChildren`) cho list tái dùng ô riêng của project; Inspector RoleMap có cột này.
+- **Thứ tự hiện của List**: `UIMotionLayoutTransition.Order` = Thứ tự con (mặc định) / Lan từ tâm / Thứ tự đọc; nhịp đo theo vị
+  trí thật, ô cùng khoảng cách chung nhịp, ẩn đi ngược nhịp hiện. Hàm tĩnh `StaggerSteps(container, items, order, steps)` cho code
+  game tự lệch item. Enum mới `UIMotionStaggerOrder`. Thứ tự con giữ đúng nhịp hiện / ẩn của 0.7.2 (kể cả list dài hơn 40 item).
+- **CTA thở lúc nghỉ**: `UIMotionButton` có cờ **Thở lúc nghỉ** (`Breathe`, `SetBreathing(bool)`): module chạy pulse của
+  Profile trên phần co, nhấn thì ngưng thở + co / nảy như thường, nảy xong thở lại, nút khoá không thở. Không thêm `Update`
+  mỗi frame: nút bật thở mà đang bận (pop vào, khoá) thì thử lại bằng một lệnh chờ 0.25 s. Gate M-8 bắt nút thở
+  trong item của list. `UIMotionCard` / `UIMotionToggle`: `OnEnable` thành `override` gọi base.
+- **Ghi đè của project trên Profile** (list thứ ba ở tab Ghi đè, `ProjectOverrides`, `SetProjectOverride`,
+  `RemoveProjectOverride`): áp preset không xoá, thắng ghi đè của preset; áp preset tự chuyển dòng ghi đè không thuộc preset nào
+  sang list này. File luật riêng có khoá mới `profile.params` (`{ "FlyDuration": 1.0 }`), áp vào Profile đang dùng
+  (`UIMotionProfileAssets.ActiveProfile()` — chỉ tạo asset của thể loại fallback nếu thiếu, `UIMotionProjectRules.ApplyProfile`).
+- **ScreenFx cho HUD trận**: **Theo thời gian game** (rung / loé theo `Time.timeScale`) và **Ảnh loé** (sprite cho lớp loé).
+- Quy chuẩn: mục 2.1 (ghi đè của project), 2.4 (`skipChildren`, `profile.params`), 3.4 (list cuộn tái dùng ô), 4 (thứ tự hiện
+  của List, CTA thở, HUD trong trận), 6 luật 25 (code game trong asmdef gọi module qua hook), luật 26 (sau merge gắn lại + gate),
+  8 (M-8). Skill `ui-motion`: `reference/asmdef-bridge.md`, bước sau merge.
+- Test EditMode `UIMotion080Tests`: bỏ qua list tái dùng ô (class plugin quen thuộc, luật riêng `skipChildren`), ScrollRect thường vẫn List,
+  nhịp lan từ tâm / thứ tự đọc / thứ tự con trên lưới 3×3, ghi đè của project qua áp preset, `profile.params`, M-8 nút thở.
+  Test Play mode `ButtonBreathes` (trong `Phase5Elements_BehaveInPlayMode`): thở lúc nghỉ, nhấn vẫn co, nảy xong thở lại, tắt thở về
+  scale nghỉ.
+
+## 0.7.2 — 2026-12-04
+
+Bản vá Pixel Edge: khung đang hiện bị gọi ẩn giữa chừng (Play On = Show) có thể giữ viền ô vuông thêm vài frame thay vì trả
+material ngay. Component nhận ra "bắt đầu ẩn" chỉ khi alpha giảm quá 0.0001 mỗi frame; ẩn kiểu Pop / Pop mềm / Zoom fade với
+ease InQuad nên mấy frame đầu alpha giảm rất ít, ở fps cao (thiết bị 120 Hz, Editor không khoá fps) chưa tới ngưỡng đó.
+
+**Nâng từ 0.7.1**: chép đè folder module. Không đổi gì với project không gắn Pixel Edge.
+
+- `UIMotionPixelEdge` nhận ra lúc ẩn theo trạng thái của Panel / Popup (cha gần nhất đang fade đúng CanvasGroup của khung):
+  `Hiding` là trả material ngay trong frame gọi Hide. Khung do code game tự fade (không có Panel / Popup) thì alpha giảm dù chỉ
+  một chút cũng tính là bắt đầu ẩn.
+- `UIMotionShowHide` thêm thuộc tính `internal` `MotionGroupForEffects` (CanvasGroup đang fade phần chạy motion) cho hiệu ứng
+  đọc alpha biết mình thuộc element nào. API public không đổi.
+
+## 0.7.1 — 2026-12-04
+
+Thanh tab do game quyết định, tấm chọn kiểu bottom nav. Một game dựng thanh điều hướng đáy (tab là Button, tab đang chọn là
+một tấm lớn trượt qua lại) phải tự vá ba chỗ: `Select()` gọi trước khi thanh bật (chọn tab mặc định trong `Awake` của cha) bị
+bỏ qua im lặng nên tấm đứng ở tab 0; cú bấm bị game từ chối (tab khoá) vẫn kéo tấm sang rồi game phải kéo về; thanh ẩn rồi
+hiện lại lệch tab nếu game đổi tab lúc thanh chưa từng bật.
+
+**Nâng từ 0.7.0**: chép đè folder module. Thanh tab đang có không đổi gì (Follow Clicks mặc định bật = như cũ). Code game đã
+tự gửi lại `Select` ở LateUpdate hay tự kéo indicator về thì bỏ được; thanh tab Button do game quyết định thì tắt Follow Clicks.
+
+- `UIMotionTabs.Select(i)` gọi lúc chưa gom được tab (trước OnEnable, thanh đang tắt, tab dựng bằng code chưa tới) được nhớ
+  và áp ngay khi gom tab: indicator đặt thẳng vào tab đó, không trượt, không nảy, không bắn sự kiện.
+- Cờ mới **Follow Clicks** (`_followClicks`, mặc định bật; thuộc tính `FollowClicks`): tắt thì tab Button không tự kéo
+  indicator theo cú bấm, indicator chỉ đi theo `Select()` từ code. Tab Toggle không đổi (theo isOn). Đổi cờ lúc chạy có hiệu
+  lực ngay.
+- Quy chuẩn mục 4 đoạn "Thanh tab dạng tấm" (hierarchy: một indicator đứng trước các tab, anchor x cố định, kéo giãn dọc,
+  hình 9-slice là con thụt vào; Match Width, Punch Selected, Follow Clicks), mục 6 luật 17. Skill `ui-motion`: cách dựng thanh
+  tab dạng tấm, ghi chú quay GIF kiểm motion trong Editor (`reference/unity-batch.md`).
+- Test Play mode `TabsPlateGameDecides`: Select trước khi bật, cú bấm bị game từ chối, đổi tab lúc thanh tắt, tab dựng sau
+  lệnh chọn, tấm giữ phần nhô lên / chạy xuống.
+
+## 0.7.0 — 2026-12-04
+
+Viền ô vuông lúc khung hiện (Pixel Edge, tuỳ chọn). Game có art dạng khối / pixel muốn popup hiện ra không chỉ mờ dần: lõi khung
+fade như thường, riêng dải viền vỡ thành ô vuông rồi lấp dần. Trước đây chỉ có template `Dissolve` (cần UIEffect, tan cả khối).
+
+**Nâng từ 0.6**: chép đè folder module như thường lệ. Không đổi gì với project không gắn component mới.
+
+- **`UIMotionPixelEdge`** (menu UI Motion/UI Motion Pixel Edge), gắn lên khung (Content của Panel / Popup): **Cell** = cạnh ô (đơn vị
+  canvas, nên là bội số lưới art của game), **Edge** = bề dày dải viền theo tỉ lệ cạnh ngắn (mặc định 0.15), **Play On** = chỉ lúc hiện
+  hoặc cả lúc ẩn. Ô sát lõi hiện trước, mép ngoài cùng hiện sau, lệch ngẫu nhiên; hiện xong khung nguyên vẹn.
+- Tiến độ lấy thẳng từ alpha của CanvasGroup đang fade, không nối vào tween: kiểu hiện nào có fade (Pop, Pop mềm, Fade, Zoom…) cũng
+  chạy, code game tự fade CanvasGroup cũng chạy. Chỉ lúc alpha đang lên mới đổi material các Graphic con (đang dùng material mặc
+  định) sang shader `UI/UIMotion/PixelEdge` (`Runtime/Resources`, bản chép UI/Default + mặt nạ ô); tới 1, bị tắt, hay bắt đầu ẩn thì
+  trả material cũ. Graphic mang material riêng không bị đụng; game đổi material giữa chừng thì giữ của game. Dưới Mask (stencil) ghi
+  thẳng vào bản chép material. Reduce motion: không chạy.
+- Hằng số mới cuối `UIMotionDefaults`: `PixelEdgeCell`, `PixelEdgeBand`, `PixelEdgeAlphaFrom / To`, `PixelEdgeDepthWeight`,
+  `PixelEdgeShaderPath`.
+- Quy chuẩn mục 4 đoạn "Viền ô vuông", mục 9 (hiệu năng).
+- Test Play mode: hiện thì đổi shader rồi trả, ngắt để ẩn giữa chừng thì trả ngay, tắt giữa chừng thì trả, material riêng của game
+  không bị đụng / game đổi giữa chừng thì giữ, reduce motion không chạy.
+
 ## 0.6.1 — 2026-10-23
 
 Delay của List. Một game đặt Delay trên UI Motion List để các ô vào sau khi popup gần mở xong nhưng ô vẫn hiện ngay: popup

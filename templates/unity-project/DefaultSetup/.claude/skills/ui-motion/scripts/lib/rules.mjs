@@ -4,8 +4,9 @@
 // Tên role dự phòng khi không đọc được enum UIRole từ source module (module mới hơn có thể thêm role ở cuối).
 export const FALLBACK_ROLES = ["Unknown", "None", "Screen", "Popup", "Backdrop", "Panel", "Button", "List", "ListItem", "Counter", "Bar", "Label", "Toggle", "Slider", "Tab", "Dropdown", "Scrollbar", "Sheet", "Toast", "Tooltip", "Card", "Title", "Icon", "Badge", "Timer", "Spinner", "DamageText", "Decoration", "ScreenFx", "InputField"];
 
-const ROOT = ["schema", "project", "dataFolder", "componentRules", "componentRulesRemove", "keywords", "prefabWords", "settings", "notes"];
-const COMPONENT = ["type", "role", "ownMotion", "ownReferenced", "note"];
+const ROOT = ["schema", "project", "dataFolder", "componentRules", "componentRulesRemove", "keywords", "prefabWords", "settings", "profile", "notes"];
+const COMPONENT = ["type", "role", "ownMotion", "ownReferenced", "skipChildren", "note"];
+const PROFILE = ["params"];
 const KEYWORDS = ["add", "remove"];
 const KEYWORD = ["word", "role", "before"];
 const PREFAB_WORDS = ["item", "template"];
@@ -77,6 +78,7 @@ export function validateRules(text, roles = FALLBACK_ROLES) {
     role(x.role, at + ".role");
     if (x.ownMotion != null && typeof x.ownMotion !== "boolean") errors.push(at + ".ownMotion: phải là true / false");
     if (x.ownReferenced != null && typeof x.ownReferenced !== "boolean") errors.push(at + ".ownReferenced: phải là true / false");
+    if (x.skipChildren != null && typeof x.skipChildren !== "boolean") errors.push(at + ".skipChildren: phải là true / false");
     str(x.note, at + ".note");
   });
   strList(root.componentRulesRemove, "componentRulesRemove");
@@ -109,6 +111,21 @@ export function validateRules(text, roles = FALLBACK_ROLES) {
       strList(root.settings.scanFolders, "settings.scanFolders");
       strList(root.settings.excludePathContains, "settings.excludePathContains");
       str(root.settings.sfxSinkType, "settings.sfxSinkType");
+    }
+  }
+  if (root.profile != null) {
+    if (typeof root.profile !== "object" || Array.isArray(root.profile)) errors.push("profile: phải là object");
+    else {
+      unknown(root.profile, "profile", PROFILE);
+      const params = root.profile.params;
+      if (params != null) {
+        if (typeof params !== "object" || Array.isArray(params)) errors.push('profile.params: phải là object { "TênThamSố": số }');
+        else
+          for (const [k, v] of Object.entries(params)) {
+            if (!/^[A-Z][A-Za-z0-9]*$/.test(k)) errors.push(`profile.params.${k}: tên tham số theo enum UIMotionParam (vd FlyDuration)`);
+            if (typeof v !== "number") errors.push(`profile.params.${k}: phải là số`);
+          }
+      }
     }
   }
   return { errors, warnings };

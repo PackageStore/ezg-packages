@@ -1,6 +1,6 @@
 ---
 name: ui-motion
-description: Motion, sfx và feedback cho UI Unity (uGUI) theo role bằng module UI Motion (UIMotion) và quy chuẩn đi kèm module, dùng cho bất kỳ project nào. Dùng khi làm, hỏi hoặc duyệt motion / sfx / feedback của screen, popup, nút, list, toggle, tab, card, dropdown, slider, sheet, toast, tooltip, counter, badge, timer, thanh HP; role UIRole, Profile và theme (Casual / Funny / Serious, cảm giác cả game), RoleMap, Settings, jump in / out, đóng screen, SetActiveAnimated, gate M-1 … M-12, nợ gate; khảo sát project để sinh luật riêng (UIMotionProject.json), đưa module vào project chưa có hoặc nâng bản cũ, quét và gắn motion cho prefab, kể cả khi user không nhắc tới quy chuẩn. English triggers: "add UI motion", "button press feedback", "popup open / close animation", "UI juice", "UI sfx", "retrofit UI motion into an old project". Không dùng cho animation nhân vật, quái, prop trong thế giới game.
+description: Motion, sfx và feedback cho UI Unity (uGUI) theo role bằng module UI Motion (UIMotion) và quy chuẩn đi kèm module, dùng cho bất kỳ project nào. Dùng khi làm, hỏi hoặc duyệt motion / sfx / feedback của screen, popup, nút, list, toggle, tab, card, dropdown, slider, sheet, toast, tooltip, counter, badge, timer, thanh HP; role UIRole, Profile và theme (Casual / Funny / Serious, cảm giác cả game), RoleMap, Settings, jump in / out, đóng screen, SetActiveAnimated, gate M-1 … M-13, nợ gate; khảo sát project để sinh luật riêng (UIMotionProject.json), đưa module vào project chưa có hoặc nâng bản cũ, quét và gắn motion cho prefab, kể cả khi user không nhắc tới quy chuẩn. English triggers: "add UI motion", "button press feedback", "popup open / close animation", "UI juice", "UI sfx", "retrofit UI motion into an old project". Không dùng cho animation nhân vật, quái, prop trong thế giới game.
 argument-hint: [việc cần làm] [prefab / screen]
 ---
 
@@ -81,6 +81,26 @@ In: Unity, module UI Motion (đường dẫn, bản), quy chuẩn, asset của p
   tween tay cho từng screen khi module đã có role / component cho việc đó.
 - **Không sửa folder module trong project game**: module thay nguyên folder khi nâng bản, sửa tay là mất. Cần module làm
   khác thì sửa ở nguồn module (repo phát triển module), tăng bản, rồi cài lại.
+- Game art khối / pixel muốn popup / screen hiện có viền vỡ ô vuông thay vì chỉ mờ dần: component tuỳ chọn `UIMotionPixelEdge`
+  trên khung (quy chuẩn mục 4, đoạn "Viền ô vuông"). Cell theo lưới art của chính game, Edge theo lời user; ghi khung nào có và
+  hai số đó vào `UIMotionProject.md`, không ghi vào skill / module.
+- Thanh tab dạng tấm (bottom nav: tab đang chọn là tấm lớn trượt qua lại, tab là Button, game quyết định tab): một
+  `indicator` đứng trước các tab, UI Motion Tabs bật Match Width + Punch Selected, tắt Follow Clicks; game gọi
+  `UIMotionTabs.Select(i)` sau khi nhận đổi tab (quy chuẩn mục 4, đoạn "Thanh tab dạng tấm"). Không viết ở code game việc
+  gửi lại `Select` mỗi frame hay tự kéo indicator về: module đã lo (từ 0.7.1).
+- Lưới / hàng hiện lần lượt: chọn `Order` trên component List — lan từ tâm cho khối đặt giữa màn (thẻ thưởng, rương), thứ tự
+  đọc cho lưới người chơi đọc từng ô (kho đồ, ô ghép); mặc định thứ tự con (quy chuẩn mục 4, "Thứ tự hiện của List"). Không viết
+  lại thuật toán lệch ở code game: gọi `UIMotionLayoutTransition.StaggerSteps`.
+- List cuộn tái dùng ô (EnhancedScroller, LoopScrollRect…): module tự bỏ qua cả nhánh (từ 0.8.0). Class tái dùng ô riêng của
+  project: luật Component `skipChildren: true` trong file luật (quy chuẩn 3.4).
+- CTA chính "thở": bật **Thở lúc nghỉ** trên `UIMotionButton`, không tween thở bằng code game trên chính nút (nút sẽ mất nhấn).
+  Chỉ một CTA mỗi màn, không trong list (quy chuẩn mục 4, "CTA thở").
+- Số Profile dev đã duyệt (thời lượng coin bay…): Ghi đè của project + `profile.params` trong file luật, không sửa list ghi đè
+  của preset (quy chuẩn 2.1). Áp preset không làm mất các số này.
+- HUD trong trận (số bay theo hitstop, toast / banner theo nhịp lượt): để code game lo, khai class "Đã có motion"; ScreenFx bật
+  Theo thời gian game nếu rung / loé phải dừng theo hitstop (quy chuẩn mục 4, "HUD trong trận").
+- Code UI của game nằm trong **asmdef** (không thấy module ở Assembly-CSharp): hook + bridge theo `reference/asmdef-bridge.md`
+  (quy chuẩn 6 luật 25). Không chép code module vào asmdef, không thêm asmdef cho module.
 - Code riêng của project (sink sfx nối audio manager, chỗ đóng screen) đặt trong code của project. Mẫu sink và cách map:
   `reference/sfx-sink.md`.
 - Điều mới về project (class mới tự có motion, keyword theo cách đặt tên, quyết định lệch quy chuẩn, bẫy môi trường): luật
@@ -92,7 +112,12 @@ In: Unity, module UI Motion (đường dẫn, bản), quy chuẩn, asset của p
 
 - Gắn / sửa motion cho prefab, screen: soát rule gate liên quan; chạy được thì chạy gate (Tools/UI Motion/Kiểm tra (gate),
   hoặc batch `UIMotionLint.RunCli` / `UIMotionBatch.ScanReportBatch` trên bản chép — `reference/unity-batch.md`).
+- Quay GIF để duyệt motion trong Editor: tween chạy theo giờ thật, cách quay cho đúng nhịp — `reference/unity-batch.md`, mục
+  "Quay GIF kiểm motion".
 - Sửa file luật: `check-rules` sạch, nhắc áp lại trong Unity.
+- **Sau khi merge nhánh khác về** (có đụng prefab UI): chạy lại tool gắn của project (menu gắn UI Motion / builder) rồi gate cho
+  folder UI — merge có thể đè prefab bằng bản chưa có component motion (popup bật / tắt cụt, không lỗi nào báo). Quy chuẩn 6
+  luật 26.
 - Thêm role / component cho module (ở nguồn module): soát mục Định nghĩa "xong" của quy chuẩn.
 - Cuối câu trả lời một dòng: phiên bản quy chuẩn, các mục đã áp, file riêng của project đã đọc / sửa.
 

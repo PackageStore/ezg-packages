@@ -37,3 +37,15 @@ Import package chạy bất đồng bộ: `-quit` có thể thoát trước khi 
 - Phần sau `EnterPlayMode` chạy trong coroutine con: vào Play mode là reload domain, lambda bắt biến từ đầu hàm → NullReference.
 - Game giới hạn FPS: chờ `Time.frameCount` đổi, không tin một lần `yield return null`.
 - Hook Editor / SDK của project chen vào Play mode (survey mục Bẫy): ghi vào `UIMotionProject.md`; tắt tạm CHỈ trên bản chép.
+
+## Quay GIF kiểm motion trong Editor
+
+Module không có tiện ích quay; quay bằng script Editor của project (hoặc trên bản chép) thì nhớ:
+
+- Tween UI của module chạy theo giờ thật (`SetUpdate(true)`, không theo `Time.timeScale`). Quay khung đều bằng
+  `Time.captureFramerate` mà Editor chậm (mỗi khung chụp lâu) thì tween xong trong 1–2 khung, GIF không thấy motion. Mỗi
+  khung đặt `DOTween.unscaledTimeScale = (1f / fps) / Time.unscaledDeltaTime` để DOTween thấy đúng một khung quay mỗi khung;
+  quay xong (kể cả khi lỗi, trong `finally`) trả `DOTween.unscaledTimeScale = 1`.
+- Không bấm nút / đổi tab bên trong `Canvas.willRenderCanvases`: mở màn có thể gọi `Canvas.ForceUpdateCanvases` ⇒ callback
+  gọi lồng vô hạn, Editor treo. Đẩy thao tác sang `EditorApplication.delayCall` (hoặc khung sau).
+- Chụp đủ khung trước + sau thao tác (motion trượt / nảy cần thấy cả lúc đứng yên) và quay ở tỉ lệ màn thật của game.

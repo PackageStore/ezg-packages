@@ -1,11 +1,20 @@
 # Quy chuẩn UI Motion
 
-Phiên bản 0.6 · 2026-10-23 · Khớp module `UIMotionDefaults.Version` = 0.6.1.
+Phiên bản 0.8 · 2026-12-25 · Khớp module `UIMotionDefaults.Version` = 0.8.2.
 Áp dụng cho UI uGUI trong Unity (prefab, scene), ghép tay hay sinh bằng tool; mọi cơ chế chạy phía Unity. Dùng được cho mọi
 project: quy chuẩn và module chỉ chứa luật chung, điều riêng của từng project nằm trong file riêng của project đó (mục 2.4).
 
 Người đọc: người ghép UI, tech art giữ 3 asset kiểm soát, dev. Mục nào có chữ **[DEV]** là việc của dev, còn lại thao tác
 trong Unity. Bắt đầu nhanh: `README.md`. Claude làm việc này qua skill `ui-motion` (folder `Skill~/ui-motion` của module).
+
+**Đổi so với 0.7** (rút từ một game đã dựng xong UI meta trên module): list cuộn tái dùng ô tự bỏ qua cả nhánh (mục 3.4);
+List chọn được thứ tự hiện — thứ tự con / lan từ tâm / thứ tự đọc (mục 4); CTA "thở" do module chạy, nhấn vẫn co (mục 4);
+Profile có **Ghi đè của project** không bị preset xoá, khai được trong file luật (`profile.params`, mục 2.1, 2.4); ScreenFx theo
+thời gian game cho HUD trận (mục 4); code game trong asmdef gọi module qua hook, sau merge gắn lại + chạy gate (mục 6, luật
+25–26).
+
+**Đổi so với 0.6** (viền ô vuông): component tuỳ chọn **Pixel Edge** — khung hiện ra thì lõi fade như thường, dải viền vỡ ô
+vuông rồi lấp dần, cho game art khối / pixel (mục 4, đoạn "Viền ô vuông"; mục 9).
 
 **Đổi so với 0.5** (theme): preset Profile theo tông cảm xúc **Casual / Funny / Serious**; Profile mang được kiểu hiện / ẩn
 theo role, thứ tự ưu tiên component → theme → RoleMap; tham số **Squash** (squash & stretch, mặc định 0) (mục 2.1, 2.2).
@@ -43,7 +52,7 @@ Lịch sử các bản trước: `CHANGELOG.md`.
 | Profile | Asset 5 trục cảm giác sinh ra mọi thời lượng, ease, biên độ. Profile mặc định: **Team**. |
 | Settings | Asset bật tắt cơ chế, phạm vi tự gắn, folder quét, gate, reduce motion, âm thanh. |
 | AutoBind | Lưới an toàn lúc chạy: tự gắn motion cho object chưa có (không lưu prefab). |
-| Gate | Rule M-1 … M-12 kiểm thiếu motion. Chạy ở cửa sổ Kiểm tra, lúc build, CLI. |
+| Gate | Rule M-1 … M-13 kiểm thiếu motion và pivot lệch. Chạy ở cửa sổ Kiểm tra, lúc build, CLI. |
 | Prefab hỏng | Prefab có script mất, script không còn class, prefab lồng / gốc variant mất. Unity không cho lưu nên tool không gắn được. |
 | Nợ | Vi phạm được chấp nhận có lý do, gate bỏ qua. |
 | File luật riêng | `ProjectSettings/UIMotionProject.json`: điều chỉ đúng cho một project (class tự có motion, keyword, folder quét, sink sfx). Mục 2.4. |
@@ -101,6 +110,12 @@ muốn kiểu đó là luật lâu dài thì có thể sửa thẳng RoleMap; ha
 ngang (`SquashPressRatio`), punch giãn dọc. Luôn kết thúc ở scale nghỉ đều; zoom (từ to về) và reduce motion không squash.
 Squash 0 cho đúng scale đều như các bản trước.
 
+**Nhấn nút** (từ 0.8.1, ba tham số riêng của nút, không đụng popup / pop-in): `PressScaleY` (scale trục dọc lúc nhấn giữ,
+`PressScale` là trục ngang; dọc co nhiều hơn ngang = nút bẹp xuống như bị đè), `PressReleaseDuration` (thời lượng nhả),
+`PressOvershoot` (độ nảy lúc nhả khi ease Show là OutBack). Không ghi đè thì đi theo tham số gốc sau ghi đè: PressScaleY =
+PressScale, nhả = PressDuration × `PressReleaseRatio` (2), PressOvershoot = Overshoot, nên nút y như các bản trước. Squash
+cộng thêm lên cả hai trục. Vùng chạm nới theo trục co nhiều hơn (`UIMotion.PressMinScale`).
+
 **Profile Team** là cảm giác chuẩn, mặc định của module (calibrate trên UI mobile thật đang chạy):
 
 | Cảm giác | Team cho ra |
@@ -121,6 +136,11 @@ Nhấn 0.1 s là quyết định có chủ ý: chạm nhanh trên mobile vẫn t
 **Project cũ có cảm giác riêng** (screen cũ tự jump in bằng số khác): chỉnh Profile của project (5 trục + ghi đè) cho screen
 mới giống screen cũ; không sửa preset trong code. Skill `ui-motion` liệt kê số tween đang dùng trong code của project để làm
 việc này; số đã chọn ghi vào ghi chú của project.
+
+**Ghi đè của project** (tab Ghi đè của Profile, list thứ ba): số dev đã duyệt trên UI thật (vd thời lượng coin bay) đặt ở đây,
+không ở list ghi đè của preset. Áp preset thay 5 trục + ghi đè của preset nhưng **không** đụng list này, và list này thắng ghi
+đè của preset. Áp preset mà list ghi đè của preset có dòng không thuộc preset nào (dev thêm tay / sửa số) thì dòng đó tự chuyển
+sang ghi đè của project, Console ghi lại. Khai thêm trong file luật riêng (`profile.params`, mục 2.4) để tạo lại asset vẫn giữ số.
 
 ### 2.2 RoleMap — role nào chạy gì
 
@@ -205,12 +225,13 @@ vào RoleMap / Settings bằng **Tools/UI Motion/Áp luật riêng của project
 
 | Khoá | Nghĩa |
 |---|---|
-| `componentRules` | `type` (tên class, khớp cả lớp con), `role` (tên trong `UIRole`; `Unknown` = giữ role), `ownMotion` (class tự lo motion → không gắn chồng), `ownReferenced` (object class này tham chiếu qua field serialize — chữ số, icon, chấm đỏ, đồng hồ, thường là con — cũng do nó điều khiển → không gắn lên), `note`. Đứng trên bảng mặc định, theo thứ tự trong file |
+| `componentRules` | `type` (tên class, khớp cả lớp con), `role` (tên trong `UIRole`; `Unknown` = giữ role), `ownMotion` (class tự lo motion → không gắn chồng), `ownReferenced` (object class này tham chiếu qua field serialize — chữ số, icon, chấm đỏ, đồng hồ, thường là con — cũng do nó điều khiển → không gắn lên), `skipChildren` (không gắn gì vào nhánh dưới object có class này — list cuộn tái dùng ô của project), `note`. Đứng trên bảng mặc định, theo thứ tự trong file |
 | `componentRulesRemove` | bỏ dòng Component theo tên |
 | `keywords.add` / `.remove` | `word`, `role`, `before` (tên role hoặc keyword; không có = cuối bảng); bỏ keyword |
 | `prefabWords.item` / `.template` | thay danh sách từ nhận prefab item / khuôn (luật 3.4) |
 | `settings.scanFolders` / `.excludePathContains` / `.sfxSinkType` | thay folder quét, chuỗi loại trừ; chọn sink sfx |
 | `dataFolder` | folder asset của project khi chưa có asset nào |
+| `profile.params` | `{ "TênThamSố": số }` theo tên trong `UIMotionParam` → ghi đè của project trên Profile đang dùng (mục 2.1); tham số không có trong file giữ nguyên |
 
 Khoá thiếu = giữ nguyên asset. Áp lại không đổi gì thêm. RoleMap nhớ dấu file đã áp: file đổi mà chưa áp thì Inspector và
 Console nhắc. **Khôi phục bảng mặc định** xoá luật của project: áp lại file. Chỉ ghi `ownMotion` cho class đã kiểm (tween
@@ -327,6 +348,7 @@ Role đúng chưa đủ: binder còn xét chỗ đứng của object. Các luậ
 | Screen / Popup / Sheet / Toast / Tooltip không phải gốc: chỉ gắn khi là lớp phủ thật (tắt sẵn trong prefab hoặc có nền dim riêng) | Khối con luôn hiện không phải popup |
 | Backdrop chỉ gắn khi cha là screen / lớp phủ | Nền tối trang trí giữa screen không phải nền dim |
 | List chỉ gắn khi có ScrollRect / LayoutGroup và không nằm trong item | Tránh list lồng trong item |
+| **List cuộn tái dùng ô** (EnhancedScroller, LoopScrollRect, LoopListView2, LoopGridView, RecyclableScrollRect…; class riêng của project khai luật Component bật `skipChildren`): role None, không gắn List, bỏ qua cả nhánh dưới — class plugin quen thuộc nhận bằng code, không cần dòng RoleMap | Ô được dời sang dòng khác mỗi lần nạp / cuộn: List trên Content thấy con đổi chỗ nên trượt ô cũ sang chỗ mới (~0.5 s diễn lỗi mỗi lần mở bảng); motion gắn vào ô thì chạy lại trên dòng khác |
 | Counter chờ 0,25 s sau khi bật; không gắn trong badge | Screen nạp số lúc mở không bị đếm từ 0; số trên chấm đỏ do Badge lo |
 | Icon chỉ gắn khi sprite trống trong prefab hoặc tên có avatar; **lúc chạy** (AutoBind) chỉ theo tên | Icon tĩnh vẽ sẵn không bao giờ đổi ảnh; lúc chạy sprite trống hay không tuỳ code đã điền chưa, mỗi lần chơi gắn một khác |
 | Popup / tooltip nhúng **lúc chạy** chỉ nhận theo nền dim riêng, không theo "đang tắt" | Đang tắt hay bật tuỳ lúc AutoBind quét |
@@ -336,6 +358,20 @@ Role đúng chưa đủ: binder còn xét chỗ đứng của object. Các luậ
 | Spinner chỉ gắn lên ảnh lá (không có con nào có hình) | Xoay cả khối loading là xoay luôn chữ |
 | Keyword tab chỉ ra thanh tab khi bên trong có Toggle / con tên tab | `AchievementTab` lẻ chứa nút là một nút |
 | Prefab hỏng: báo "Prefab hỏng", bỏ qua; gate đánh dấu không sửa bằng nút | Unity không cho lưu prefab có script / prefab lồng mất |
+
+### 3.5 Quy chuẩn Pivot khi co / nảy / xoay (`UIMotionPivot`)
+
+Các hiệu ứng nhấn (`Press`), nảy (`Punch`, `Pop`, `Rise`), squash & stretch và xoay loading chạy `DOScale` / `DORotate` trực tiếp quanh `RectTransform.pivot`. Nếu dựng layout bằng pivot góc `(0, 1)`, `(0, 0)` để tính toạ độ cho tiện rồi giữ nguyên, khi bấm hoặc khi list hiện lần lượt phần tử sẽ bị co giật chéo về một góc.
+
+| Nhóm phần tử | Pivot chuẩn | Ngoại lệ hợp lệ |
+|---|---|---|
+| `Button`, `Toggle`, `Card`, `Dropdown`, `Badge`, `Icon` động, khung `Popup`, và từng item con trực tiếp của `List` (`UIMotionLayoutTransition`) | **Tâm `(0.5, 0.5)`** — co / nảy cân 4 phía, squash ngang-dọc không lệch khung | — |
+| `Tab` lẻ hoặc nút điều hướng trong thanh tab / dock sát mép | **Tâm `(0.5, 0.5)`** hoặc **giữa cạnh đang bám khít mép thanh / khung cha** (`≤ 18 px`) | Chân-giữa `(0.5, 0)` cho tab đứng trên rail hoặc ô dock sát đáy màn hình (nhún không hở khe dưới chân); đỉnh-giữa `(0.5, 1)` cho tab treo mép trên; `(0, 0.5)` / `(1, 0.5)` cho tab bám cạnh trái / phải. **Cấm pivot góc chéo** `(0, 0)`, `(0, 1)`, `(1, 0)`, `(1, 1)` hoặc pivot cạnh nhưng nằm lơ lửng giữa hàng |
+| `Spinner` (loading xoay 360°) | **Bắt buộc tâm `(0.5, 0.5)`** | Không có (lệch tâm sẽ quay đảo vòng) |
+| Container `List` (`ScrollRect.content`), thanh `UIMotionTabs`, `Bar` fill, `Slider`, `Scrollbar`, chữ (`Counter`, `Timer`, `Title`), `Backdrop`, `Tooltip` | Không ép (giữ theo layout / căn lề) | `ScrollRect.content` cần pivot đỉnh `(0.5, 1)` để cuộn; `UIMotionTooltip` tự dời tạm pivot về hướng nút neo lúc mọc rồi trả lại |
+
+- **Đổi pivot không xê dịch vị trí (`UIMotionPivot.SetKeepPlace`)**: trong Editor, khi `UIMotionBinder.Apply` gắn component mới hoặc khi bấm **Sửa** ở cửa sổ Gate (`M-13`), module tự đổi `pivot` về chuẩn và bù `anchoredPosition` (xử lý đúng cả anchor điểm, anchor kéo giãn `anchorMin != anchorMax`, scale và góc xoay) để khung hiển thị đứng yên tuyệt đối từng pixel. Lúc chạy game (`AutoBind`) không tự đổi `pivot` để tránh ảnh hưởng code game đọc `anchoredPosition`.
+- **Gate `M-13` xét cái gì**: object đã gắn hoặc sắp gắn motion co / nảy / xoay, khung (Content) của popup, item con trực tiếp của list. Không xét nhánh list cuộn tái dùng ô và nhánh bật Bỏ qua con cháu (mục 3.4), item kéo giãn kín, object Role None. Object thuộc prefab lồng thì báo và sửa ở prefab gốc của nó, không ghi override ở prefab đang chứa.
 
 ---
 
@@ -349,8 +385,8 @@ Bảng Role mặc định của RoleMap. Số liệu lấy từ Profile. "—" =
 | Popup | Pop mềm | ngược | — | show, hide | không |
 | Backdrop | Fade | ngược | — | — | không |
 | Panel | Trượt từ cạnh gần nhất | ngược | — | show, hide | không |
-| Button | — | — | Press | press, click | không |
-| List | Nổi lên + fade + pop, lần lượt | ngược, nhanh hơn | — | show | không |
+| Button | — | — | Press | press, click | CTA chính: thở (tuỳ chọn) |
+| List | Nổi lên + fade + pop, lần lượt (thứ tự con / lan từ tâm / thứ tự đọc) | ngược, nhanh hơn | — | show | không |
 | ListItem | Pop (item thêm lúc chạy) | ngược | Emphasize | change | **cấm** |
 | Counter | — | — | Count | increase, decrease, arrive | không |
 | Bar | — | — | (UIMotionBar) | increase, decrease, low | thở khi thấp |
@@ -380,6 +416,51 @@ Nổi lên → chìm xuống.
 **List và Delay.** Delay trên component List áp cho từng item: chờ Delay rồi mới hiện lần lượt (dùng để các item vào sau khi
 popup chứa nó gần mở xong). List bật lúc chưa có item mà game dựng item ngay sau đó (Instantiate trong `Start`, trong 3 frame
 đầu) thì các item đó tính vào lần hiện này — có Delay và lần lượt; item tới muộn hơn mới là "item thêm vào" (dòng ListItem).
+
+**Thứ tự hiện của List** (`Order` trên component List). **Thứ tự con** (mặc định, như trước 0.8): theo hierarchy — list dọc,
+hàng ngang. **Lan từ tâm**: ô gần tâm khối trước, cách tâm bằng nhau thì cùng nhịp (lưới 3×3: giữa → 4 cạnh → 4 góc) — lưới /
+hàng đặt giữa màn để nhìn tổng thể (thẻ thưởng, rương, hàng chọn). **Thứ tự đọc**: ô trên-trái trước, trong hàng trái → phải,
+hàng dưới sau hàng trên một nhịp — lưới người chơi đọc từng ô (kho đồ, ô ghép, bảng nhiệm vụ). List cuộn lan từ tâm khung nhìn.
+Nhịp đo theo vị trí thật sau khi layout xếp; tổng lệch vẫn theo Tổng lệch tối đa; ẩn đi ngược nhịp hiện. Code game tự lệch item
+(hiệu ứng riêng, bridge) thì gọi `UIMotionLayoutTransition.StaggerSteps(container, items, order, steps)` để cùng một luật.
+
+**CTA "thở" lúc nghỉ.** Chỉ CTA chính của màn (một nút) được thở; bật **Thở lúc nghỉ** trên `UIMotionButton` (code:
+`SetBreathing(bool)`, vd chỉ thở khi đủ tiền). Module chạy nhịp thở (biên độ / chu kỳ pulse của Profile) nên nhấn vẫn co / nảy và
+có tiếng; nhấn thì ngưng thở, nảy xong thở lại; nút khoá không thở. **Đừng** để code game tự tween thở trên chính nút: theo luật
+"một kênh một chủ" (mục 6 luật 21) nút nhường hẳn — không co khi nhấn, không tiếng nhấn. Code game buộc phải tự thở thì thở trên
+gốc nút và trỏ **Phần co lại** (`Target`) vào một lớp "mặt" con (khung + chữ): nhấn co lớp mặt, thở vẫn chạy ở gốc. Nút thở
+trong item của list là vi phạm M-8.
+
+**HUD trong trận.** Nhịp HUD trận thường do vòng trận quyết định: số bay chạy theo hitstop / slow-mo, toast / banner có thời lượng
+theo lượt, loé màn là ảnh vignette. `UIMotionScreenFx` có **Theo thời gian game** (rung / loé theo `Time.timeScale`: hitstop dừng,
+slow-mo chậm theo) và **Ảnh loé** (sprite cho lớp loé thay màu phẳng). Phần còn lại (số bay, toast / banner của trận, mốc bám vật
+3D) để code game tự lo, khai class đó **Đã có motion** + `ownReferenced` trong file luật — không ép Toast / DamageText của module
+vào nhịp trận. Nút trong HUD vẫn dùng `UIMotionButton`.
+
+**Viền ô vuông (Pixel Edge, tuỳ chọn).** Game art khối / pixel muốn khung (popup, screen, panel) hiện ra không chỉ mờ dần: gắn
+`UIMotionPixelEdge` lên khung (Content của Panel). Lõi khung fade như thường; dải viền dày **Edge** × cạnh ngắn (mặc định 15 %) vỡ
+thành ô vuông cạnh **Cell** (đơn vị canvas) và lấp dần — ô sát lõi trước, mép ngoài cùng sau, lệch ngẫu nhiên; hiện xong khung
+nguyên vẹn. Tiến độ theo alpha của CanvasGroup đang fade nên đi được với mọi kiểu hiện có fade, không đổi thời lượng hay ease đã
+chỉnh. Chọn Cell là bội số lưới art của game (ô lệch lưới trông như lỗi), Edge vừa đủ đọc được ô (quá dày thì cả khung lỗ chỗ).
+Không tự gắn: project chọn khung nào có (thường là popup), ghi ở file luật riêng. Ẩn mặc định giữ fade thường (Play On = Show);
+popup thời lượng hiện rất ngắn (dưới ~0.25 s) thì ô chỉ kịp vài khung hình.
+
+**Thanh tab dạng tấm (bottom nav kiểu game).** Tab đang chọn là một tấm lớn (nền + viền, có thể nhô lên trên mép thanh và
+chạy xuống dải thanh home) thay cho gạch chân, trượt sang tab mới. Dựng như sau:
+
+- **Một** tấm chọn cho cả thanh, tên `indicator`, là con trực tiếp của object mang `UIMotionTabs` và đứng **trước** các tab
+  trong hierarchy (vẽ dưới icon / chữ của tab). Anchor x min = max (vd 0), pivot x 0.5, kéo giãn dọc theo thanh; phần nhô lên
+  / chạy xuống đặt bằng offset dọc. Module chỉ đổi trục ngang (vị trí x, bề rộng), không đụng độ cao. Thanh có LayoutGroup thì
+  tấm gắn `LayoutElement.ignoreLayout`. Graphic của tấm tắt `raycastTarget` (không giành cú chạm của tab).
+- Hình tấm (9-slice) là **con** của indicator, thụt vào hai bên bằng offset: indicator khớp ô tab, hình hở khe giữa các tab.
+- `UIMotionTabs` trên gốc thanh: **Indicator** = tấm đó (trống thì tự tìm theo tên), **Match Width** bật (khớp bề ngang ô tab;
+  tắt = khối cỡ cố định, vd ô chọn vuông của thanh phân loại), **Punch Selected** bật. Thời lượng, easing lấy từ Profile
+  (`SlideDuration`, ease Move): mọi thanh tab trong game cùng một cảm giác, không chỉnh riêng từng thanh.
+- Tab là Button và **game quyết định** tab (tab có thể khoá, bấm phải qua kiểm tra của game): tắt **Follow Clicks**, game gọi
+  `UIMotionTabs.Select(i)` sau khi đã nhận đổi tab; cú bấm bị từ chối không kéo tấm đi. Icon / chữ của tab đổi trạng thái
+  ngay lúc bấm là việc của game, tấm trượt tới sau. `Select` gọi lúc thanh chưa bật (chọn tab mặc định trong `Awake` của cha)
+  hay đang tắt (thanh ẩn trong trận) vẫn đúng: thanh bật lên thì tấm đặt thẳng vào tab đó, không trượt. Code game không cần
+  gửi lại `Select` mỗi frame hay tự kéo tấm về.
 
 Reduce motion: hiện / ẩn chỉ còn fade ngắn; knob, indicator, thanh, icon nhảy ngay tới trạng thái mới; loop đứng yên (spinner
 thở alpha); thanh cuộn luôn hiện rõ; ScreenFx không loé (chống chói); coin không bay (xong ngay). Sự kiện sfx vẫn bắn.
@@ -433,9 +514,9 @@ thở alpha); thanh cuộn luôn hiện rõ; ScreenFx không loé (chống chói
 16. **Tween đi theo object.** Cửa `UIMotion.Show` / `Hide` và feedback (punch, shake, nudge, press, flash) gắn tween vào GameObject
     (`SetLink`): game Destroy object giữa chừng thì tween tự dừng, DOTween không báo lỗi. Element hoàn tất feedback / flash của
     mình trong OnDisable. Template mới chạy trên một object thì làm y vậy.
-17. **Chỉ đổi phần hiển thị, không đổi logic game.** Slider không đổi `slider.value`, Tabs không tự chuyển tab, Dropdown không
-    tự chọn, Toast không Destroy, Counter / Badge / Timer chỉ đọc text code đã gán. Listener gắn lúc chạy (`AddListener`), không
-    lưu vào prefab.
+17. **Chỉ đổi phần hiển thị, không đổi logic game.** Slider không đổi `slider.value`, Tabs không tự chuyển tab (tab Button mà
+    game có thể từ chối đổi: tắt Follow Clicks, indicator chỉ theo `Select()` của game), Dropdown không tự chọn, Toast không
+    Destroy, Counter / Badge / Timer chỉ đọc text code đã gán. Listener gắn lúc chạy (`AddListener`), không lưu vào prefab.
 18. **Không đặt tên hàm riêng trùng message của Unity** (`Start`, `Update`, `OnEnable`… có tham số): Unity báo lỗi hoặc gọi nhầm.
     Test `Components_DoNotMisuseUnityMessageNames` giữ.
 19. **Test Play mode chờ frame thật.** Game giới hạn FPS (`targetFrameRate`) thì một lần `yield return null` có thể chưa qua
@@ -453,6 +534,15 @@ thở alpha); thanh cuộn luôn hiện rõ; ScreenFx không loé (chống chói
 24. **Code chạy mỗi nhịp không cấp phát.** AutoBind không `FindObjectsByType` mỗi nhịp (`UIMotionCanvasRoots`), không tạo
     closure mỗi lượt, không suy lại role của object đã xét (`Options.ResolveCache`). Chữ do code ghi thì component chỉ ghi
     chữ ở LateUpdate sau khi đã đọc chữ code vừa gán (Counter).
+25. **Code game trong asmdef gọi module qua hook.** Module nằm trong Assembly-CSharp (không asmdef, vì DOTween Modules ở
+    firstpass); assembly có asmdef không tham chiếu ngược được Assembly-CSharp. Feature trong asmdef khai một class tĩnh giữ
+    delegate (`SetActiveHook`, `PunchHook`, `StaggerHook`…) có đường lùi khi chưa gán (bật / tắt thẳng, không motion); một file
+    bridge ở Assembly-CSharp, NGOÀI folder module, gán delegate trong `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`. Gắn
+    component vào prefab thì đi bằng editor tool của project (gọi binder / `AddComponent` theo tên type), không gắn tay. Mẫu:
+    skill `ui-motion` → `reference/asmdef-bridge.md`.
+26. **Sau merge thì gắn lại + chạy gate.** Merge nhánh khác về có thể đè prefab bằng bản chưa có component motion (popup bật / tắt
+    cụt, không ai báo). Sau mỗi lần merge có đụng prefab UI: chạy lại tool gắn của project (idempotent, luật 11) rồi gate cho
+    folder UI; component motion luôn gắn bằng tool / builder để gắn lại được, không gắn tay rồi quên.
 
 ---
 
@@ -510,11 +600,12 @@ module trong project game): thêm cuối `UIRole`, một dòng RoleMap, một lu
 | M-5 | Toggle / Tab / Card / Dropdown có motion | có UIMotionToggle / UIMotionTabs (trên thanh tab) / UIMotionCard / UIMotionDropdown; tab lẻ là nút: UIMotionButton | có |
 | M-6 | Label số (ngoài list) có Counter | có UIMotionCounter | có |
 | M-7 | Sfx của role đã gán clip | mọi sự kiện sfx trong RoleMap có clip (khi dùng player kèm sẵn; có sink riêng thì bỏ qua) | không |
-| M-8 | Không loop trong item của list | không UIMotionPlayer pulse / float, UITextMotion / Title lặp, Spinner, Decoration, Icon loop dưới list | không |
+| M-8 | Không loop trong item của list | không UIMotionPlayer pulse / float, UITextMotion / Title lặp, Spinner, Decoration, Icon loop, nút bật Thở lúc nghỉ dưới list | không |
 | M-9 | Role None có lý do | UIMotionRole = None có ghi lý do | không |
 | M-10 | Không object bấm được mà chưa rõ role | resolver ra được role | không |
 | M-11 | Ẩn đã route | lúc chạy: UIMotionPanel không bị SetActive(false) thẳng (Console) | không |
 | M-12 | Slider / badge / timer / icon / ô nhập / loading / scrollbar / tiêu đề / trang trí có motion | có component tương ứng (mục 3.1), chỉ trong phạm vi đang bật | có |
+| M-13 | Object co / nảy / xoay có pivot cân tâm (hoặc cạnh bám) | tâm `(0.5, 0.5)`, hoặc giữa cạnh đang bám khít mép thanh / khung cha (tab, dock); `Spinner` luôn `(0.5, 0.5)` (mục 3.5) | có |
 
 Chỉ object nằm trong **phạm vi tự gắn** (mục 2.3) mới bị coi là thiếu. Vi phạm nằm trong **prefab hỏng** ghi thêm "prefab hỏng
 (…): sửa prefab trước" và không sửa bằng nút Gắn được. Sửa prefab, hoặc ghi nợ kèm lý do.
@@ -546,6 +637,9 @@ rule, lý do, người, ngày. Gate trừ nợ trước khi chấm. Nợ quá 30
   khi đang bật).
 - Icon đổi sprite dồn dập (quá 3 lần trong 0,15 s — ảnh động bằng code) thì tự thôi motion đổi ảnh.
 - Pool cho damage text, sfx voice, coin bay (tối đa 24 đồng một lượt).
+- Pixel Edge: chỉ lúc khung đang hiện mới đổi material (một material mỗi canvas, Graphic con vẫn gộp batch như cũ); mỗi khung chỉ
+  ghi 3 tham số material, không dựng lại mesh. Đứng yên thì trả material cũ — không tốn gì. Shader thêm vài phép tính mỗi điểm
+  ảnh, không texture, không render ra texture riêng.
 
 ---
 

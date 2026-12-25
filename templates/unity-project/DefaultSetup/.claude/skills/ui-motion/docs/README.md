@@ -47,6 +47,8 @@ Có trong project phát triển module: **Tools/UI Motion/Dựng scene Role Sand
 4. Nút đóng popup: Button OnClick kéo tới `UIMotionPanel.Hide`.
 5. Nút **▶ Xem hiện / ▶ Xem ẩn** trên component chạy thử ngay trong Scene View, không cần Play. Lúc Play có thêm nút thử
    trên Card, ScreenFx, InputField, FlyTo, Title.
+6. Game art khối / pixel muốn popup hiện ra có viền vỡ ô vuông (lõi vẫn fade): thêm **UI Motion Pixel Edge** lên khung (Content của
+   Panel), đặt Cell theo lưới art của game, Edge = bề dày dải viền (0.15 = 15 % cạnh ngắn). Thấy ô khi Play (shader chỉ gắn lúc hiện).
 
 ## Project cũ
 
@@ -88,7 +90,12 @@ UIMotionScreenFx.Main.Hit();                                           // rung +
 coinTarget.GetComponent<UIMotionFlyTo>().FlyFrom(chestRect);           // coin bay về đích, OnArrive mỗi đồng
 UIMotionRecipes.OpenChest(chest, rewards, coinFly);                    // rung → bung → item pop → coin bay
 inputField.GetComponent<UIMotionInputField>().ShowError();             // nhập sai: rung + đỏ
+navBar.GetComponent<UIMotionTabs>().Select(i);                         // game đổi tab: indicator trượt tới tab i
 ```
+
+Thanh tab mà game quyết định tab (tab là Button, có thể bị khoá): tắt **Follow Clicks** trên UI Motion Tabs, game gọi
+`Select(i)` sau khi nhận đổi tab; gọi lúc thanh chưa bật / đang tắt cũng được. Thanh điều hướng đáy có tấm chọn lớn: quy chuẩn
+mục 4, đoạn "Thanh tab dạng tấm".
 
 Code game vẫn làm như cũ: gán `text` (Counter, Badge, Timer tự chạy), đổi `sprite` (Icon tự swap), gán `slider.value`
 (thanh tự đuổi theo), `SetActive(true)` toast (trượt vào; tự ẩn / chờ lượt / chạm để tắt là tuỳ chọn trên UIMotionToast).
