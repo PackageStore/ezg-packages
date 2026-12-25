@@ -21,6 +21,10 @@ Errors:
   HUB_START/HUB_END  an action clip starts / ends far from the hub pose (QuyChuan A-22: frame 0 of the idle of the
                      clip's set, i.e. the *_Idle clip whose name prefix the clip shares, or --hub): bones off by > 20 deg
                      on average or one bone > 90 deg; the transition jumps. Hit clips may start off the hub (hub_start)
+  ARC_KINK           the tip of a hand-held prop turns a corner while it moves at a steady speed (rigkit/arcs.py: > 35 deg
+                     between two quarter-frame steps). Measured on every clip (info.arcs); an error only on clips keyed on
+                     arcs (Clip.arc, Clip(arc_gate=True)) or with --arc-gate all: hand-keyed clips the team likes (the
+                     ExplosiveLLC two-hand sword attacks) turn such corners on fast strikes, so it is no rule for them
 Warnings: FOOT_FLOAT (declared contact but the sole is > 1.5 cm above ground), LOOP_VELOCITY,
   DROP_FAR (> 0.6 height from the body: readable, but check it against the spacing of units in the game),
   HUB_START/HUB_END above 10 deg on average or 45 deg on one bone,
@@ -43,6 +47,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
+from . import arcs as ARC
 from . import common as C
 from . import check_weights as CW
 from . import pose as P
@@ -164,6 +169,56 @@ def hub_checks(sc, rep, hub=None):
                 rep.warn(code, msg, clip=name, bone=bone)
 
 
+def held_props(arm, rigid):
+    """{bone: [meshes]} of the hand-held props: the rig spec "props", else every rigid mesh on a Prop_ bone whose parent
+    is a hand (a helmet on the head is not swung)."""
+    raw = arm.get("rk_spec")
+    try:
+        spec = json.loads(raw) if raw else None
+    except (TypeError, ValueError):
+        spec = None
+    held = {p.get("bone") for p in spec.get("props", [])} if spec is not None else None
+    out = {}
+    for ob, bone in rigid:
+        b = arm.data.bones.get(bone)
+        if b is None:
+            continue
+        if held is not None:
+            if bone not in held:
+                continue
+        elif not (bone.startswith("Prop_") and b.parent is not None and "Hand" in b.parent.name):
+            continue
+        out.setdefault(bone, []).append(ob)
+    return out
+
+
+def arc_checks(sc, act, name, f0, f1, gate, rep):
+    """ARC_KINK: the path of the tip of every hand-held prop, sampled every quarter frame (rigkit/arcs.py). The meshes
+    are left out of the depsgraph meanwhile: only the bones are needed, and 4 evaluations a frame of a skinned mesh
+    would multiply the cost of the gate."""
+    if not sc.arc_tips:
+        return
+    mods = [m for ob in sc.meshes for m in ob.modifiers if m.type == "ARMATURE" and m.show_viewport]
+    for m in mods:
+        m.show_viewport = False
+    try:
+        for bone, tip in sorted(sc.arc_tips.items()):
+            pts = ARC.sample_tip(sc.arm, bone, tip, f0, f1)
+            kinks, sharpest = ARC.path_kinks(pts, ARC.MOVING * sc.height)
+            rep.info.setdefault("arcs", {}).setdefault(name, {})[bone] = {
+                "kinks": len(kinks), "sharpest_deg": C.r(sharpest, 1), "gated": bool(gate),
+                "worst": (max(kinks, key=lambda k: k[1])[:2] if kinks else None)}
+            if gate and kinks:
+                w = max(kinks, key=lambda k: k[1])
+                rep.error("ARC_KINK", "%s: the tip of %s turns %d corners while it moves, worst %.0f deg on f%.2f "
+                          "(frames %s)" % (name, bone, len(kinks), w[1], w[0], sorted({int(k[0]) for k in kinks})),
+                          clip=name, bone=bone, frames=sorted({int(k[0]) for k in kinks}))
+    finally:
+        for m in mods:
+            m.show_viewport = True
+        bpy.context.scene.frame_set(f0)
+
+
 def character_height(arm, soft, rigid, override=None):
     """(height, where it came from): the height every tolerance scales with. --height, else the height prepare was
     given (scene rk_height), else the rest-pose extent of the skin and of every rigid part but the hand-held props:
@@ -245,6 +300,13 @@ class Scene:
         bpy.context.view_layer.update()
 
         self.motion = {}  # per clip: first / last parent-relative rotations and ranges (hub_checks)
+        # ARC_KINK: the tip of every hand-held prop (the vertex farthest from its grip), in its bone's rest space
+        self.arc_tips = {}
+        for bone, obs in held_props(arm, self.rigid).items():
+            tip = ARC.prop_tip(arm, bone, obs)
+            if tip is not None and tip.length > 0.05 * self.height:
+                self.arc_tips[bone] = tip
+        self.arc_gate = "clips"   # "clips": where the clip asks for it (Clip.arc / arc_gate), "all", "none"
 
     def evaluated(self):
         return {ob.name: C.world_coords(ob, evaluated=True) for ob in self.meshes}
@@ -534,6 +596,9 @@ def check_action(sc, act, rep, png_dir=None, frames_png=None):
             rep.warn("DROP_FAR", "%s: %s lands %.2f m from the body (at %s)" % (name, d["bone"], dist, where),
                      clip=name, bone=d["bone"])
         rep.info.setdefault("drops", {})["%s/%s" % (name, d["bone"])] = {"distance": C.r(dist, 3), "at": where}
+    if not rom:
+        gate = sc.arc_gate == "all" or (sc.arc_gate == "clips" and bool(meta.get("arc_gate", False)))
+        arc_checks(sc, act, name, f0, f1, gate, rep)
     if root_moves:
         rep.error("ROOT_MOTION", "%s: Root moves; clips are in place, code moves the character" % name, clip=name)
     for n in sorted(scale_bad):
@@ -560,11 +625,15 @@ def main(argv):
                     "(default: per clip, the *_Idle clip of its set)")
     ap.add_argument("--height", type=float, default=0.0, help="character height (m) the tolerances scale with "
                     "(default: prepare --height, else the rest-pose skin and rigid parts, hand-held props left out)")
+    ap.add_argument("--arc-gate", default="clips", choices=("clips", "all", "none"),
+                    help="ARC_KINK as an error: on clips keyed on arcs (Clip.arc / arc_gate, default), on all, on none "
+                    "(the path is measured either way: info.arcs)")
     a = ap.parse_args(argv)
     C.force_object_mode()
     arm = bpy.data.objects.get(a.armature) if a.armature else next(o for o in bpy.data.objects if o.type == "ARMATURE")
     rep = C.Report("check_anim")
     sc = Scene(arm, a.height or None)
+    sc.arc_gate = a.arc_gate
     rep.info["height_m"] = C.r(sc.height, 3)
     rep.info["height_from"] = sc.height_from
     if a.poses:

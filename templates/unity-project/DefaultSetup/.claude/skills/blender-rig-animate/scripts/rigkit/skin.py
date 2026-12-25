@@ -391,6 +391,9 @@ def skin_soft(ob, arm, sp, spec, rep):
                 W[ids] = samp([cen], W)[0]
         else:
             W[small_idx] = samp(co[small_idx], W)
+        # a lock wins over the surface below too: a loose headband tail sampled the shoulder pad under it (Chest)
+        # inside its own Head lock box, and tore away on a head twist (TEAR 6.5)
+        W = apply_locks(W, bones, co, sp.get("locks", []))
     if spec.get("symmetric", True):
         W = side_mask(W, bones, x, band)  # islands sampled across the midline must not bring the other side back
     W = limit_normalize(W, int(spec.get("max_influences", 4)), float(spec.get("min_weight", 0.02)), edges)

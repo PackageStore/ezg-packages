@@ -2,6 +2,70 @@
 
 Quy chuẩn: `GameAnimation_QuyChuan.md`. Nền lý thuyết: `GameAnimation_NguyenLy.md`.
 
+## 0.1.12 — 2026-10-01
+
+Từ lần dựng một nhân vật hạt đậu cầm đại kiếm (đuôi băng đô là mảnh rời).
+
+- `skin`: `locks` thắng cả mảnh rời. Mảnh rời (`small_islands`) được lấy mẫu weight từ bề mặt bên dưới SAU khi lock, nên
+  một mảnh nằm trong hộp lock vẫn ăn weight của bề mặt dưới nó (đuôi băng đô trong hộp Head lấy weight của giáp vai,
+  rách khi đầu xoắn: TEAR 6,5). Giờ lock áp lại sau bước mảnh rời. Mảnh rời chạm sát một vùng khác (hộp đủ thấp để
+  bắt chân mảnh thì bắt luôn vùng kia) thì tách mảnh thành object riêng và cho cứng theo một xương (`rigid`).
+- `drop`: đạo cụ rơi là vật rắn. Trọng lực đặt ở trọng tâm (trung bình đỉnh mesh), sàn đẩy lên ở điểm thấp nhất có
+  hệ số nảy và ma sát, xung lực xoay đạo cụ quanh trọng tâm (quán tính từ đám đỉnh): đầu nào chạm đất trước thì đạo cụ
+  lật đổ. Bản cũ coi đạo cụ là một điểm, chỉ nhấc điểm thấp nhất lên và giữ hướng: kiếm dài rơi mũi trước đứng cắm trên
+  sàn tới hết clip. Đứng yên (hoặc hết clip, còn 6 frame) thì lăn nốt về mặt phẳng nhất trong 6 frame (khiên tròn hết
+  đứng trên vành). Đo trên 3 nhân vật: hướng dài của đạo cụ ở frame cuối nghiêng 0–5° (trước: 11–62°).
+- `drop(gravity=, spin_damp=, settle_after=)`: vũ khí nặng. `gravity` nhân g (1,8–2,5 cùng nảy thấp, văng ít, xoay ít
+  thì rơi nặng: rơi nhanh, đập thịch, gần như không nảy; ở 1 g vũ khí to trên nhân vật hoạt hình rơi lơ lửng như đồ chơi).
+  `spin_damp` = phần xoay giữ lại MỖI FRAME chạm sàn và thêm một lần ở mỗi cú va (≥ 0,5 m/s); áp nguyên ở mọi sub-step
+  thì hãm cú lật đổ thành bò (rìu mất 20 frame mới nằm xuống), không hãm thì khiên tròn lăn trên vành vào người.
+  `settle_after` = số frame sau lần chạm sàn đầu tiên mà đạo cụ còn sát sàn thì nằm xuống mặt phẳng nhất (trong 6 frame),
+  dù đang bập bênh: đập thịch rồi nằm, không đứng trên vành 20 frame. Mặc định (0,98 / None) giữ nguyên hành vi cũ.
+- Tài liệu: `failure-catalog.md` mục A, C.
+- Kiểm: `selftest_weights` qua; Die của 3 nhân vật qua gate ở độ nảy 1.0 và độ nảy người dùng (đạo cụ chạm sàn f12–14,
+  nằm phẳng trước f22–26).
+
+## 0.1.11 — 2026-10-01
+
+Đưa ngược từ lần làm lại 6 đòn của nhân vật hạt đậu cầm kiếm + khiên lơ lửng bằng 0.1.10 (`ik="frame"`).
+
+- `pose.solve_frames`: `Clip(ik="frame")` giải tay cả clip cùng lúc. Mỗi tay một lưới swivel khuỷu (12°) × xoắn cẳng tay
+  (10°) mỗi frame, chấm điểm như `solve_arm_goal`, chọn một đường qua mọi frame (Viterbi) cực tiểu điểm + `PATH_WEIGHT` ×
+  bước giữa hai frame, rồi tinh chỉnh quanh đường đó theo thứ tự. Thay bộ giải tham lam của 0.1.10: một nhát xoay chỗ cầm
+  130° trong hai frame bỏ tay ở nhánh xấu (cổ tay xoắn 150°, giới hạn 60).
+- Frame đầu và cuối ghim vào nghiệm của key (argmin của lưới, đúng nghiệm `ik="key"` giải): clip giải từng frame khởi và
+  kết đúng tay của idle (HUB_START / END) và của blend chuyển state. Loop: frame cuối lấy nghiệm frame đầu, bỏ vòng khởi
+  động.
+- `bake` gọi `solve_frames` một lần cho cả clip; `memo` chỉ còn giữ xoắn đạo cụ không có mục tiêu tay.
+- Tài liệu: `specs.md` mục 4b, `rules.md` A27, `failure-catalog.md` mục F (bộ giải tham lam, HUB, cổ tay tay vô hình hẹp,
+  đòn gãy lại khi tăng độ nảy).
+- Kiểm: `selftest_arcs` 14, `selftest_follow` 25, `selftest_weights` qua; nhân vật đó: 6 đòn 0 chỗ gãy ở độ nảy 1.0 và ở
+  config người dùng (độ nảy nhóm đòn có trần), gate toàn bộ clip qua ở 1.0.
+
+## 0.1.10 — 2026-09-30
+
+Đưa ngược từ ba vòng làm lại đòn chặt của một nhân vật tròn cầm rìu nặng lơ lửng (người dùng: "path tạo ra bởi keyframe
+là những đường thẳng gãy ... không đúng với quy tắc Arc", "rìu nặng thì lấy đà nhiều, chặt dứt khoát rồi hồi lại lực", phải
+xem tham khảo trước). API cũ giữ nguyên, clip `ik="key"` bake y hệt (dựng lại nhân vật đó: đường rìu, gate như cũ).
+
+- Đòn trên cung, `rigkit/arcs.py`: `swing_plane`, `swing` (chỗ cầm quanh vai trên một mặt phẳng, vũ khí trên mặt phẳng
+  riêng, góc bẻ cổ tay), `arc_blend` (az / el quanh vai, vũ khí slerp, mặt lưỡi mang theo), `arc_path` (có `via`: đường
+  cong bậc 2 qua điểm điều khiển). `Clip.arc(f0, f1, path, pace)` key tay và vũ khí mọi frame trên đường đó.
+- `Clip(ik="frame")`: nội suy mục tiêu IK rồi giải mọi frame theo thứ tự, giữ gần nghiệm frame trước (swivel ≤ 24°, xoắn
+  cẳng tay ≤ 15° một frame, `pose.py` memo), loop chạy một vòng khởi động. `Clip.arc` tự bật. Pose nhận `aim_c` /
+  `front_c` (hướng đạo cụ trong khung ngực, như `reach`).
+- Gate `ARC_KINK` trong `check_anim`: đầu đạo cụ cầm tay (trên trục, xa nhất theo mesh) lấy mẫu ¼ frame, gãy > 45° khi
+  đang chạy đều tốc. Clip nào cũng được đo (`info.arcs`); lỗi chỉ ở clip có `arc` / `arc_gate=True` hoặc `--arc-gate all`.
+  Hiệu chỉnh bằng `tests/measure_arcs.py`: đòn dựng trên cung người dùng nhận 28–40°, bản bị chê 40–143°, 11 đòn kiếm
+  hai tay key tay của pack ExplosiveLLC 33–144° (0–10 chỗ gãy mỗi đòn) nên không là luật cho clip key tay.
+- Thước gai (TEAR) của `check_weights` / `check_anim` so vị trí đỉnh với lân cận, đã trừ phép quay của xương chính: một
+  nhát xoay cả thân 190° trước đọc 1,32 (rách), giờ 0,10. Không phép quay thì y như cũ; selftest weight vẫn qua / trượt đúng.
+- `review`: file tạm mang số tiến trình, chạy song song vào một thư mục không còn crash.
+- Tài liệu: quy chuẩn 7.6.12 (cung và trọng lượng của vũ khí), 5.10 luật 9–11; SKILL.md bước 0 (tham khảo trước), bước 8,
+  luật 22–23; `reference/specs.md` mục 4b, bảng API, bảng gate; `rules.md` A25–A28, nguồn [RA]; `failure-catalog.md` mục F.
+- Kiểm: `tests/selftest_arcs.py` 14 mục mới (thước, đường cung, IK từng frame: mũi đạo cụ 0 gãy, cẳng tay ≤ 15° một
+  frame, loop khớp 0,00°); `selftest_weights.py`, `selftest_follow.py` qua.
+
 ## 0.1.9 — 2026-09-30
 
 Skill `game-animation` mang theo bản chép tài liệu của module trong `docs/` (quy chuẩn, nguyên lý, phân tích pack

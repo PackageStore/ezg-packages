@@ -155,7 +155,8 @@ def sheet(setters, views, out_path, size=320, color_type="OBJECT", xray=0.0, fra
         center, extent = fixed_bounds
     center = Vector(center)
     g = ground(extent * 2.0) if show_ground else None
-    tmp = os.path.join(os.path.dirname(os.path.abspath(out_path)), TMP_PREFIX + "frame.png")
+    # one temp file per process: reviews run in parallel into one folder crashed on a shared "_rk_frame.png"
+    tmp = os.path.join(os.path.dirname(os.path.abspath(out_path)), TMP_PREFIX + "frame_%d.png" % os.getpid())
     grid = {}
     for view in views:
         if g is not None:
@@ -212,7 +213,8 @@ def video(arm, act, out_path, view="game", size=480, color_type="TEXTURE", loops
     old = (sc.frame_start, sc.frame_end, sc.render.fps, sc.render.filepath)
     sc.frame_start, sc.frame_end = f0, end
     sc.render.fps = int(meta.get("fps", sc.render.fps))
-    tmp = os.path.join(os.path.dirname(out_path), TMP_PREFIX + "video_")
+    stem = TMP_PREFIX + "video_%d_" % os.getpid()   # per process, as the sheet frames
+    tmp = os.path.join(os.path.dirname(out_path), stem)
     written = None
     try:
         sc.render.image_settings.file_format = "FFMPEG"
@@ -222,7 +224,7 @@ def video(arm, act, out_path, view="game", size=480, color_type="TEXTURE", loops
         sc.render.filepath = tmp
         bpy.ops.render.render(animation=True)
         folder = os.path.dirname(out_path)
-        made = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.startswith(TMP_PREFIX + "video_")),
+        made = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.startswith(stem)),
                       key=os.path.getmtime)
         if made:  # Blender appends the frame range to the name
             os.replace(made[-1], out_path)

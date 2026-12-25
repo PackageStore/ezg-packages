@@ -3,7 +3,8 @@
 Đọc trước khi rig một nhân vật mới. Mỗi dòng là một lỗi thật, có số đo. Mục A–D: một chibi cầm rìu và khiên (cao
 1,46 m ở cỡ game); "script tay" là lần rig nó ngày 2026-09-25 bằng script viết tay (không gate), "rigkit" là lúc làm
 lại bằng bộ công cụ này ngày 2026-09-28. Mục E: một nhân vật tròn không tay chân, kiếm và khiên lơ lửng (cao 1,46 m),
-làm bằng rigkit ngày 2026-09-30.
+làm bằng rigkit ngày 2026-09-30. Mục F: một nhân vật tròn khác, cầm rìu nặng lơ lửng (rìu 1,34 m, cao 1,46 m), đòn chặt
+làm lại ba vòng cùng ngày.
 
 ## Kết quả trên cùng một nhân vật, cùng gate
 
@@ -34,6 +35,7 @@ Attack, mũ lún sàn ở Die: mục B, C). Gate sạch chỉ nói những gì g
 | Đầu to nghiêng sang bên thì lún vào vai 3,2–3,8 cm; tay giơ lên 90° chạm đầu; đùi đưa trước 54° chạm bụng | như trên | Neck side ±15, Head side ±12, UpperArm side ≤ 60, UpperLeg flex ≤ 45 | LIMB_PENETRATION ở ROM |
 | Tay đưa ra trước thì ngực trước lật tam giác | dải blend của tay (`limb_grow` 0,05 chiều cao) kéo theo chi tiết ở ngực | `limb_grow` 0,035 | FLIP ở ROM |
 | Đếm nhầm lật tam giác ở cổ áo, thắt lưng (25 cái ngay ở READY) | đo lật bằng pháp tuyến trung bình quanh đỉnh: chi tiết mảnh vốn gập | Đo lật so với pháp tuyến rest xoay theo xương chính của tam giác | (sửa trong thước đo, selftest) |
+| TEAR khi đầu xoắn ở một mảnh rời (đuôi băng đô) nằm TRONG hộp lock của Head | mảnh rời lấy weight của bề mặt dưới nó (giáp vai, Chest) sau bước lock, đè lên lock | (sửa từ 0.1.12) lock áp lại sau bước mảnh rời; mảnh rời sát vùng khác thì tách thành object riêng, `rigid` theo một xương | TEAR |
 
 ## B. Pose
 
@@ -61,6 +63,9 @@ Attack, mũ lún sàn ở Die: mục B, C). Gate sạch chỉ nói những gì g
 | Mũ cắm vào gáy 9 cm lúc tiếp đất | `drag` (overlap) trên mũ ôm sát đầu | Phụ kiện ôm sát không lắc riêng; lắc cả đầu (`drag Head`) | PROP_PENETRATION hat |
 | Đạo cụ rơi xuống chỗ thân sắp ngã, bị thân đè | vận tốc thả cộng vận tốc tay đang hất về sau | Thả đúng lúc (khiên khi trúng đòn, mũ khi đầu chạm đất), bay ra xa chỗ ngã | PROP_PENETRATION |
 | Chạy trông như đứng nhún (bản rigkit đầu tiên, 0 lỗi gate) | chân chibi ở giới hạn nên chỉ nảy 0,8 cm, tay đánh 6° | Lực đặt vào thân trên: `wave` nén giãn lưng, ngực, đầu lệch nhau một frame, tay 15° (proportions.md) | review (mắt); LIMIT khi thử tăng nảy |
+| Kiếm rơi lúc chết cắm mũi xuống đất, đứng thẳng tới hết clip; khiên tròn đứng trên vành | `drop` coi đạo cụ là một điểm: chạm đất chỉ nhấc điểm thấp nhất lên, hướng giữ nguyên | (sửa từ 0.1.12) vật rắn: va chạm ở điểm thấp nhất tạo mô-men quanh trọng tâm (đạo cụ lật đổ), dừng thì lăn về mặt phẳng nhất | (mắt; đo hướng ở frame cuối) |
+| Vũ khí to rơi lúc chết lơ lửng, văng cao 2,2 m, nảy như đồ chơi | ở 1 g, nảy 0,25, tay đang giơ cao lúc thả | `drop(gravity=2.0, restitution=0.1, spin_damp=0.65, settle_after=6)`, thả ở độ cao tay | (mắt; đo z theo frame) |
+| Rìu chạm sàn rồi lún dần 20 frame mới nằm; hoặc khiên tròn chạm vành rồi lăn vào người | `spin_damp` thấp áp ở mọi sub-step chạm sàn (hãm cú lật); không hãm thì vật tròn lăn | (sửa từ 0.1.12) `spin_damp` tính mỗi frame + mỗi cú va; `settle_after` cho vật nặng | PROP_PENETRATION (khiên vào thân) |
 | Khiên văng 4,4 m khỏi thân lúc ngã, ảnh review cắt mất | thả ở key `impact`: tay đang đi 9,2 m/s và đạo cụ giữ nguyên vận tốc đó; khung review lấy theo frame đầu | `drop(..., inherit=0.1)`; review lấy khung theo mọi frame | DROP_FAR |
 | Idle "đúng mà chán": thân trên xoay trung bình 1,5° (đầu 6°, tay 2°), 0 lỗi gate | chỉ thở nhẹ; tay khiên nâng lên là khiên chạm vành mũ nên không dám cho tay động | Idle ≥ 8° trung bình: đầu nhìn quanh ±10°, xoắn lan từ lưng lên đầu, cổ tay đưa rìu, khiên nghiêng; tay khiên đứng gần READY | LOW_AMPLITUDE |
 | Clip hành động bắt đầu ở READY nhưng Idle f0 lệch READY (gối 10,9°) | key 0 của Idle có hông và ngực riêng; sóng có pha khác 0 | Key 0 của Idle là `{}`; action bắt đầu, kết thúc bằng `{}` trên cùng base | HUB_START, HUB_END |
@@ -77,7 +82,7 @@ Attack, mũ lún sàn ở Die: mục B, C). Gate sạch chỉ nói những gì g
 | Ảnh review xỉn màu | view transform AgX | Workbench + Standard |
 | (Nhân vật mục E) verify_fbx báo DEVIATION 1,2 m ở clip Die (prop rơi xa tay), trong Unity clip lệch nguồn chỉ 5–11 mm (nén Optimal) | importer FBX của Blender nối (use_connect) con duy nhất vào đuôi xương cha (prop dưới bàn tay), xương đã nối bỏ qua location; Unity không có "nối", luôn chơi đủ TRS | verify_fbx gỡ nối mọi xương sau import rồi mới đo (rigkit làm sẵn); vẫn bắt lỗi thật (key lệch 5 cm báo 0,050 m) |
 | (Nhân vật mục E) mọi ngưỡng theo chiều cao chặt gấp đôi: khiên lệch dưới sàn 1,5–2,5 cm báo lỗi (ngưỡng 2% còn 14 mm), Die báo DROP_FAR ở 0,57–0,66 m | check_anim lấy chiều cao từ da mềm; da mềm của nhân vật này chỉ là cái áo (0,72 m trên 1,46 m) | Chiều cao = `prepare --height` (lưu trong file), không có thì lấy tư thế nghỉ của da mềm cộng mọi phần cứng trừ vũ khí / khiên cầm tay (mặt, mũ tính vào); `--height` để ghi đè; báo cáo ghi `height_m` |
-| `review` chạy song song vào cùng thư mục thì crash | các lượt dùng chung file tạm `_rk_frame.png` | Chạy lần lượt, hoặc mỗi lượt một thư mục `--out` riêng |
+| `review` chạy song song vào cùng thư mục thì crash | các lượt dùng chung file tạm `_rk_frame.png` | (sửa từ 0.1.10: file tạm mang số tiến trình) |
 | Ngưỡng pose trung tâm lấy theo ghi chép (lệch 0–3°) đánh lỗi chính pack mà team khen | ghi chép đo khác thước (trung bình, bộ xương khác); đo lại bằng thước của gate: pack lệch trung bình 2,5–9,2°, xương tệ nhất 15–42,5° | Hiệu chỉnh ngưỡng bằng `scripts/tests/measure_clips.py` (cùng thước với gate) trên clip team khen và clip team chê (HUB lỗi ở trung bình > 20° hoặc một xương > 90°) |
 
 ## E. Theo đà (lò xo) và vật cứng (nhân vật tròn, vũ khí lơ lửng)
@@ -91,3 +96,26 @@ Attack, mũ lún sàn ở Die: mục B, C). Gate sạch chỉ nói những gì g
 | Lò xo nén áo thêm, áo phình vào mặt | lò xo trên kênh ảo (mức nén) đẩy quá giá trị key | `room` nhỏ cho kênh ảo, hạ gain ở clip đó | PROP_PENETRATION (tỉ lệ điểm > 4%) |
 | Khiên, kiếm cắm sàn 5,9–10,6 cm (lò xo đẩy xuống), không gate nào báo | GROUND chỉ đo da mềm; kiếm, khiên, mũ, mặt là mesh cứng | Gate cho mesh cứng: lệch dưới sàn > 2% chiều cao là lỗi (chạm sàn được, xuyên thì không) | PROP_UNDER_FLOOR |
 | Lò xo mạnh dần: gain 1,0 qua gate, 1,2 trượt 3 lỗi, 1,5 trượt 9 lỗi | lò xo đẩy vật vào người, vào sàn | Tăng dần và chạy gate sau mỗi nấc; gate phải bắt được khi quá tay | PROP_UNDER_FLOOR, PROP_PENETRATION |
+
+## F. Đòn vũ khí nặng: cung, trọng lượng, tay giải từng frame (nhân vật tròn cầm rìu)
+
+| Triệu chứng | Nguyên nhân | Luật | Gate |
+|---|---|---|---|
+| "Impact quá nhẹ": cú chặt giống đòn đánh thường | inbetween giữa đỉnh lấy đà và chỗ chạm tự chia đôi (tiếp tuyến đặt f giữa ở 37–49 %) | Giữ đỉnh, xuống trong 2–3 frame, không inbetween chia đôi (quy chuẩn 7.6.5) | POP (cho qua trong cửa sổ chém của gate riêng) |
+| "Không tìm hiểu feel chặt gỗ trước khi làm": rìu nặng mà vung như que | không xem tham khảo người dùng đã chỉ; nhịp 15 frame không chứa nổi trọng lượng | Xem tham khảo trước, ghi nhịp ra giây: rìu nặng = lấy đà lớn, treo ở đỉnh (moving hold), chém một cung, sức nặng kéo thân gập tiếp sau chạm, hồi lực chậm; cần thì xin chu kỳ dài hơn (ở đây 0,5 → 1,0 s) | review (mắt, video) |
+| "Path tạo ra bởi keyframe là những đường thẳng gãy, sai nguyên tắc Arc": đường đầu rìu gãy 36–101° ở mỗi key | IK giải một lần mỗi key, giữa key nội suy góc FK: tay và rìu xoay khác chiều thì đầu rìu cắt dây cung rồi gãy ở key | Thiết kế đường bằng cung (mặt phẳng vung của tay và của rìu, `arcs.swing`), key tay + rìu mọi frame trên đường đó (`Clip.arc`, `ik="frame"`) | ARC_KINK (clip có `arc`) |
+| Đường về vai gắt 35–40° ở chỗ hạ rìu xuống vai | nội suy qua 3 điểm neo thưa trên cung lại cắt dây cung; đi 75 % đường ở f25 thì phần cuối phải cuộn gắt | Key mọi frame trên cung, nhịp riêng (`pace`: 0,3 / 0,7 / 0,94); vồng sin² thay sin (sin rơi nhanh nhất ở cuối); cho chỗ cầm đi trước rìu thì tệ hơn (42–44°) | ARC_KINK |
+| Đường về cắt qua tóc 11 cm (chém ngang, rìu cắm bên phải) | đi thẳng từ chỗ cắm về vai | Đường cong bậc 2 qua một tư thế điều khiển ra bên trái (`arc_path(..., via=)`); hai đoạn p → via → q thì gãy ở via | PROP_PENETRATION, ARC_KINK |
+| Cẳng tay giật 41° trong một frame (xoắn +20 → -20) | giải tay từng frame độc lập: bộ dò chọn nhánh nghiệm khác | Giải theo thứ tự, giữ gần nghiệm frame trước (xoắn ≤ 15°, swivel ≤ 24° một frame: `pose.py` memo) | POP |
+| Cổ tay xoắn 150° (giới hạn 60), cánh tay kẹt nhánh xấu suốt đòn (0.1.10, giải tham lam theo thứ tự) | nhát xoay chỗ cầm 130° trong hai frame: frame trước không nhìn trước, bám nhánh cũ tới khi hết đường | (sửa từ 0.1.11) `solve_frames`: một đường Viterbi qua lưới swivel × xoắn mọi frame | LIMIT, POP |
+| Clip giải từng frame lệch tay idle 20–120° ở frame đầu / cuối | đường nghiệm chọn nhánh khác nghiệm của key (idle giải theo key) | (từ 0.1.11) frame đầu và cuối ghim vào nghiệm của key | HUB_START / HUB_END |
+| POP ở cổ tay ngay sau khi chuyển sang giải từng frame (nhân vật tay vô hình) | giới hạn cổ tay hẹp (flex / side ±60) ép đường nghiệm nhảy nhánh | Tay vô hình không deform: nới giới hạn cổ tay (flex ±110, side ±90, twist ±180) trong rig spec và rk_meta của .blend | POP, LIMIT |
+| Đòn trên cung sạch ở độ nảy 1.0, gãy lại hết khi người dùng tăng độ nảy (lò xo vũ khí ×8, nén ×3,5: gãy tới 169°, kiếm cắm sàn 40 cm) | lò xo theo đà và nén tăng theo hệ số; đường đã thiết kế chỉ chịu được gần mức lúc dựng | Nhóm đòn đánh nhận độ nảy có trần trên hệ số hiệu dụng (lò xo, nhịp, độ tắt ≤ 1, nén ≤ 1,25, hop ≤ 1); dưới trần áp nguyên. Gate đòn ở cả 1.0 lẫn config của người dùng | ARC_KINK, PROP_UNDER_FLOOR |
+| Cổ tay vượt ±170° sau khi kìm tốc xoắn cẳng tay | cẳng tay không theo kịp, bàn tay gánh phần xoắn còn lại của vũ khí | Tay vô hình (không deform): cổ tay xoắn ±180 trong rig spec | LIMIT |
+| TEAR khi cả thân quay 190° (nhát xoay vòng), mesh không hề rách | thước gai đo độ dời của đỉnh so với trung bình độ dời lân cận: phép quay cứng nhân chỗ lồi (râu, tóc) với (R − I), gần 2 lần ở 180° | (sửa từ 0.1.10) so vị trí đỉnh so với lân cận lúc này với cùng số đo lúc nghỉ đã xoay theo xương chính của đỉnh: nhát xoay đọc 0,10 thay vì 1,32 | TEAR |
+| Bounds của SkinnedMeshRenderer không bao đường rìu mới (lệch 24 cm) | clip mới vung rộng hơn clip cũ | Tính lại bounds sau mỗi lần đổi clip: mọi frame mọi clip + 5 cm | (Unity) |
+
+Hiệu chỉnh ARC_KINK (`tests/measure_arcs.py`, 2026-09-30): cú chặt dựng trên cung mà người dùng nhận rẽ gắt nhất 28–40°
+(đầu rìu trên trục cán); bản người dùng chê 40–143°; 11 đòn kiếm hai tay key tay của pack ExplosiveLLC (team khen) rẽ
+33–144° ở cú chém nhanh, 0–10 chỗ gãy mỗi đòn. Nên ARC_KINK chỉ là lỗi ở clip dựng trên cung (ngưỡng 45°), không là
+luật cho clip key tay; mọi clip vẫn được đo (`info.arcs`).

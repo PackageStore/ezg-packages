@@ -18,6 +18,10 @@ Các nguồn, ghi ký hiệu ở cuối mỗi luật:
   state mượt.
 - **[RB]** Bài học khi làm một nhân vật tròn không tay chân, kiếm và khiên lơ lửng, bằng rigkit, 2026-09-30 (người
   dùng: "follow through đang quá nhẹ"); chi tiết trong `failure-catalog.md` mục E.
+- **[RA]** Bài học khi làm lại ba vòng đòn chặt của một nhân vật tròn cầm rìu nặng lơ lửng, 2026-09-30 (người dùng:
+  "path tạo ra bởi keyframe là những đường thẳng gãy ... không đúng với quy tắc Arc", "rìu có trọng lượng nặng thì lấy
+  đà nhiều, sau chặt dứt khoát rồi hồi lại lực", phải xem tham khảo trước); đo bằng `tests/measure_arcs.py` trên clip đó
+  và trên 11 đòn kiếm hai tay của pack ExplosiveLLC; chi tiết trong `failure-catalog.md` mục F.
 
 ## 1. Rig
 
@@ -95,6 +99,10 @@ Các nguồn, ghi ký hiệu ở cuối mỗi luật:
 | A22 | Theo đà sau cú dừng gắt: phần lỏng đi tiếp, vọt quá rồi lắng trong vài nhịp nhỏ dần (lò xo tắt dần), không chỉ trễ một frame rồi dừng theo. Phần xa hơn thì lỏng hơn, chậm hơn (ngực → đầu, tay → vũ khí) để cú dừng lăn dọc cơ thể. rigkit: `spring`, `spring_channel` | [Q 2] [Q 7.6.9] [RB] |
 | A23 | Vật cầm, vật lơ lửng theo đà bằng một lò xo trên hướng của chính vật (armature space), không lò xo từng khớp của tay IK; góc lò xo có trần mềm, khớp có giới hạn mềm; ghi ngược bằng hiệu góc trước / sau khi xoay | [RB] |
 | A24 | Vật cứng (vũ khí, khiên, mũ, mặt) được chạm sàn, không được xuyên sàn: đo bằng gate riêng, GROUND chỉ đo da mềm | [RB] [RK] |
+| A25 | Xem tham khảo trước khi key và ghi nhịp của nó ra giây / frame; trọng lượng quyết định nhịp: vũ khí nặng lấy đà lớn, treo ở đỉnh, chém một cung trong 2–3 frame, sức nặng kéo thân theo sau chạm, hồi lực chậm. Chu kỳ gameplay không chứa nổi thì xin đổi chu kỳ | [RA] [Q 7.6.5] [Q 7.6.12] |
+| A26 | Đòn vung vũ khí: thiết kế đường bằng cung (chỗ cầm quanh vai trên một mặt phẳng, vũ khí trên mặt phẳng riêng với góc bẻ cổ tay, đường về khác đường đi), key tay và vũ khí mọi frame trên đường đó (`Clip.arc`); IK một lần mỗi key + FK nội suy thì đầu vũ khí dài cắt dây cung giữa key. Đường phải uốn vòng qua thân thì dùng điểm điều khiển, không nối hai đoạn | [RA] [Q 7.1.5] [Q 7.6.12] |
+| A27 | Giải IK từng frame thì giải cả clip cùng lúc: một đường nghiệm qua mọi frame (swivel khuỷu, xoắn cẳng tay có giá bước), frame đầu và cuối ghim vào nghiệm của key: mỗi frame giải riêng thì tay nhảy sang nhánh nghiệm khác (POP 41°), giải tham lam theo thứ tự thì kẹt ở nhánh xấu (cổ tay 150°), không ghim thì clip lệch tay idle (HUB) | [RA] |
+| A28 | Thước của gate phải bất biến với phép quay cứng (rách da đo trên hình cục bộ đã trừ phép quay của xương chính) và được hiệu chỉnh trên clip team khen: ARC_KINK chỉ là lỗi ở clip dựng trên cung, vì pack key tay cũng gãy góc ở cú chém nhanh | [RA] [E] [T] |
 
 ## 5. Xuất và Unity
 

@@ -1,6 +1,6 @@
 # Quy chuẩn Rigging và Animation (2D, 3D)
 
-Phiên bản 0.1.9 (nháp) · 2026-09-30 · Module có tool đổi tên xương Mixamo (5.9) và rigkit (5.10); còn lại quy chuẩn đi trước, tool và
+Phiên bản 0.1.12 (nháp) · 2026-10-01 · Module có tool đổi tên xương Mixamo (5.9) và rigkit (5.10); còn lại quy chuẩn đi trước, tool và
 gate làm sau (như UI Motion). 0.1.1 thêm những gì học được khi mổ pack ExplosiveLLC (`GameAnimation_PackExplosiveLLC.md`):
 bố cục Animator Controller, layer và state chờ, root motion, event, IK tay, dùng pack animation mua sẵn (8.8). 0.1.2: nguồn
 2D là file `.psd`, không dùng `.psb`; file `.psd` phải chọn PSD Importer (6.2). 0.1.3: rig, skin, pose, animate bằng Blender
@@ -13,7 +13,11 @@ module và hai skill (`game-animation`, `blender-rig-animate`, nằm trong `Skil
 của game nào; điều riêng của một game nằm trong file của game đó (brief 9.2, spec rigkit của từng nhân vật, 5.10).
 0.1.7: rigkit có lò xo theo đà (follow-through, 7.6.9), gate vật cứng xuyên sàn, verify_fbx đo đúng đạo cụ rời tay (5.10).
 0.1.8: gate của rigkit lấy chiều cao nhân vật đúng khi da mềm không phủ cả người (5.10). 0.1.9: skill `game-animation`
-mang bản chép quy chuẩn này (`docs/`), cài skill một mình vẫn đọc được luật, không cần cài module.
+mang bản chép quy chuẩn này (`docs/`), cài skill một mình vẫn đọc được luật, không cần cài module. 0.1.10: cung và trọng
+lượng của vũ khí (7.6.12); rigkit dựng đòn trên cung, giải tay từng frame không nhảy nghiệm, đo đường vũ khí, thước rách
+da không đọc nhầm khi cả thân quay (5.10). 0.1.11: rigkit giải tay cả clip cùng lúc (một đường nghiệm, đầu và cuối
+ghim vào nghiệm của key), đòn đánh gate ở cả độ nảy 1.0 lẫn config người dùng (5.10). 0.1.12: đạo cụ rơi trong rigkit là
+vật rắn (lật đổ rồi nằm phẳng), lock weight thắng cả mảnh rời (5.10).
 Áp dụng cho animation trong thế giới game (nhân vật, quái, vật thể, xe), cả 2D và 3D, trên Unity 6000.3, URP. UI không
 thuộc tài liệu này: UI dùng module UI Motion (`UIMotion_QuyChuan.md`).
 
@@ -658,7 +662,7 @@ nguồn: mỗi bước đọc một file, ghi file mới.
 | Rig | `rig --spec rig.json` | tên và cây 5.2, cặp trái phải, mirror, khớp nằm trong mesh, roll theo hướng gập |
 | Skin | `skin --spec skin.json`, `check_weights --stress` | 5.3; gập từng khớp tới 70% giới hạn, đo rách, bẹp, lật tam giác |
 | ROM | `rom`, `check_anim` | 5.3.5; mọi khớp tới 90% giới hạn của nó; lỗi thì hạ giới hạn |
-| Pose, clip | `check_anim --poses`, `anim --clips`, `check_anim` | giới hạn khớp, lún đất (da mềm), vật cứng xuyên sàn (vũ khí, khiên, mũ, mặt: chạm được, xuyên thì không), trượt chân, đạo cụ xuyên người và xuyên nhau, tay chân xuyên thân, rách da, loop hở, giật, `Root` dời (7.2), scale xiên, đạo cụ rơi quá xa, pose trung tâm, biên độ |
+| Pose, clip | `check_anim --poses`, `anim --clips`, `check_anim` | giới hạn khớp, lún đất (da mềm), vật cứng xuyên sàn (vũ khí, khiên, mũ, mặt: chạm được, xuyên thì không), trượt chân, đạo cụ xuyên người và xuyên nhau, tay chân xuyên thân, rách da, loop hở, giật, `Root` dời (7.2), scale xiên, đạo cụ rơi quá xa, pose trung tâm, biên độ, đường của vũ khí cầm tay gãy góc (clip dựng trên cung; clip nào cũng được đo) |
 | Duyệt | `review --video` | không phải gate: ảnh và video ở camera game để duyệt bằng mắt (9.3) |
 | Xuất | `export`, `verify_fbx` | 5.7; một SkinnedMeshRenderer, không xương `_end`, lệch ≤ 2 mm sau vòng xuất–nhập (đo sau khi gỡ nối xương: Unity không có "nối", đạo cụ rời tay không đọc lệch); event ra `<fbx>.events.json` (7.4) |
 
@@ -689,6 +693,17 @@ Thêm từ một nhân vật tròn không tay chân, kiếm và khiên lơ lửn
    pose trung tâm và khung chạm đúng key.
 8. Vật cứng (vũ khí, khiên, mũ, mặt) được chạm sàn, không được xuyên sàn: gate riêng, vì gate lún đất chỉ đo da mềm. Gate
    này bắt được rìu cắm sàn 25 cm ở một clip đòn đánh đã "0 lỗi" từ trước.
+
+Thêm từ đòn chặt của một nhân vật tròn cầm rìu nặng lơ lửng (2026-09-30, làm lại ba vòng; `failure-catalog.md` mục F):
+
+9. Tay giải IK một lần mỗi key rồi nội suy góc FK thì từng khớp đi cung, nhưng đầu vũ khí dài cắt dây cung giữa hai key
+   khi tay và vũ khí xoay khác chiều: người dùng thấy "những đường thẳng gãy". Đòn vung dựng đường trước bằng cung (chỗ
+   cầm quanh vai, vũ khí trên mặt phẳng vung riêng), rồi key tay và vũ khí mọi frame trên đường đó, giải IK từng frame theo
+   thứ tự, giữ gần nghiệm frame trước (cẳng tay từng lật +20° → -20° trong một frame khi mỗi frame giải riêng).
+10. Đường vũ khí đo được: đầu vũ khí lấy mẫu ¼ frame, gãy > 45° khi đang chạy đều tốc là lỗi ở clip dựng trên cung. Không là
+    luật cho clip key tay: 11 đòn kiếm hai tay của pack ExplosiveLLC (team khen) gãy 33–144° ở cú chém nhanh.
+11. Thước rách da so vị trí đỉnh với lân cận, đã trừ phép quay của xương chính: một nhát xoay cả thân 190° trước đọc
+    như rách (1,32), mesh không hề rách (0,10).
 
 ---
 
@@ -998,6 +1013,13 @@ cần.
     người chơi thì không (3.2).
 11. **Rung (stagger).** Rung, run, cười, khóc: làm chuyển động bình thường rồi phát các hình theo thứ tự xáo. Dãy đều 1…9 phát
     1, 3, 2, 4, 3, 5… (Williams); rung tắt dần về giữa: 1, 17, 2, 16, 3, 15… tới 9. Biên độ tăng rồi tắt, không lắc đều như máy.
+12. **Cung và trọng lượng của vũ khí.** Đầu vũ khí đi trên cung, cả lúc lấy đà, lúc chém lẫn lúc về; đường về khác đường đi
+    (7.1.5). Soi bằng motion path / trail (9.3): đoạn thẳng nối nhau bằng góc gãy là cung chưa được làm. Trọng lượng quyết định
+    nhịp, và phải tìm tham khảo trước khi key (9.2): vũ khí nặng lấy đà lớn, treo ở đỉnh (moving hold, vẫn trôi tiếp), chém một
+    cung trong 2–3 frame (mục 5), sức nặng kéo thân đi tiếp sau chạm, hồi lực chậm; vũ khí nhẹ lấy đà nhanh, ít treo. Ví dụ đã
+    làm: một rìu nặng gần bằng người, chu kỳ 1,0 s (30 frame): gom f3, lấy đà tới đỉnh f10, treo tới f13, chém f13–f15, thân gập
+    theo tới f18, rút rìu f19, đặt lại lên vai theo cung khác tới f30. Chu kỳ gameplay không chứa nổi nhịp đó thì xin đổi chu kỳ,
+    đừng nén đòn: bản 15 frame bị chê "impact quá nhẹ".
     2D frame-by-frame dùng lại hình có sẵn; 3D và code lấy làm mẫu cho rung lúc hitstop (7.5).
 12. **Whip.** Đầu roi, đuôi, dây, áo choàng bật thẳng trong 1 frame, có 1 frame ngay trước để dẫn mắt, thả lỏng ở frame sau. Sóng
     (wave) là whip không có cú bật: ease ở hai đầu.

@@ -23,7 +23,7 @@ ngay "pose kỳ quặc, weight sai tùm lum" (`reference/failure-catalog.md`).
 | Blender | `blender.exe` 4.2+ (đã chạy trên 4.5 LTS). Tìm: biến môi trường `BLENDER`, `where blender`, `C:/Program Files/Blender Foundation/*`, `<thư viện Steam>/steamapps/common/Blender`; không thấy thì hỏi người dùng |
 | Runner | `scripts/rk.py`: mỗi bước một lệnh `blender -b <file> --factory-startup --python-exit-code 1 --python scripts/rk.py -- <bước> ...`, exit 1 khi gate lỗi |
 | Thư viện | `scripts/rigkit/` (numpy + mathutils, không cần cài gì) |
-| Tự kiểm | `scripts/tests/selftest_weights.py`: weight tốt phải qua, weight hỏng phải trượt (chạy khi sửa rigkit). `scripts/tests/selftest_follow.py`: lò xo theo đà (toán và bake trên rig thử tự dựng). `scripts/tests/measure_clips.py`: đo biên độ và pose trung tâm của clip bất kỳ (FBX của pack, .blend) bằng thước của gate, để hiệu chỉnh ngưỡng |
+| Tự kiểm | `scripts/tests/selftest_weights.py`: weight tốt phải qua, weight hỏng phải trượt (chạy khi sửa rigkit). `scripts/tests/selftest_follow.py`: lò xo theo đà (toán và bake trên rig thử tự dựng). `scripts/tests/selftest_arcs.py`: thước cung, đường cung, tay giải từng frame không nhảy nghiệm. `scripts/tests/measure_clips.py`: đo biên độ và pose trung tâm của clip bất kỳ (FBX của pack, .blend) bằng thước của gate, để hiệu chỉnh ngưỡng. `scripts/tests/measure_arcs.py`: đo đường của vũ khí cầm tay (clip .blend, hoặc pack có vũ khí hai tay tách rời) bằng thước ARC_KINK |
 | File của nhân vật | rig spec, skin spec, key pose, clip, `run.sh` chạy cả chuỗi: dữ liệu của project, để trong project game (mục dưới). Lỗi đã gặp và spec đã chỉnh vì gate nào, trên một chibi cầm rìu và khiên: `reference/failure-catalog.md` |
 | Luật và nguồn | `reference/rules.md` (manual Blender, video, quy chuẩn) · `reference/failure-catalog.md` (lỗi đã gặp) |
 | Định dạng spec | `reference/specs.md` · Tỉ lệ chibi, ngắn chân: `reference/proportions.md` · API Blender 4.x: `reference/blender-notes.md` |
@@ -52,6 +52,10 @@ lại (`measure`, `reference/proportions.md`). Bài học chung rút ra (lỗi m
 **0. Khảo sát.** Model nằm đâu, định dạng gì; project đích dùng tên xương nào (quy chuẩn 5.2 hay Mixamo, xem
 Avatar Mask, controller, code tìm xương theo tên); nhân vật khác trong game cao bao nhiêu (scale); danh sách clip và
 mood của game (quy chuẩn 2.1, 3.x, frame data). Hỏi người dùng khi không suy ra được; ghi vào brief (quy chuẩn 9.2).
+**Tham khảo trước khi key**: mở clip tham khảo người dùng đã chỉ (hoặc tìm một clip cùng hành động, cùng loại vũ khí),
+ghi nhịp của nó ra giây và frame (lấy đà bao lâu, treo ở đỉnh bao lâu, chém mấy frame, sau chạm thân làm gì, hồi bao lâu)
+vào brief, rồi mới viết pose. Trọng lượng vũ khí quyết định nhịp (luật 22); chu kỳ gameplay không chứa nổi nhịp đó thì
+hỏi người dùng đổi chu kỳ, đừng nén đòn.
 
 **1. inspect** — `-- inspect --out inspect.json`. Đọc: số mảnh rời (mắt, nút là mảnh nhỏ), cạnh hở, đỉnh trùng,
 độ đối xứng, scale chưa apply, chiều cao. Model AI (Tripo, Meshy) thường có mảnh rời và lỗ: bình thường, bước skin
@@ -102,7 +106,10 @@ cứng như vũ khí, khiên, mũ, mặt: PROP_UNDER_FLOOR, chạm sàn được
 không đều trên xương có con, đạo cụ rơi quá xa thân (DROP_FAR), pose đầu / cuối lệch pose trung tâm (HUB_START,
 HUB_END: frame 0 của Idle), biên độ quá nhỏ (LOW_AMPLITUDE). Hai gate sau hiệu chỉnh trên pack ExplosiveLLC (team
 khen mượt) và một bộ clip chibi sinh bằng code (team chê "chán, tệ"), đo bằng `scripts/tests/measure_clips.py`: pack qua sạch; idle chibi
-bị chê (~5°) ra cảnh báo, đòn lệch 35° ra lỗi.
+bị chê (~5°) ra cảnh báo, đòn lệch 35° ra lỗi. Đòn vung vũ khí: dựng đường trên cung (`rigkit/arcs.py`, specs.md mục
+4b) và key bằng `clip.arc(...)`: tay, vũ khí giải IK mọi frame theo thứ tự (`ik="frame"`), clip đó bật gate ARC_KINK
+(đầu vũ khí gãy góc khi đang chạy). Mọi clip đều được đo đường vũ khí vào `info.arcs` (xem số gắt nhất kể cả khi không
+gate); clip key thưa theo kiểu cũ (`ik="key"`) thì đầu vũ khí dài cắt dây cung giữa các key.
 
 **9. Review** — `-- review --action A --frames ... --views front34,side,game --textured --trail Prop_Axe --out r.png
 --video r.mp4 --video-view front34`. Duyệt như mục 9.3 quy chuẩn: silhouette ở camera game, đường cung (trail),
@@ -158,9 +165,16 @@ nối con duy nhất vào đuôi xương cha và bỏ qua location của nó (pr
     giật. Hit được lệch frame đầu (`hub_start=False`, quy chuẩn A-22); Die kết thúc chỗ khác (`hub_end=False`).
 21. Idle phải sống: xương thân trên xoay trung bình ≥ 8° (pack 15–16°); đòn ≥ 20°. Code sinh clip dễ ra "đúng mà
     chán": đo biên độ trước khi gửi.
+22. Trọng lượng quyết định nhịp: vũ khí nặng lấy đà lớn, treo ở đỉnh (moving hold, vẫn trôi tiếp), chém **một** cung
+    trong 2–3 frame không inbetween chia đôi, sức nặng kéo thân gập tiếp sau chạm, hồi lực chậm; vũ khí nhẹ lấy đà nhanh,
+    ít treo. Không xem tham khảo trước là đoán nhịp (bước 0).
+23. Vũ khí đi trên cung (quy chuẩn 7.6): thiết kế đường trước (chỗ cầm quanh vai trên một mặt phẳng, vũ khí trên mặt
+    phẳng riêng với góc bẻ cổ tay, đường về khác đường đi — 7.1.5), rồi key mọi frame trên đường đó (`clip.arc`).
+    Đường về phải uốn vòng qua thân thì dùng điểm điều khiển (`arc_path(..., via=)`), không nối hai đoạn gãy ở giữa.
 
 ## Báo cáo cho người dùng
 
-Gửi: bảng gate trước / sau (số lỗi theo mã), ảnh review và video mỗi clip, đường dẫn file. Không gọi là xong khi còn lỗi;
+Gửi: bảng gate trước / sau (số lỗi theo mã), ảnh review và video mỗi clip (đòn vũ khí: kèm `--trail` của vũ khí và số
+rẽ gắt nhất của `info.arcs`), đường dẫn file. Không gọi là xong khi còn lỗi;
 cảnh báo còn lại (ví dụ `IK_REACH` vài frame lúc ngã) phải nói rõ và vì sao chấp nhận. Chép vào project Unity chỉ khi
 người dùng đồng ý; import theo quy chuẩn 8.1 (Generic, Root node None, Optimal 0,5°).

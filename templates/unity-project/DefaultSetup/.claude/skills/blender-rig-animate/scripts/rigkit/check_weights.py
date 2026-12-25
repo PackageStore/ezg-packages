@@ -225,29 +225,41 @@ class MeshTopo:
             if self.bones:
                 Wt = W[:, keep][t].sum(1)
                 self.tri_bone = np.argmax(Wt, 1)
+                self.vert_bone = np.argmax(W[:, keep], 1)
                 self.rest_inv = [np.array(arm.data.bones[b].matrix_local.to_3x3().inverted()) for b in self.bones]
         self.n0u = self.n0 / np.maximum(np.linalg.norm(self.n0, axis=1, keepdims=True), 1e-12)
+        # rest "shape" of every vertex: where it sits relative to the mean of its neighbours (spike, deform_metrics)
+        S = np.zeros_like(self.rest)
+        np.add.at(S, a, self.rest[b])
+        np.add.at(S, b, self.rest[a])
+        self.lap0 = self.rest - S / self.deg[:, None]
 
 
 def deform_metrics(topo, co, moving=None):
-    """spike: |displacement - mean displacement of the neighbours| / local edge length (a vertex that follows the
-    wrong bone moves unlike its neighbours); collapse: triangles whose area drops below 15%; flip: triangles whose
-    normal turns more than 120 degrees away from its neighbours' average motion."""
-    d = co - topo.rest
-    S = np.zeros_like(d)
-    np.add.at(S, topo.a, d[topo.b])
-    np.add.at(S, topo.b, d[topo.a])
-    spike = np.linalg.norm(d - S / topo.deg[:, None], axis=1) / topo.edge_len
+    """spike: how far a vertex leaves the place its neighbours give it, / local edge length (a vertex that follows the
+    wrong bone moves unlike its neighbours): its offset from the mean of its neighbours now, against the same offset at
+    rest turned by its dominant bone. (Measured as displacement minus the neighbours' mean displacement, i.e. that
+    offset NOT turned, a rigid turn of the whole body read as a tear: 1.40 on a body turned 190 deg, 0.15 once the turn
+    was undone.) collapse: triangles whose area drops below 15%; flip: triangles whose normal turns more than 120
+    degrees away from its neighbours' average motion."""
+    R = None
+    if topo.tri_bone is not None and topo.arm is not None:
+        pb = topo.arm.pose.bones
+        R = np.stack([np.array(pb[b].matrix.to_3x3()) @ inv for b, inv in zip(topo.bones, topo.rest_inv)])
+    S = np.zeros_like(co)
+    np.add.at(S, topo.a, co[topo.b])
+    np.add.at(S, topo.b, co[topo.a])
+    lap = co - S / topo.deg[:, None]
+    lap0 = np.einsum("vij,vj->vi", R[topo.vert_bone], topo.lap0) if R is not None else topo.lap0
+    spike = np.linalg.norm(lap - lap0, axis=1) / topo.edge_len
     t = topo.tris
     n1 = np.cross(co[t[:, 1]] - co[t[:, 0]], co[t[:, 2]] - co[t[:, 0]])
     A1 = np.linalg.norm(n1, axis=1) * 0.5
     ratio = A1 / np.maximum(topo.A0, 1e-12)
     collapse = topo.big & (ratio < 0.15)
     n1u = n1 / np.maximum(np.linalg.norm(n1, axis=1, keepdims=True), 1e-12)
-    if topo.tri_bone is not None and topo.arm is not None:
+    if R is not None:
         # expected normal = rest normal turned by the triangle's dominant bone; flipped = turned > ~110 deg from it
-        pb = topo.arm.pose.bones
-        R = np.stack([np.array(pb[b].matrix.to_3x3()) @ inv for b, inv in zip(topo.bones, topo.rest_inv)])
         exp = np.einsum("tij,tj->ti", R[topo.tri_bone], topo.n0u)
         cosang = np.einsum("ij,ij->i", n1u, exp)
         flip = topo.big & (cosang < -0.35)

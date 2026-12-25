@@ -9,8 +9,15 @@ A pose is a dict. Every entry is optional; what is not given stays at rest.
       position (0,0,0 = foot planted where it stands in the rest pose). The foot stays flat on the ground unless
       roll is given (positive = toes up). The knee points where the foot points (+ optional "knee" nudge).
   "arm_L":      {"target": [x, y, z] | "offset": [dx, dy, dz], "elbow": [dx, dy, dz]}  optional arm IK (wrist)
+  "arm_L":      {"reach": [azimuth, elevation, extension]}   the wrist round the shoulder, in the frame of the chest
+  "Prop_Axe":   {"aim": [x, y, z], "front": [x, y, z]}        a held prop's axis and front, armature space
+                {"aim_c": [x, y, z], "front_c": [x, y, z]}    the same in the frame of the chest (as "reach"): a carried
+                                                               weapon turns and leans with the body (rigkit/arcs.py)
 Angles are degrees. Signs: flex > 0 = natural flexion; side > 0 = away from the body (arms up, legs apart)
 or leaning to the character's right for spine/head; see skeleton.py.
+Frames solved in order (Clip(ik="frame")) pass a `memo` dict: the elbow swivel and the forearm twist of each frame stay
+near those of the frame before (ARM_TWIST_RATE, SWIVEL_RATE), so the arm cannot jump to the other solution between two
+frames (on a floating axe the forearm twist went +20 -> -20 deg in one frame, a 41 deg pop).
 """
 import math
 
@@ -22,14 +29,50 @@ from . import skeleton as SK
 LEG_CHAINS = {"L": ("UpperLeg_L", "LowerLeg_L", "Foot_L", "Toes_L"), "R": ("UpperLeg_R", "LowerLeg_R", "Foot_R", "Toes_R")}
 ARM_CHAINS = {"L": ("UpperArm_L", "LowerArm_L", "Hand_L"), "R": ("UpperArm_R", "LowerArm_R", "Hand_R")}
 ANAT_KEYS = ("flex", "side", "twist")
+AIM_KEYS = ("aim", "front", "aim_c", "front_c")
+ARM_TWIST_RATE = 15.0   # deg a frame: the most a forearm twist changes between frames solved in order
+SWIVEL_RATE = 24        # deg a frame: the most the elbow swivel changes between them
 
 
 def is_bone_entry(k, sk):
     return k in sk.rest
 
 
-def apply(sk, pose, report=None):
-    """Apply a pose dict to the skeleton (sk.reset() first). Returns sk."""
+def has_aim(e):
+    return isinstance(e, dict) and ("aim" in e or "aim_c" in e)
+
+
+def arm_frame(sk, hand):
+    """Rotation (3x3) of the frame "reach" and "aim_c" are given in: the parent of the upper arm of the chain that ends
+    in `hand` (it turns with the chest). Identity when there is no such chain."""
+    lo = sk.parent.get(hand) if hand else None
+    up = sk.parent.get(lo) if lo else None
+    par = sk.parent.get(up) if up else None
+    if not par:
+        return Matrix.Identity(3)
+    return (sk.pose[par].to_3x3() @ sk.rest[par].to_3x3().inverted()).to_quaternion().to_matrix()
+
+
+def prop_aim(sk, bone, e):
+    """(aim, front) of a prop entry in armature space: "aim" / "front" as given, or "aim_c" / "front_c" turned by the
+    frame of the chest of the arm that holds it (arm_frame). Call after the body is posed."""
+    if "aim" in e:
+        return Vector(e["aim"]).normalized(), Vector(e.get("front", sk.axis(bone, 0)))
+    R = arm_frame(sk, sk.parent.get(bone))
+    front = R @ Vector(e["front_c"]) if "front_c" in e else sk.axis(bone, 0)
+    return (R @ Vector(e["aim_c"])).normalized(), front
+
+
+def _around(prev, lo, hi, rate, n=30):
+    """Candidates within `rate` of `prev`, inside [lo, hi] (frames solved in order)."""
+    a, b = max(lo, prev - rate), min(hi, prev + rate)
+    if b < a:
+        a = b = min(max(prev, lo), hi)
+    return [a + (b - a) * i / float(n) for i in range(n + 1)]
+
+
+def apply(sk, pose, report=None, memo=None):
+    """Apply a pose dict to the skeleton (sk.reset() first). Returns sk. memo: see the module notes."""
     sk.reset()
     # 1. hips and every FK entry, parents before children (the skeleton order)
     for n in sk.order:
@@ -79,14 +122,13 @@ def apply(sk, pose, report=None):
     #     part of the turn that is a twist beyond the wrist limit goes to the forearm (like a twist bone).
     for n in sk.order:
         e = pose.get(n)
-        if not e or "aim" not in e:
+        if not has_aim(e):
             continue
         hand = sk.parent[n]
         fore = sk.parent[hand] if hand else None
         if hand is None:
             continue
-        front = Vector(e.get("front", sk.axis(n, 0)))
-        aim = Vector(e["aim"]).normalized()
+        aim, front = prop_aim(sk, n, e)
         R_p = SK.frame(aim, front)
         R_rel = sk.rest_rel[n].to_3x3()
         R_h = R_p @ R_rel.inverted()
@@ -97,7 +139,10 @@ def apply(sk, pose, report=None):
             ff, fs, ft0 = sk.get_anat(fore)
             hq = sk.rot[hand].copy()
             best, best_err = ft0, None
-            for tw in range(int(flim[0]), int(flim[1]) + 1, 4):
+            prev = memo.get(n) if memo is not None else None
+            cands = (range(int(flim[0]), int(flim[1]) + 1, 4) if prev is None
+                     else _around(prev, flim[0], flim[1], ARM_TWIST_RATE))
+            for tw in cands:
                 sk.set_anat(fore, ff, fs, tw)
                 sk.rot[hand] = hq
                 sk.fk()
@@ -106,6 +151,8 @@ def apply(sk, pose, report=None):
                 if best_err is None or err < best_err:
                     best, best_err = tw, err
             sk.set_anat(fore, ff, fs, best)
+            if memo is not None:
+                memo[n] = best
         sk.set_world_rot(hand, R_h)
     # 3. legs: IK with the foot flat unless told otherwise; "fk": 0..1 blends towards the FK angles of the
     #    UpperLeg / LowerLeg / Foot entries (animate it to hand a falling body over from IK to FK without a pop)
@@ -146,11 +193,11 @@ def _limit_cost(sk, bones):
     return c
 
 
-def solve_arm_goal(sk, side, e, aim=None, report=None):
-    """Arm IK that respects the joints: the wrist goes to the reach target and a held prop points along `aim`.
-    Searches the elbow swivel (rotation of the elbow around the shoulder-wrist line) and the forearm twist,
-    keeping the one with no limit violation, the straightest wrist and the most natural elbow (down / out).
-    Returns the anatomical FK angles of UpperArm / LowerArm / Hand so clips can interpolate them (arcs)."""
+def _arm_scorer(sk, side, e, aim):
+    """(score, forearm twist limits): score(swivel deg, forearm twist or None) -> (cost, twist, skeleton state) of the
+    arm `side` reaching the goal `e` ("reach", "elbow") with its prop pointing along `aim` ({"aim", "front", "_bone"}),
+    on the body as posed now (sk). Cost as solve_arm_goal: joint limits x10, bent wrist, twisted upper arm, twisted
+    forearm, unnatural elbow (away from the "elbow" hint)."""
     up, lo, hand = ARM_CHAINS[side]
     sx = 1.0 if side == "L" else -1.0
     par = sk.parent[up]
@@ -179,9 +226,9 @@ def solve_arm_goal(sk, side, e, aim=None, report=None):
     if aim is not None:
         R_p = SK.frame(aim["aim"], aim.get("front", (0, 0, 1)))
         R_rel = sk.rest_rel[aim["_bone"]].to_3x3()
-    best = None
     state0 = sk.copy_state()
-    for psi_deg in range(-180, 180, 12):
+
+    def score(psi_deg, tw):
         psi = psi_deg * C.D2R
         pole = H + u * (0.5 * (L1 + L2)) + (r1 * math.cos(psi) + r2 * math.sin(psi)) * L1
         sk.set_state(state0)
@@ -189,20 +236,56 @@ def solve_arm_goal(sk, side, e, aim=None, report=None):
         elbow_dir = (sk.head(lo) - H) - u * (sk.head(lo) - H).dot(u)
         nat = (1.0 - elbow_dir.normalized().dot(r1)) if elbow_dir.length > 1e-6 else 1.0
         ff, fs, ft0 = sk.get_anat(lo)
-        twists = range(int(flim[0]), int(flim[1]) + 1, 10) if aim is not None else [ft0]
-        for tw in twists:
-            sk.set_anat(lo, ff, fs, tw)
-            if aim is not None:
-                sk.set_world_rot(hand, R_p @ R_rel.inverted())
-            else:
-                sk.rot[hand] = q_hand
-                sk.fk()
-            hf, hs, _ = sk.get_anat(hand)
-            ut = sk.get_anat(up)[2]
-            cost = (10.0 * _limit_cost(sk, (up, lo, hand)) + (hf * hf + hs * hs) / 1600.0 + (ut / 60.0) ** 2 * 1.0
-                    + (tw / 90.0) ** 2 * 0.1 + 0.6 * nat)
-            if best is None or cost < best[0]:
-                best = (cost, psi_deg, tw, sk.copy_state())
+        tw = ft0 if (aim is None or tw is None) else tw
+        sk.set_anat(lo, ff, fs, tw)
+        if aim is not None:
+            sk.set_world_rot(hand, R_p @ R_rel.inverted())
+        else:
+            sk.rot[hand] = q_hand
+            sk.fk()
+        hf, hs, _ = sk.get_anat(hand)
+        ut = sk.get_anat(up)[2]
+        cost = (10.0 * _limit_cost(sk, (up, lo, hand)) + (hf * hf + hs * hs) / 1600.0 + (ut / 60.0) ** 2 * 1.0
+                + (tw / 90.0) ** 2 * 0.1 + 0.6 * nat)
+        return cost, tw, sk.copy_state()
+    return score, flim
+
+
+def solve_arm_goal(sk, side, e, aim=None, report=None, memo=None):
+    """Arm IK that respects the joints: the wrist goes to the reach target and a held prop points along `aim`.
+    Searches the elbow swivel (rotation of the elbow around the shoulder-wrist line) and the forearm twist,
+    keeping the one with no limit violation, the straightest wrist and the most natural elbow (down / out).
+    Returns the anatomical FK angles of UpperArm / LowerArm / Hand so clips can interpolate them (arcs).
+    memo (frames solved in order): the search stays within SWIVEL_RATE / ARM_TWIST_RATE of the solution of the frame
+    before and pays for moving away from it; without a solution before it searches the whole grid, then finer round
+    the best (a 12 / 10 deg grid solved on every frame shakes)."""
+    up, lo, hand = ARM_CHAINS[side]
+    score, flim = _arm_scorer(sk, side, e, aim)
+    key = "arm_" + side
+    prev = memo.get(key) if memo is not None else None
+
+    def search(psis, twist_set, best):
+        for psi_deg in psis:
+            for tw in (twist_set(psi_deg) if aim is not None else [None]):
+                cost, tw_, state = score(psi_deg, tw)
+                if prev is not None:   # continuity: moving away from the frame before costs
+                    cost += 0.3 * ((psi_deg - prev[0]) / SWIVEL_RATE) ** 2
+                    if aim is not None:
+                        cost += 0.3 * ((tw_ - prev[1]) / ARM_TWIST_RATE) ** 2
+                if best is None or cost < best[0]:
+                    best = (cost, psi_deg, tw_, state)
+        return best
+
+    if prev is None:
+        best = search(range(-180, 180, 12), lambda _p: range(int(flim[0]), int(flim[1]) + 1, 10), None)
+        if memo is not None:   # frames in order start from a fine solution, not from the grid
+            p0, t0 = best[1], best[2]
+            best = search(range(p0 - 12, p0 + 13, 2), lambda _p: _around(t0, flim[0], flim[1], 10.0, 20), best)
+    else:
+        best = search(range(int(round(prev[0])) - SWIVEL_RATE, int(round(prev[0])) + SWIVEL_RATE + 1, 2),
+                      lambda _p: _around(prev[1], flim[0], flim[1], ARM_TWIST_RATE), None)
+    if memo is not None:
+        memo[key] = (best[1], best[2])
     sk.set_state(best[3])
     if report is not None and _limit_cost(sk, (up, lo, hand)) > 0.5:
         report.append(("ARM_LIMIT", "arm_" + side, round(_limit_cost(sk, (up, lo, hand)), 1)))
@@ -213,12 +296,15 @@ def solve_arm_goal(sk, side, e, aim=None, report=None):
     return out
 
 
-def solve_goals(sk, pose, report=None):
-    """Turn IK goals of a key pose ("arm_X" with "reach", "Prop_*" with "aim") into FK angles.
-    Clips call this once per key, then interpolate the FK angles: the hands travel on arcs and nothing pops
-    between frames because the solver never picks a different solution mid-motion. Legs stay IK (planted)."""
+def solve_goals(sk, pose, report=None, memo=None):
+    """Turn IK goals of a key pose ("arm_X" with "reach", "Prop_*" with "aim" / "aim_c") into FK angles.
+    Clips call this once per key, then interpolate the FK angles (ik="key"): the hands travel on arcs round their
+    joints and nothing pops between frames because the solver never picks a different solution mid-motion; but the
+    head of a long prop cuts across between keys whenever the arm and the prop turn different ways (a straight chord,
+    then a corner at the key). Clip(ik="frame") interpolates the goals instead and calls this on every frame, in order,
+    with a memo (continuity: module notes). Legs stay IK (planted)."""
     goals = {k: v for k, v in pose.items() if k.startswith("arm_") and isinstance(v, dict) and "reach" in v}
-    aims = {k: v for k, v in pose.items() if k.startswith("Prop_") and isinstance(v, dict) and "aim" in v}
+    aims = {k: v for k, v in pose.items() if k.startswith("Prop_") and has_aim(v)}
     if not goals and not aims:
         return pose
     out = {k: v for k, v in pose.items() if k not in goals}
@@ -229,16 +315,143 @@ def solve_goals(sk, pose, report=None):
         aim = None
         for pn, pe in aims.items():
             if sk.parent.get(pn) == hand:
-                aim = dict(pe)
-                aim["_bone"] = pn
-        fk = solve_arm_goal(sk, side, e, aim, report)
+                if "aim" in pe:
+                    aim = {"aim": pe["aim"], "front": pe.get("front", (0, 0, 1)), "_bone": pn}
+                else:   # the body is posed: "aim_c" turns with the chest
+                    R = arm_frame(sk, hand)
+                    aim = {"aim": R @ Vector(pe["aim_c"]), "front": R @ Vector(pe.get("front_c", (0, 0, 1))),
+                           "_bone": pn}
+        fk = solve_arm_goal(sk, side, e, aim, report, memo)
         for b, ang in fk.items():
             out[b] = ang
         for pn in list(aims):
             if sk.parent.get(pn) == hand:
-                out[pn] = {kk: vv for kk, vv in aims[pn].items() if kk not in ("aim", "front")}
+                out[pn] = {kk: vv for kk, vv in aims[pn].items() if kk not in AIM_KEYS}
                 if not out[pn]:
                     del out[pn]
+    return out
+
+
+GRID_SWIVEL = 12   # deg: the grid the frames of a clip are scored on (solve_frames), as the per-key search
+GRID_TWIST = 10
+PATH_WEIGHT = 1.0  # cost of moving the swivel by SWIVEL_RATE (or the twist by ARM_TWIST_RATE) between two frames
+
+
+def _goal_parts(sk, pose):
+    """(arm goals {side: entry}, prop aims {side: aim dict}, body-only pose) of a pose with IK goals: the body is posed
+    on sk (apply) so the aims given in the chest frame ("aim_c") can be turned into armature space."""
+    goals = {k[-1]: v for k, v in pose.items() if k.startswith("arm_") and isinstance(v, dict) and "reach" in v}
+    aims = {k: v for k, v in pose.items() if k.startswith("Prop_") and has_aim(v)}
+    apply(sk, {k: v for k, v in pose.items() if not k.startswith("arm_") and k not in aims})
+    out = {}
+    for side in goals:
+        hand = ARM_CHAINS[side][2]
+        for pn, pe in aims.items():
+            if sk.parent.get(pn) == hand:
+                if "aim" in pe:
+                    out[side] = {"aim": pe["aim"], "front": pe.get("front", (0, 0, 1)), "_bone": pn}
+                else:
+                    R = arm_frame(sk, hand)
+                    out[side] = {"aim": R @ Vector(pe["aim_c"]), "front": R @ Vector(pe.get("front_c", (0, 0, 1))),
+                                 "_bone": pn}
+    return goals, out, aims
+
+
+def solve_frames(sk, poses, report=None, loop=False):
+    """The IK goals of a clip's frames (one pose per frame, in order: Clip ik="frame") turned into FK angles TOGETHER.
+    For every arm, each frame's grid of elbow swivel x forearm twist is scored as solve_arm_goal scores one pose, and
+    one path through the frames is picked (Viterbi) that minimises the scores plus PATH_WEIGHT x the squared moves
+    between frames ((swivel / SWIVEL_RATE)^2 + (twist / ARM_TWIST_RATE)^2); each frame is then refined round that path,
+    in order, near the frame before. Solved frame by frame instead (each near the one before, no look-ahead), a strike
+    that swung the grip 130 deg in two frames left the arm behind on a poor branch: the wrist twisted 150 deg (limit
+    60). loop: the last frame repeats the first (same goals) and takes its solution. Returns the poses as solve_goals."""
+    import numpy as np
+    n = len(poses)
+    last = n - 1 if (loop and n > 1) else n
+    sides = sorted({k[-1] for p in poses for k, v in p.items()
+                    if k.startswith("arm_") and isinstance(v, dict) and "reach" in v})
+    chosen = {s: [None] * n for s in sides}
+    for s in sides:
+        frames = [i for i in range(last) if isinstance(poses[i].get("arm_" + s), dict) and "reach" in poses[i]["arm_" + s]]
+        if not frames:
+            continue
+        grid, costs = None, []
+        for i in frames:
+            goals, aims, _ = _goal_parts(sk, poses[i])
+            score, flim = _arm_scorer(sk, s, goals[s], aims.get(s))
+            if grid is None:
+                tws = list(range(int(flim[0]), int(flim[1]) + 1, GRID_TWIST)) if aims.get(s) else [None]
+                grid = [(p, t) for p in range(-180, 180, GRID_SWIVEL) for t in tws]
+            costs.append(np.array([score(p, t)[0] for p, t in grid]))
+        ps = np.array([p for p, _ in grid], dtype=float)
+        ts = np.array([0.0 if t is None else t for _, t in grid])
+        dp = (ps[:, None] - ps[None, :] + 180.0) % 360.0 - 180.0
+        move = PATH_WEIGHT * ((dp / SWIVEL_RATE) ** 2 + ((ts[:, None] - ts[None, :]) / ARM_TWIST_RATE) ** 2)
+        # the first and the last frame are pinned to the grid's best, which is the solution solve_goals gives a key:
+        # a clip solved per frame then starts and ends on the arm of the clips solved per key (the idle: HUB_START /
+        # END, and the blend of a state change, which interpolates the arm angles)
+        pin0, pin1 = int(costs[0].argmin()), int(costs[-1].argmin())
+        V = np.full(len(grid), np.inf)
+        V[pin0] = costs[0][pin0]
+        back = []
+        for c in costs[1:]:
+            M = V[:, None] + move
+            back.append(M.argmin(0))
+            V = M.min(0) + c
+        k = pin1 if len(frames) > 1 else pin0
+        path = [k]
+        for b in reversed(back):
+            k = int(b[k])
+            path.append(k)
+        path.reverse()
+        prev = None
+        for j, (i, k) in enumerate(zip(frames, path)):   # refine round the path, in order, near the frame before
+            p0, t0 = grid[k]
+            if j == 0 or j == len(frames) - 1:   # pinned (see above): exactly the per-key solution
+                prev = (p0, 0.0 if t0 is None else t0)
+                chosen[s][i] = (p0, t0)
+                continue
+            goals, aims, _ = _goal_parts(sk, poses[i])
+            score, flim = _arm_scorer(sk, s, goals[s], aims.get(s))
+            twist = (lambda _p: _around(t0, flim[0], flim[1], GRID_TWIST, 20)) if t0 is not None else (lambda _p: [None])
+            best = None
+            for pd in range(p0 - GRID_SWIVEL, p0 + GRID_SWIVEL + 1, 2):
+                for tw in twist(pd):
+                    cost, tw_, _ = score(pd, tw)
+                    if prev is not None:
+                        cost += PATH_WEIGHT * ((((pd - prev[0] + 180.0) % 360.0 - 180.0) / SWIVEL_RATE) ** 2
+                                               + (((tw_ - prev[1]) / ARM_TWIST_RATE) ** 2 if t0 is not None else 0.0))
+                    if best is None or cost < best[0]:
+                        best = (cost, pd, tw_)
+            prev = (best[1], best[2])
+            chosen[s][i] = (best[1], best[2] if t0 is not None else None)
+        if loop and n > 1:
+            chosen[s][n - 1] = chosen[s][0]
+    out = []
+    for i, pose in enumerate(poses):
+        goals, aims, props = _goal_parts(sk, pose)
+        body = sk.copy_state()
+        res = {k: v for k, v in pose.items() if not (k.startswith("arm_") and k[-1] in goals)}
+        for s, e in goals.items():
+            sk.set_state(body)
+            score, _ = _arm_scorer(sk, s, e, aims.get(s))
+            sol = chosen.get(s, [None] * n)[i]
+            _, _, st = score(*sol) if sol is not None else score(0, None)
+            sk.set_state(st)
+            up, lo, hand = ARM_CHAINS[s]
+            if report is not None and _limit_cost(sk, (up, lo, hand)) > 0.5:
+                report.append(("ARM_LIMIT", "arm_" + s, round(_limit_cost(sk, (up, lo, hand)), 1)))
+            for b in (up, lo, hand):
+                f_, s_, t_ = sk.get_anat(b)
+                res[b] = {"flex": round(f_, 2), "side": round(s_, 2), "twist": round(t_, 2)}
+            for pn, pe in props.items():
+                if sk.parent.get(pn) == hand:
+                    rest_ = {kk: vv for kk, vv in pe.items() if kk not in AIM_KEYS}
+                    if rest_:
+                        res[pn] = rest_
+                    else:
+                        res.pop(pn, None)
+        out.append(res)
     return out
 
 
