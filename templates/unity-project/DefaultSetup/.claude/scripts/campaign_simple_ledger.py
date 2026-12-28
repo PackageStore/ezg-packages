@@ -156,7 +156,8 @@ DEFAULT_EXCLUDE = (
     # renders of the entries (counted twice otherwise)
     "gdd.json", "GDD-full.md", "*.html", "*.htm",
     # not design input: audits (the ezg-gdd export's QUALITY.md too), code, images, archives, audio, fonts
-    "Audit/**", "**/Audit/**", "QUALITY.md", "*.py", "*.mjs", "*.js", "*.ts", "*.cs", "*.sh", "*.ps1", "*.bat",
+    "Audit/**", "**/Audit/**", "QUALITY.md", "*.py", "*.pyc", "*.pyo", "**/__pycache__/**", "*.mjs", "*.js", "*.ts",
+    "*.cs", "*.sh", "*.ps1", "*.bat",
     "*.cs.txt", "*.shader.txt", "*.cginc.txt", "*.hlsl.txt", "*.py.txt", "*.js.txt",
     "*.svg", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.bmp", "*.tga", "*.psd", "*.psb", "*.aseprite",
     "*.zip", "*.7z", "*.rar", "*.unitypackage", "*.wav", "*.mp3", "*.ogg", "*.m4a", "*.mp4", "*.mov",
@@ -300,6 +301,52 @@ def numbers_of(text: str, every: bool = False) -> list:
             continue
         if n not in out:
             out.append(n)
+    return out
+
+
+_UNIT_KEYS = {"sec": "s", "secs": "s", "second": "s", "seconds": "s", "mins": "min", "minute": "min",
+              "minutes": "min", "hr": "h", "hrs": "h", "hour": "h", "hours": "h", "day": "d", "days": "d",
+              "×": "x", "armor": "armour", "enemies": "enemy", "up to": "max", "maximum": "max", "capped": "max",
+              "capped at": "max", "cap": "max", "cap at": "max", "≤": "max", "<": "max", "at least": "min",
+              "minimum": "min", "≥": "min", ">": "min", "€": "$", "£": "$"}
+_PREFIX_UNIT_RE = re.compile(rf"(?P<u>\bat least|\bup to|\bmax(?:imum)?|\bmin(?:imum)?|\bcap(?:ped)?(?: at)?|[≤≥<>$€£])"
+                             rf"\s?(?P<n>{_NUM})", re.I)
+
+
+def _unit_key(u: str) -> str:
+    u = re.sub(r"\s+", " ", u.strip().lower())
+    u = _UNIT_KEYS.get(u, u)
+    if len(u) > 3 and u.endswith("s") and u not in ("dps",):
+        u = u[:-1]
+    return u
+
+
+def number_pairs(text: str) -> dict:
+    """{unit: {numbers}} of a text: '10 hp per second' -> {'hp': {'10'}}, 'cap 10' -> {'max': {'10'}}. Numbers
+    without a unit or a bound word are left out (they say nothing about which value they set)."""
+    t = str(text or "").replace("−", "-").replace(" ", " ").replace(" ", " ")
+    t = _ID_RANGE_RE.sub(" ", t)
+    t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", t)
+    out = {}
+    for m in _NUM_UNIT_RE.finditer(t):
+        u = m.group("u").lower()
+        if u in ("per", "/", "f", "times"):
+            continue
+        out.setdefault(_unit_key(u), set()).add(_norm_num(m.group("n")))
+    for m in _PREFIX_UNIT_RE.finditer(t):
+        out.setdefault(_unit_key(m.group("u")), set()).add(_norm_num(m.group("n")))
+    return out
+
+
+def contradicting_numbers(decision_text: str, req_text: str) -> list:
+    """The Decision's values that replace what the req states: both give a value with the same unit and none of
+    the values agree ('regen 99 hp' vs '10 hp' -> ['99 hp']). Values for things the req leaves open (another unit,
+    no number) are the Decision's to set."""
+    d, q = number_pairs(decision_text), number_pairs(req_text)
+    out = []
+    for u, vals in d.items():
+        if u in q and not (vals & q[u]):
+            out += [f"{v} {u}" for v in sorted(vals)]
     return out
 
 
@@ -1272,7 +1319,8 @@ EXTRACT_KEYS = {"id", "source", "file", "entry", "field", "pos", "class", "kind"
                 "numbers", "weight", "storage", "samples", "rows", "header", "heading", "section", "tag",
                 "mapped_entry", "feature_entry", "auto", "conflict"}
 LEDGER_CARRY = ("followups", "decisions", "unwired", "retire", "owner_inputs", "rounds", "final_clean",
-                "final_cycles", "final_run", "adopted", "adopt_p20", "conform_run", "extracted_at")
+                "final_cycles", "final_run", "adopted", "adopt_p20", "conform_run", "extracted_at", "owner_gate",
+                "gate_answers")
 
 
 def apply_include(ledger: dict, cfg: dict) -> list:
@@ -1336,6 +1384,50 @@ def parse_decision(note: str) -> dict | None:
         (resolves if t.group("kind").lower() == "resolves" else deviates).extend(tags)
     text = _DEC_TAG_RE.sub("", body).strip()
     return {"id": (m.group("id") or "").upper(), "text": text, "resolves": resolves, "deviates": deviates}
+
+
+# a Decision written inside another note (earlier plans did that): starts after a sentence end or a line break
+_MID_DECISION_RE = re.compile(r"(?:(?<=[.;!?)\]])[ \t]+|\s*\n\s*)(?=Decision(?:\s+D\d{2,3})?\s*:)")
+
+
+def split_decisions(notes: list) -> list:
+    """One Decision per note, at its start: a note that carries `… . Decision: …` inside it is cut there, so
+    every Decision gets its own id and the owner can approve or reject it. The text before it stays a note."""
+    out = []
+    for n in notes or []:
+        parts = [p.strip() for p in _MID_DECISION_RE.split(str(n)) if p and p.strip()]
+        out += parts if len(parts) > 1 else [n]
+    return out
+
+
+def mid_note_decision(note: str) -> bool:
+    return bool(_MID_DECISION_RE.search(str(note or "")))
+
+
+def decision_ids(notes: list) -> set:
+    return {d["id"] for d in (parse_decision(n) for n in notes or []) if d and d["id"]}
+
+
+def reserved_decision_ids(ledger: dict | None, cfg: dict) -> set:
+    """Every Decision id ever used: the ids the ledger has seen, the ones the owner approved or rejected and the
+    ones reqs still carry. An id is never given to a second Decision (a rejected D07 would drop the new one)."""
+    lc = ledger_cfg(cfg)
+    ids = {str(x).strip().upper() for x in (ledger or {}).get("decisions") or []}
+    ids |= {str(x).strip().upper() for x in (lc.get("approvedDeviations") or []) + (lc.get("rejectedDeviations") or [])}
+    ids |= {str(q.get("decision")).upper() for q in ((ledger or {}).get("reqs") or {}).values() if q.get("decision")}
+    return {i for i in ids if re.fullmatch(r"D\d{2,3}", i)}
+
+
+def next_decision_id(used: set) -> str:
+    n = 1
+    while f"D{n:02d}" in used:
+        n += 1
+    return f"D{n:02d}"
+
+
+def note_core(note: str) -> str:
+    """A note without its labels: adding `[resolves: …]` to a kept note does not make it a new note."""
+    return norm_text(_DEC_TAG_RE.sub("", str(note or ""))).lower()
 
 
 FORBIDDEN_GROUPS = {
@@ -1432,6 +1524,35 @@ def _fmt_w(w) -> str:
 def _short(s, n: int) -> str:
     s = norm_text(s)
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+# --------------------------------------------------------------------------- owner gate
+def gate_waiting(ledger: dict | None) -> dict | None:
+    """The gate of the GDD the campaign stands at (the owner has to play / approve something before the next stage),
+    or None. It lapses by itself when the GDD no longer holds an open req that states it."""
+    gate = (ledger or {}).get("owner_gate")
+    if not gate:
+        return None
+    open_tags = {q.get("tag") for q in ledger.get("reqs", {}).values() if q.get("status") in ("pending", "partial")}
+    return gate if open_tags & set(gate.get("reqs") or []) else None
+
+
+def answer_gate(ledger: dict, passed: bool, note: str, at: str) -> dict | None:
+    """The owner's word on the gate. Passed: its reqs are met and the later stages are planned with a fresh round
+    count. Rejected: its reqs stay open and the planner gets the note (fix or drop the gated stage first)."""
+    gate = gate_waiting(ledger)
+    if gate is None:
+        return None
+    ledger["gate_answers"] = (ledger.get("gate_answers") or []) + [
+        {"reqs": gate["reqs"], "quote": gate["quote"], "answer": "passed" if passed else "rejected",
+         "note": norm_text(note), "at": at}]
+    ledger.pop("owner_gate", None)
+    for q in ledger["reqs"].values():
+        if passed and q.get("tag") in gate["reqs"] and q.get("status") in ("pending", "partial"):
+            q.update(status="verified", resolved_by=f"owner {at}: {norm_text(note) or 'gate passed'}")
+        q.pop("rounds_in_slice", None)
+    ledger["final_clean"] = ""
+    return gate
 
 
 # --------------------------------------------------------------------------- outcome (doc 4b)
@@ -2137,6 +2258,11 @@ def render_coverage(ledger: dict, run: dict) -> str:
     deferred = [q for q in reqs if q.get("status") == "owner_deferred"]
     fus = open_followups(ledger)
     inputs = ledger.get("owner_inputs") or []
+    gate = gate_waiting(ledger)
+    if gate:
+        lines += ["", "## Waiting for the owner", "",
+                  f"- {gate.get('ask')}", f"- GDD ({', '.join(gate['reqs'])}): \"{gate.get('quote')}\"",
+                  "- Answer: `campaign-simple.py gate pass --note \"…\"` or `gate reject --note \"…\"`, then `start`"]
     lines += ["", "## Owner items", ""]
     if not (owner or ext or deferred or fus or inputs):
         lines.append("- none")

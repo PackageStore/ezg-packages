@@ -147,7 +147,7 @@ def normalise_key(raw):
     if not KEY_RE.match(key):
         raise SystemExit(
             "bad key %r - this sheet uses lowercase snake_case with no '#' "
-            "prefix (that is the BlazeSurvivor convention, not this one)" % raw)
+            "prefix" % raw)
     return key
 
 

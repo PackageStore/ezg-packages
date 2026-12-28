@@ -73,7 +73,7 @@ Config keys (`.claude/project/campaign.json` — project-owned, every key option
 | `commitDesign` / `push` | `true` / `true` | commit (and push) TechSpec/ + GDD/Final/ after each promote |
 | `notify` | `true` | Discord notices through `notify.ps1` / `notify.sh` (needs `DISCORD_BOT_TOKEN` + `DISCORD_DEVELOPERS` and/or `DISCORD_CHANNELS` in `.env` — `.claude/docs/discord-notification.md`) |
 | `quietMinutes` | `10` | wait while another session is still writing TechSpec/ or backlog/planning/ |
-| `maxUsageWaitMinutes` | `720` | longest single wait for a usage-limit reset |
+| `maxUsageWaitMinutes` / `usageProbeMinutes` | `720` / `30` | longest single wait for a usage-limit reset · how often a planning run's wait checks whether the limit opened earlier (`0` = never) |
 | `maxPhases` | `0` | `N` > 0 = stop after planning N phases in one run (budget guard) |
 
 ## STEP 1 — Start (or resume)

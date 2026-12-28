@@ -33,6 +33,8 @@ evidence itself.
   initialiser of a `DataPlayerBaseGeneric<XData>` data class) that something also reads; written but never
   read → `partial`. Events: an `EventName` constant emitted (`EventManager.EmitEvent…`) AND listened
   (`StartListening`).
+- A req line that quotes what the building session wrote ("… is that part of this req?"): decide from the req's
+  text. It asks for that and the code lacks it → `partial`; it does not ask for it → judge the rest as usual.
 - Unsure → `partial` with what you could not confirm. Never `verified` without the line.
 
 ## Output

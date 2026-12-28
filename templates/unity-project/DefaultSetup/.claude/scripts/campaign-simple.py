@@ -16,16 +16,19 @@ deterministic core. One controller process repeats until every GDD requirement i
              prompts that `covers` every req (or resolves it: duplicate / na_gdd / external_dependency).
              `campaign-simple.py validate-plan` gates the batch (coverage, weight ceiling, [R…] tags + numbers
              in the criteria, Decisions labelled resolves / deviates).
-    EXECUTE  per task, in order, ONE fresh headless session (opus for every tier by default, effort high):
+    EXECUTE  per task, in order, ONE fresh headless session (opus for every tier by default; effort medium for
+             XS/S, high for M, L and every retry):
              implement + write the task's tests -> Unity compile check -> whole test suite -> preflight ->
              fix. The controller then checks the evidence itself, without any model: a
              unity_get_compilation_errors call after the last C# edit that shows no `error CS`; a finished,
              unfiltered EditMode AND PlayMode test run (Unity MCP unity_testing_*) after that compile check
              with no failure -- every earlier task's tests included, so a regression is caught at once; the
-             task's test file holds every expected literal the planner wrote; no earlier task's test or the
-             boot smoke was edited; a preflight without a definite critical finding; a non-empty diff --
-             and commits. A failed attempt is retried on the large model with the error brief; after
-             execute.maxAttempts the task is parked (its work saved in refs/campaign-simple/parked/<id>,
+             task's test file holds every expected literal the planner wrote; no earlier task's test (unless a
+             req of this task replaces what it pins: updates_tests / updated_tests) or the boot smoke was edited;
+             work left out is declared (out_of_scope) or its reqs are not done; a preflight without a definite
+             critical finding; a non-empty diff -- and commits. A failed attempt is retried on the large model + effort
+             with the error brief; after execute.maxAttempts the task is parked (its work saved in
+             refs/campaign-simple/parked/<id>,
              the task's own paths put back -- files dirty before the task stay) and the tasks that do not
              depend on it go on. A task commit holds only the paths its session changed (never `git add -A`):
              `+ Feat: T012 <title>` (`+ UI:` new-ui, `+ Mon:` new-package -- the EZG push-in-session format).
@@ -34,6 +37,19 @@ deterministic core. One controller process repeats until every GDD requirement i
              controller approves it without a model (ui-spec-validator --mode approve, ui-review.py approve) and
              the build gets it as ground truth (new-ui guide §0a), gated by: the spec was read, left unchanged,
              and the saved prefab is a Variant of screen_template referencing every kit template the spec places.
+             Mockups made before the run (mockup.source auto / existing): every approved one in
+             TechSpec/Mockups/<Feature>/<Screen> is listed to the planner (a new-ui task for it names exactly that
+             screen + branch) and REUSED with no drafting session; its <Screen>.ui-approval.json must bind the files
+             as they are -- a mockup edited after its approval is never used, redrawn or overwritten: its screen
+             builds without one until it is approved again (heal off: the run stops there). source=existing never
+             drafts.
+             Cheats (cheats.enabled, when the project has Features/System/GameCheat): every new-ui task lists its dev
+             cheats ("<Name>: <effect>", or [] + a reason); the build adds the Cheat_<Name> methods and one button per
+             cheat under a CheatMenu instance (skill feature-cheat), gated by CHEAT_MISSING (methods defined, buttons
+             call them, the menu that hides them from players is there).
+             Polish (polish.enabled): every new-ui build runs the designer pass (Phase D, ui-designer-pass.md) or says
+             why not, and opens without a hitch (PolishRules.md §13); POLISH_MISSING asks for it ONCE per task -- like
+             Phase D itself it never parks one.
     CONFORM  (end of each round, then a final pass) deterministic checks first (params, events, save fields,
              analytics, tables, CSV, languages, device-clock resets), then read-only conformance sessions
              (conformance.model) judge the rest: verified with path:line, or partial -> planned again.
@@ -67,6 +83,8 @@ USAGE
     campaign-simple.py status [--json]  progress, cost so far, what comes next
     campaign-simple.py stop [--now]     stop after the current session (--now: at once)
     campaign-simple.py retry <id>... | --all    put parked tasks back in the queue
+    campaign-simple.py retry --set-aside        open the reqs the self-heal set aside again
+    campaign-simple.py watchdog [install | remove | status | check]   (macOS: relaunch a controller that died)
     campaign-simple.py config [show | set key=value ... | unset key ... | reset | path]
     campaign-simple.py validate-plan <file>     the planner's own gate (JSON verdict)
     campaign-simple.py validate-conform <file>  the conformance session's own gate
@@ -74,6 +92,7 @@ USAGE
     campaign-simple.py adopt            check the existing code against every open req (before planning)
     campaign-simple.py gdd add <path>   one more GDD input (new reqs pending, old ones keep their state)
     campaign-simple.py followups [close <n>... | --all]
+    campaign-simple.py gate [pass|reject --note "..."]   (a gate of the GDD only the owner can open)
     campaign-simple.py backup [push | restore [--name <dev>] [--force]]
     campaign-simple.py doctor           check the machine and the project before a long run
 
@@ -84,7 +103,8 @@ to origin branch campaign-simple/<dev> when push is on). Reports: <ledger.report
 
 EXIT CODES (run / start)
 ------------------------
-    0 done / started    1 error    2 bad config / environment    3 stuck    4 not logged in    6 stopped
+    0 done / started    1 error    2 bad config / environment    3 stuck    4 not logged in
+    5 waiting for the owner (a gate of the GDD)    6 stopped
 
 Python 3.9+, standard library only.
 """
@@ -98,13 +118,14 @@ import json
 import math
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
+import urllib.request
 from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).resolve()
@@ -116,11 +137,12 @@ try:
 except ImportError:  # an install that brought this file without its sibling: main() says so
     L = None
 
-VERSION = "1.3.1"
+VERSION = "1.4.0"
 IS_WINDOWS, IS_MAC = C.IS_WINDOWS, C.IS_MAC
 
 TIERS = ("XS", "S", "M", "L")
 SMALL_TIERS = ("XS", "S")
+MEDIUM_TIERS = ("M",)
 WORKFLOWS = ("none", "new-feature", "new-ui", "new-package")
 SECTION_STATUS = ("planned", "pending", "na")
 TASK_ID_RE = re.compile(r"^T(\d{3,4})$")
@@ -142,6 +164,29 @@ BASE_CHROME_TEMPLATES = ("screen_template", "popup_template", "top_container_pop
 # Container flags -> the kit template the builder instantiates for them (new-ui guide §3d).
 SCROLL_TEMPLATE, LOOP_TEMPLATE, SECTION_TEMPLATE = "ScrollViewTemplate", "ScrollViewLoopTemplate", "panel_template"
 GUID_RE = re.compile(r"guid:\s*([0-9a-f]{32})")
+MOCKUP_SOURCES = ("auto", "existing", "draft")  # mockup.source: reuse approved mockups of TechSpec/Mockups or draft
+NAME_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
+CHEAT_RE = re.compile(r"^([A-Z][A-Za-z0-9]*)\s*:\s*(\S.{3,})$")  # a new-ui task's `cheats` item: "<Name>: <effect>"
+CHEATS_MAX = 5  # skill feature-cheat §3: a small set (2-5 buttons)
+CHEAT_MENU = "CheatMenu"  # the kit prefab whose GameCheatObjectController hides the cheats from players
+CHEAT_MENU_GUID = "ec2aa73aad0a4ea4ab74e7da72c63287"  # as the template ships it; a project's own .meta wins
+# POLISH_MISSING: the motion a screen ships on top of the UITransition of its base (ui-designer-pass.md §D5), and a
+# list never built whole in one frame (PolishRules §13).
+POLISH_TWEEN_RE = re.compile(r"\.DO(?!Kill|Complete|Pause|Play|Restart|Rewind|SmoothRewind|TogglePause|Goto|Flip)"
+                             r"[A-Z][A-Za-z]*\s*\(|\bDOTween\.(?:Sequence|To)\s*\(|\bTweenAnimation\b|\bUIMotion")
+# motion set up on the prefab: the template's TweenAnimation.cs (guid) or a UI Motion component
+TWEEN_COMPONENT_RE = re.compile(r"5284c06484784976a0ee08006eba0cac|\bUIMotion|\.TweenAnimation\b")
+DESIGNER_PASS_RE = re.compile(r"designer-pass:\s*(done|skipped|reverted|failed)\b([^\n;]*)", re.I)
+DESIGNER_NOTE_RE = re.compile(r"designer-pass:\s*\w+(?:\s*\([^)\n]*\))?", re.I)  # why Phase D was skipped is no deferred work
+POLISH_SPAWN_RE = re.compile(r"(?<!PoolingManager\.)\bInstantiate\s*(?:<[^>]*>)?\s*\(")
+POLISH_LOOP_RE = re.compile(r"\b(?:for|foreach|while)\s*\(")
+POLISH_SMOOTH_RE = re.compile(r"\bUniTask\.(?:Yield|NextFrame|DelayFrame|Delay|WaitForEndOfFrame|WaitForSeconds)\s*\(|"
+                              r"\bLoop(?:List|Grid|StaggeredGrid)View2?\b|\bEnhancedScroller\b|"
+                              r"\bPoolingManager\b|\bObjectPool\b")
+CHEAT_DEF_RE = re.compile(r"\b(?:public|private|protected|internal)\b[^;{}=()]*\bCheat_([A-Za-z0-9_]+)\s*\(")
+# A persistent call as Unity saves it: `m_MethodName: X` on a plain Button, an override of two lines
+# (`propertyPath: ….m_MethodName` + `value: X`) on a prefab INSTANCE -- every ButtonCheatTemplate is one.
+CHEAT_CALL_RE = re.compile(r"\bm_MethodName(?::[ \t]*|[ \t]*\r?\n[ \t]*value:[ \t]*)Cheat_([A-Za-z0-9_]+)")
 COMPILE_ERROR_RE = re.compile(r"error\s*CS\d{4}", re.I)
 
 # Test gate. A task's own test files are <tests>/<Mode>/<task id>_<Name>.cs; the scaffold is the controller's.
@@ -178,6 +223,9 @@ NOTICE_TEXT = {
     "CAMPAIGN_STUCK": ("🟠 Campaign-simple Stuck",
                        "Campaign-simple cannot go on by itself and stopped. Fix the reason below, then run "
                        "/campaign-simple again (parked tasks get a fresh budget)."),
+    "CAMPAIGN_OWNER_GATE": ("🙋 Campaign-simple - Waiting for You",
+                            "The GDD says the owner decides here before the next stage is built. Everything before the "
+                            "gate is done; campaign-simple stopped and spends nothing until you answer."),
     "CAMPAIGN_DONE": ("✅ Campaign-simple Complete",
                       "Every GDD requirement is in a final state: verified in the code, or a checked duplicate / "
                       "not-at-launch (owner items, if any, are listed)."),
@@ -213,6 +261,8 @@ NOTICE_TEXT = {
 # Controller events that become a Discord notice by themselves (the shared runtime raises them).
 AUTO_NOTIFY = {"API_RETRY": "API_RETRY", "RUN_FAILED": "CLI_ERROR", "EDITOR_WAIT": "EDITOR_RECOVERY",
                "EDITOR_RESTART": "EDITOR_RECOVERY"}
+HEAL_KINDS = ("HEAL", "HEAL_RESTART", "SET_ASIDE", "SUPERSEDED", "TESTS_UPDATED", "MOCKUP_SKIPPED",
+              "COMMIT_WAIT")
 # unity-ram-guard exit code -> notice (0 = nothing to do, 1 = could not measure: logged only).
 RAM_GUARD_EVENTS = {3: "UNITY_RAM_RESTART", 4: "UNITY_RAM_RESTART", 2: "UNITY_RAM_RESTART_FAILED",
                     5: "UNITY_RAM_RESTART_SKIPPED", 124: "UNITY_RAM_GUARD_TIMEOUT"}
@@ -273,7 +323,7 @@ DEFAULTS = {
         # EZG: opus is the floor of every agent role, judges included (backlog-system.md); "sonnet" here only to
         # trade accuracy for cost.
         "model": "opus",
-        "effort": "medium",
+        "effort": "high",
         "batchReqs": 150,             # reqs one read-only session judges
         "maxCycles": 3,               # final passes that still find gaps before stuck
         "maxAttempts": 2,             # sessions per batch whose output is unusable before stuck
@@ -287,8 +337,11 @@ DEFAULTS = {
         # EZG: opus is the floor of every agent role (backlog-system.md -- sonnet left the pipeline 2026-09-10);
         # set "sonnet" here only to trade accuracy for cost on XS / S tasks.
         "smallModel": "opus",         # XS / S tasks, first attempt
-        "largeModel": "opus",         # M / L tasks, and every retry
-        "effort": "high",
+        "smallEffort": "medium",
+        "mediumModel": "opus",        # M tasks, first attempt
+        "mediumEffort": "high",
+        "largeModel": "opus",         # L tasks, and every retry of any tier
+        "largeEffort": "high",
         "maxAttempts": 2,             # sessions per task before it is parked
         "inactivityMinutes": 45,
         "hardTimeoutMinutes": 240,
@@ -298,18 +351,33 @@ DEFAULTS = {
         "model": "opus",              # EZG: the mockup-drafter agent's model (opus is the floor)
         "effort": "high",
         "maxAttempts": 2,             # drafting sessions per screen; still failing -> the task builds without one
+        "source": "auto",             # auto: reuse the approved mockup of the screen (TechSpec/Mockups), draft the rest
+                                      # existing: never draft (no mockup -> builds without one) · draft: always draft
         "inactivityMinutes": 30,
         "hardTimeoutMinutes": 90,
+    },
+    "cheats": {
+        "enabled": True,              # new-ui tasks list the feature's dev cheats; gate: Cheat_* methods + menu buttons
+    },
+    "polish": {
+        "enabled": True,              # new-ui builds run the designer pass (or say why not) and open without a hitch;
+                                      # gate POLISH_MISSING, asked once per task
     },
     "tests": {
         "enabled": True,              # gate: whole EditMode + PlayMode suite after the compile check, every task
         "smoke": True,                # the controller adds the PlayMode boot smoke when it is missing
         "smokeSeconds": 8,            # how long the boot smoke lets the first build scene run
     },
+    "heal": {
+        "enabled": True,              # never stop on a stuck state: recover, re-plan, or set the req aside for the owner
+        "maxRounds": 2,               # heal rounds of a parked task (its work restored, a fresh budget) before it is re-planned
+        "verify": True,               # a session log without gate evidence: the controller compiles + runs the suite itself
+    },
     "leanContext": True,              # only .mcp.json servers, no claude.ai connectors, no skill listing, no subagents
     "push": True,                     # push each task commit when an origin remote exists
     "notify": True,                   # Discord notices through notify.ps1 / notify.sh (DISCORD_* in .env)
     "maxUsageWaitMinutes": 720,       # longest single wait for a usage-limit reset
+    "usageProbeMinutes": 30,          # during that wait, one tiny request this often: the limit may open early (0 = off)
 }
 
 SCHEMA = {
@@ -347,8 +415,11 @@ SCHEMA = {
     "conformance.hardTimeoutMinutes": ("int", (10, 10080)),
     "wiring.enforce": ("bool", None),
     "execute.smallModel": ("model", None),
+    "execute.smallEffort": ("enum", C.EFFORTS),
+    "execute.mediumModel": ("model", None),
+    "execute.mediumEffort": ("enum", C.EFFORTS),
     "execute.largeModel": ("model", None),
-    "execute.effort": ("enum", C.EFFORTS),
+    "execute.largeEffort": ("enum", C.EFFORTS),
     "execute.maxAttempts": ("int", (1, 10)),
     "execute.inactivityMinutes": ("int", (5, 1440)),
     "execute.hardTimeoutMinutes": ("int", (10, 10080)),
@@ -356,18 +427,25 @@ SCHEMA = {
     "mockup.model": ("model", None),
     "mockup.effort": ("enum", C.EFFORTS),
     "mockup.maxAttempts": ("int", (1, 5)),
+    "mockup.source": ("enum", MOCKUP_SOURCES),
     "mockup.inactivityMinutes": ("int", (5, 1440)),
     "mockup.hardTimeoutMinutes": ("int", (10, 1440)),
+    "cheats.enabled": ("bool", None),
+    "polish.enabled": ("bool", None),
     "tests.enabled": ("bool", None),
     "tests.smoke": ("bool", None),
     "tests.smokeSeconds": ("int", (2, 120)),
+    "heal.enabled": ("bool", None),
+    "heal.maxRounds": ("int", (0, 10)),
+    "heal.verify": ("bool", None),
     "leanContext": ("bool", None),
     "push": ("bool", None),
     "notify": ("bool", None),
     "maxUsageWaitMinutes": ("int", (5, 10080)),
+    "usageProbeMinutes": ("int", (0, 1440)),
 }
 
-EXIT_DONE, EXIT_ERROR, EXIT_CONFIG, EXIT_STUCK, EXIT_AUTH, EXIT_STOPPED = 0, 1, 2, 3, 4, 6
+EXIT_DONE, EXIT_ERROR, EXIT_CONFIG, EXIT_STUCK, EXIT_AUTH, EXIT_OWNER, EXIT_STOPPED = 0, 1, 2, 3, 4, 5, 6
 
 
 # --------------------------------------------------------------------------- config
@@ -464,6 +542,20 @@ def unknown_keys(over: dict, prefix: str = "") -> list:
     return out
 
 
+def exec_route(e: dict, tier, attempt: int) -> tuple:
+    """(model, effort) of one task session: first attempt by tier (XS/S small, M medium); L and every retry large."""
+    if attempt == 1 and tier in SMALL_TIERS:
+        return e["smallModel"], e["smallEffort"]
+    if attempt == 1 and tier in MEDIUM_TIERS:
+        return e["mediumModel"], e["mediumEffort"]
+    return e["largeModel"], e["largeEffort"]
+
+
+def exec_routes_text(e: dict) -> str:
+    return (f"XS/S {e['smallModel']}/{e['smallEffort']}, M {e['mediumModel']}/{e['mediumEffort']}, "
+            f"L + retries {e['largeModel']}/{e['largeEffort']}")
+
+
 # --------------------------------------------------------------------------- repo + store
 class Repo(C.Repo):
     def __init__(self, root: Path):
@@ -480,12 +572,28 @@ class Repo(C.Repo):
     def locate(start: Path | None = None) -> "Repo":
         return Repo(C.Repo.find(start or SCRIPT_DIR).root)
 
+    def git(self, *args, timeout: int = 180, env: dict | None = None) -> subprocess.CompletedProcess:
+        """A call that never ends is a failed call (a push that hangs after the commit must not crash the run), and
+        none waits for a password nobody types."""
+        try:
+            return subprocess.run(["git", *args], cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=timeout,
+                                  env=dict(os.environ, GIT_TERMINAL_PROMPT="0", **(env or {})))
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(["git", *args], 124, "", f"git {args[0]} timed out after {timeout}s")
+
     def load_config(self) -> tuple:
         over = C.read_json(self.config_path, {}) if self.config_path.exists() else {}
         problems = []
         if self.config_path.exists() and not isinstance(over, dict):
             problems.append(f"{self.rel(self.config_path)} is not a JSON object -- using the defaults")
             over = {}
+        legacy = over.get("execute")
+        if isinstance(legacy, dict) and "effort" in legacy:  # <= 1.3.x: one effort for every task session
+            ex = {k: v for k, v in legacy.items() if k != "effort"}
+            for k in ("smallEffort", "mediumEffort", "largeEffort"):
+                ex.setdefault(k, legacy["effort"])
+            over = {**over, "execute": ex}
         for k in unknown_keys(over):
             problems.append(f"{self.rel(self.config_path)}: unknown key {k!r} (ignored)")
         cfg = C.deep_merge(DEFAULTS, {k: v for k, v in over.items() if not k.startswith("$")})
@@ -543,6 +651,9 @@ def task_number(tid: str) -> int:
 
 def next_task_number(tasks: list) -> int:
     return max([task_number(t.get("id", "")) for t in tasks] or [0]) + 1
+
+
+SUPERSEDED = "superseded"  # a task the self-heal gave up on: its reqs went back to the planner
 
 
 def counts(tasks: list) -> dict:
@@ -607,7 +718,9 @@ def refresh_ledger(repo: Repo, cfg: dict, plan: dict | None = None, save: bool =
     if errors:
         return old, errors, warnings, (plan or {}).get("notes") or []
     merged = L.merge(old, fresh, cfg)
-    notes, _ = L.apply_owner_decisions(merged, cfg, (plan or {}).get("notes") or [])
+    notes = number_decisions((plan or {}).get("notes") or [], L.reserved_decision_ids(merged, cfg))
+    merged["decisions"] = sorted(set(merged.get("decisions") or []) | L.decision_ids(notes))
+    notes, _ = L.apply_owner_decisions(merged, cfg, notes)
     merged["extracted_at"] = C.iso()
     if save:
         save_ledger(repo, merged)
@@ -649,16 +762,27 @@ def is_meta(path: str) -> bool:
     return p.startswith(META_PREFIXES) or p in META_FILES
 
 
+# The scene the Unity Test Framework writes for a PlayMode run and deletes by itself a moment after the run ended.
+TEST_SCENE_RE = re.compile(r"^Assets/InitTestScene[^/]*\.unity(?:\.meta)?$")
+
+
 def dirty_snapshot(repo: Repo) -> dict:
-    """{path: content hash | <deleted>} of every dirty path (untracked files one by one)."""
-    r = repo.git("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+    """{path: content hash | <deleted>} of every dirty path (untracked files one by one). Raises when git cannot tell:
+    an empty answer would make the dev's own files look like the task's."""
+    for n in range(3):
+        r = repo.git("status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+        if r.returncode == 0:
+            break
+        time.sleep(n)
+    else:
+        raise RuntimeError(f"git status failed: {C.short(r.stderr or r.stdout, 300)}")
     out = {}
-    if r.returncode != 0:
-        return out
     for tok in r.stdout.split("\0"):
         if len(tok) < 4:
             continue
         path = tok[3:]
+        if tok.startswith("??") and TEST_SCENE_RE.match(path):
+            continue
         p = repo.root / path
         out[path] = _sha256(p)[:16] if p.is_file() else DELETED
     return out
@@ -681,11 +805,32 @@ def task_scope(repo: Repo, pre: dict, allow_meta: bool = False) -> dict:
     return out
 
 
-def stage_paths(repo: Repo, paths: list) -> list:
-    """Stage exactly `paths` (the index is reset first) -> [(code, path)] of the staged change."""
-    repo.git("reset", "-q")
+def git_add(repo: Repo, paths: list, env: dict | None = None) -> dict:
+    """`git add` of exactly these paths -> {path: error} of those git could not add. One bad path never keeps the others
+    out, and a path that is gone (an untracked file deleted since the scope was read) is no error."""
+    bad = {}
     for i in range(0, len(paths), 100):
-        repo.git("add", "-A", "--", *paths[i:i + 100])
+        chunk = paths[i:i + 100]
+        if repo.git("--literal-pathspecs", "add", "-A", "--", *chunk, env=env, timeout=900).returncode == 0:
+            continue
+        for p in chunk:
+            r = repo.git("--literal-pathspecs", "add", "-A", "--", p, env=env, timeout=900)
+            gone = r.returncode != 0 and not os.path.lexists(repo.root / p) and \
+                not repo.git("--literal-pathspecs", "ls-files", "--", p, env=env).stdout.strip()
+            if r.returncode != 0 and not gone:
+                bad[p] = C.short((r.stderr or r.stdout).strip() or f"git add {p}: exit {r.returncode}", 600)
+    return bad
+
+
+def stage_paths(repo: Repo, paths: list, errors: list | None = None) -> list:
+    """Stage exactly `paths` (the index is reset first) -> [(code, path)] of the staged change. What git could not do
+    goes to `errors`: an empty answer alone never means "nothing changed"."""
+    bad = []
+    r = repo.git("reset", "-q")
+    if r.returncode not in (0, 1):
+        bad.append(C.short(r.stderr or r.stdout, 600) or f"git reset: exit {r.returncode}")
+    else:
+        bad += dict.fromkeys(git_add(repo, paths).values())
     r = repo.git("diff", "--cached", "--name-status", "--no-renames", "-z")
     out = []
     if r.returncode == 0:
@@ -696,22 +841,70 @@ def stage_paths(repo: Repo, paths: list) -> list:
             if code and path:
                 out.append((code[0], path))
             i += 2
+    else:
+        bad.append(C.short(r.stderr or r.stdout, 600) or f"git diff: exit {r.returncode}")
+    if errors is not None:
+        errors += bad
     return out
 
 
-def revert_paths(repo: Repo, paths: list) -> None:
-    """Put task-scoped paths back to HEAD (a tracked file restored, a new file removed); nothing else."""
-    if not paths:
-        return
-    repo.git("reset", "-q", "--", *paths[:500])
-    for p in paths:
-        if repo.git("cat-file", "-e", f"HEAD:{p}").returncode == 0:
-            repo.git("checkout", "HEAD", "--", p)
-        else:
+def save_paths(repo: Repo, paths: list, ref: str, message: str) -> list:
+    """Save the current content of `paths`, and of nothing else, as a commit on `ref` -> the paths that are really in
+    it: only those may be reverted. An older save on the same ref stays reachable (second parent). Raises when git
+    cannot write the commit."""
+    idx = repo.state_dir / "park.index"
+    env = {"GIT_INDEX_FILE": str(idx)}
+
+    def git(*args) -> str:
+        r = repo.git(*args, env=env, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError(f"git {args[0]}: {C.short(r.stderr or r.stdout, 300) or r.returncode}")
+        return r.stdout.strip()
+
+    try:
+        git("read-tree", "HEAD")
+        git_add(repo, paths, env)
+        tree = git("write-tree")
+        old = repo.git_out("rev-parse", "--verify", "-q", ref)
+        commit = git("commit-tree", tree, "-p", "HEAD", *(["-p", old] if old else []), "-m", message)
+        git("update-ref", ref, commit)
+    finally:
+        for f in (idx, idx.with_name(idx.name + ".lock")):
             try:
-                (repo.root / p).unlink()
+                f.unlink()
             except OSError:
                 pass
+    r = repo.git("diff", "--name-only", "--no-renames", "-z", f"{ref}^", ref)
+    if r.returncode != 0:
+        raise RuntimeError(f"git diff: {C.short(r.stderr, 300)}")
+    saved = set(r.stdout.split("\0"))
+    return [p for p in paths if p in saved]
+
+
+def revert_paths(repo: Repo, paths: list) -> list:
+    """Put task-scoped paths back to HEAD (a tracked file restored, a new file removed), nothing else -> the paths that
+    could not be put back (a locked index, a file another program holds): those are left as they are."""
+    left = []
+    for i in range(0, len(paths), 100):
+        chunk = paths[i:i + 100]
+        r = repo.git("--literal-pathspecs", "reset", "-q", "--", *chunk)
+        ls = repo.git("--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *chunk)
+        if r.returncode not in (0, 1) or ls.returncode != 0:
+            left += chunk
+            continue
+        tracked = set(ls.stdout.split("\0"))
+        for p in chunk:
+            if p in tracked:
+                if repo.git("--literal-pathspecs", "checkout", "HEAD", "--", p).returncode != 0:
+                    left.append(p)
+                continue
+            try:
+                (repo.root / p).unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                left.append(p)
+    return left
 
 
 # --------------------------------------------------------------------------- ledger-mode plan validation
@@ -722,26 +915,47 @@ INFRA_RE = re.compile(r"\b(server|backend|cloud|worker|supabase|firebase|remote 
 DEFERRAL_RE = re.compile(r"\b(later task|in a later|left for (?:a )?later|comes? in (?:a )?later|not (?:yet )?"
                          r"(?:implemented|wired|built|hooked up|connected)|stub(?:bed)? (?:out|for now)|for now)\b",
                          re.I)
+TEST_SKIP_RE = re.compile(r"[\[,]\s*(?:Ignore|Explicit)\b\s*[(\],]|\bAssert\s*\.\s*(?:Ignore|Inconclusive|Pass)\s*\(")
+TEST_NAME_RE = re.compile(r"\bpublic\s+(?:async\s+)?(?:void|IEnumerator|Task|UniTask)\s+(\w+)\s*\(")
+# A commit git itself could not make: no session can fix that, so it costs the task no attempt (seen: git-lfs stubs
+# had replaced the machine's hooks). A hook that rejects the CONTENT of the change matches none of these.
+COMMIT_ENV_RE = re.compile(
+    r"index\.lock|another git process|cannot lock ref|unable to (?:create|write|append to|unlink)|insufficient permission"
+    r"|no space left|disk quota exceeded|read-only file system|cannot allocate memory|too many open files"
+    r"|resource temporarily unavailable|should be run through git's|git lfs (?:update|install)\b"
+    r"|configured for git lfs but|(?:clean|smudge|process) filter\b.*\bfailed|external filter\b.*\bfailed"
+    r"|gpg failed|failed to sign|gpg: signing|please tell me who you are|unable to auto-detect email"
+    r"|command not found|not found on your path|bad interpreter|cannot (?:exec|run|spawn)\b"
+    r"|^git [\w-]+ timed out after \d+s", re.I)
+COMMIT_ENV_TRIES = 20  # 30 s, 1, 2, 4, 8 min, then every 15 min: about 4 hours before it needs a person
 # A deferral sentence about work a lean session cannot do (EZG follow-ups: `need localize|art|model`) is a
 # declared follow-up, not hidden unfinished work.
 ART_RE = re.compile(r"\b(need (?:localize|art|model)|locali[sz](?:e|ed|ation)|translations?|art|sprite|icon|sfx|"
                     r"audio|sound|music|3d model|mesh|placeholder (?:art|sprite|icon|image|model))\b", re.I)
 
 
-def number_decisions(notes: list) -> list:
-    """Give every `Decision: …` note of an earlier version an id (D01, D02, …) so the owner and the
-    conformance sessions can name it; labels (resolves / deviates) are the planner's to add."""
-    used = {d["id"] for d in (L.parse_decision(n) for n in notes) if d and d["id"]}
-    nxt, out = 1, []
+def number_decisions(notes: list, reserved=()) -> list:
+    """Give every `Decision: …` of an earlier version an id (D01, D02, …) so the owner and the conformance
+    sessions can name it -- a Decision written inside another note first gets a note of its own. Ids in
+    `reserved` (used before, approved or rejected by the owner) are never given again. Labels (resolves /
+    deviates) are the planner's to add."""
+    notes = L.split_decisions(notes)
+    used = L.decision_ids(notes) | {str(x).upper() for x in reserved}
+    out = []
     for n in notes:
         d = L.parse_decision(n)
         if d and not d["id"]:
-            while f"D{nxt:02d}" in used:
-                nxt += 1
-            used.add(f"D{nxt:02d}")
-            n = re.sub(r"^\s*Decision\s*:", f"Decision D{nxt:02d}:", n, count=1, flags=re.I)
+            nid = L.next_decision_id(used)
+            used.add(nid)
+            n = re.sub(r"^\s*Decision\s*:", f"Decision {nid}:", n, count=1, flags=re.I)
         out.append(n)
     return out
+
+
+def note_ceiling(lim: dict, plan: dict | None) -> int:
+    """At most plan.maxNotes notes -- or as many as the plan already keeps (an earlier version kept more):
+    the planner is never forced to drop shared decisions to fit."""
+    return max(lim["notes"], len((plan or {}).get("notes") or []))
 
 
 def decision_candidates(ledger: dict, note: str, n: int = 6) -> list:
@@ -773,21 +987,30 @@ def gdd_corpus(repo: Repo, ledger: dict) -> str:
     return L.norm_text(" ".join(parts)).lower()
 
 
-def validate_decisions(notes: list, ledger: dict, cfg: dict, data: dict) -> list:
+def validate_decisions(notes: list, ledger: dict, cfg: dict, data: dict, plan: dict | None = None) -> list:
     errs, ids = [], set()
     tagged = by_tag(ledger)
     lim = plan_limits(cfg)
+    prev = L.decision_ids((plan or {}).get("notes") or [])
+    retired = L.reserved_decision_ids(ledger, cfg) - prev
+    free = L.next_decision_id(L.reserved_decision_ids(ledger, cfg) | prev | L.decision_ids(notes))
     for i, n in enumerate(notes):
+        if L.mid_note_decision(n):
+            errs.append(f"notes[{i}]: one Decision per note, at its start -- move the `Decision …:` inside "
+                        f"{C.short(n, 80)!r} into a note of its own (with its id and label)")
         if not re.match(r"^\s*Decision\b", n, re.I):
             continue
         d = L.parse_decision(n)
         where = f"notes[{i}]"
         if not d or not d["id"]:
             errs.append(f"{where}: a Decision is `Decision D<nn>: <value> - <why> [resolves: R…]` or "
-                        "`[deviates: R…]` -- give it an id (D01, D02, …)")
+                        f"`[deviates: R…]` -- give it an id (the next free one is {free})")
             continue
         if d["id"] in ids:
             errs.append(f"{where}: Decision id {d['id']} is used twice")
+        if d["id"] in retired:
+            errs.append(f"{where}: Decision id {d['id']} was used before (an earlier Decision, or one the owner "
+                        f"approved / rejected) -- ids are never reused: take {free}")
         ids.add(d["id"])
         if not d["resolves"] and not d["deviates"]:
             errs.append(f"{where}: Decision {d['id']} carries no label -- `[resolves: R…]` when the GDD leaves the "
@@ -795,13 +1018,13 @@ def validate_decisions(notes: list, ledger: dict, cfg: dict, data: dict) -> list
         for t in d["resolves"] + d["deviates"]:
             if t not in tagged:
                 errs.append(f"{where}: Decision {d['id']} names {t!r}, which is not a req of the ledger")
-        nums = L.numbers_of(d["text"])
         for t in d["resolves"]:
             q = tagged.get(t)
-            if q and q.get("numbers") and nums and L.numbers_in(nums, q["text"]) and t not in d["deviates"]:
-                errs.append(f"{where}: Decision {d['id']} states {', '.join(L.numbers_in(nums, q['text']))} where "
-                            f"{t} says otherwise ({L._short(q['text'], 120)}) -- that replaces the GDD: tag it "
-                            "`[deviates: …]` (or keep the GDD value)")
+            other = L.contradicting_numbers(d["text"], q["text"]) if q and t not in d["deviates"] else []
+            if other:
+                errs.append(f"{where}: Decision {d['id']} states {', '.join(other)} where {t} says otherwise "
+                            f"({L._short(q['text'], 120)}) -- that replaces the GDD: tag it `[deviates: …]` (or keep "
+                            "the GDD value)")
         if lim["decisions"] == "ask":
             for t in d["deviates"]:
                 q = tagged.get(t)
@@ -812,10 +1035,55 @@ def validate_decisions(notes: list, ledger: dict, cfg: dict, data: dict) -> list
     return errs
 
 
+def owner_gate_errors(gate, tagged: dict) -> list:
+    """`owner_gate` of a planner output: the GDD itself makes the owner decide before the next stage is built."""
+    if not isinstance(gate, dict):
+        return ["owner_gate: {\"reqs\": [\"R…\"], \"quote\": …, \"ask\": …} -- leave it out when there is no gate"]
+    errs, tags = [], gate.get("reqs")
+    if not isinstance(tags, list) or not tags or not all(isinstance(t, str) for t in tags):
+        return ["owner_gate.reqs: the open req tag(s) (R…) whose text states the gate"]
+    for t in tags:
+        if t not in tagged:
+            errs.append(f"owner_gate.reqs: {t!r} is not a req of the ledger")
+        elif tagged[t].get("status") not in ("pending", "partial"):
+            errs.append(f"owner_gate.reqs: {t} is {tagged[t].get('status')} -- that gate is behind us, plan the next stage")
+    quote = L.norm_text(gate.get("quote")).lower()
+    if len(quote) < 20 or not any(quote in L.norm_text((tagged.get(t) or {}).get("text")).lower() for t in tags):
+        errs.append("owner_gate.quote: the GDD sentence (>= 20 characters, verbatim from one of owner_gate.reqs) that makes "
+                    "the owner decide first")
+    if len(L.norm_text(gate.get("ask"))) < 20:
+        errs.append("owner_gate.ask: what the owner has to do or decide, in one or two plain sentences")
+    return errs
+
+
+def moved_spec_errors(tasks: list, new: list) -> list:
+    """A planned test spec that calls what an earlier task's spec calls and expects another value: the earlier test
+    fails as soon as this task is right, so the plan names it in `updates_tests` (the last task that set it)."""
+    pins, errs = {}, []
+    for i, t in enumerate([*tasks, *new]):
+        if not isinstance(t, dict) or t.get("status") == SUPERSEDED:
+            continue
+        upd = t.get("updates_tests") if isinstance(t.get("updates_tests"), list) else []
+        for s in t.get("tests") if isinstance(t.get("tests"), list) else []:
+            if not isinstance(s, dict) or not s.get("call") or s.get("expect") is None:
+                continue
+            key = (re.sub(r"\s+", "", str(s["call"])), s.get("mode") or "EditMode")
+            val = str(s["expect"]).strip()
+            old = pins.get(key)
+            if i >= len(tasks) and old and old[0] != t.get("id") and old[1] != val and old[0] not in upd:
+                errs.append(f"tasks[{i - len(tasks)}].updates_tests: `{s['call']}` == `{val}` here, but the test of "
+                            f"{old[0]} pins `{old[1]}` -- add \"{old[0]}\" (this task changes that value), or keep the "
+                            "value")
+            pins[key] = (t.get("id"), val)
+    return errs
+
+
 def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int, require_tests: bool,
-                          ledger: dict, cfg: dict, first: int, slice_tags: list | None) -> list:
+                          ledger: dict, cfg: dict, first: int, slice_tags: list | None,
+                          ui_env: dict | None = None) -> list:
     """Errors of a planner output in ledger mode (doc layer 2: every req of the slice is covered by a task or
-    resolved to a checked final state; ceilings of P17; Decisions of P10; the P3 / P13 traces)."""
+    resolved to a checked final state; ceilings of P17; Decisions of P10; the P3 / P13 traces). ui_env: the
+    project's new-ui contract (existing mockups, cheats -- see ui_env())."""
     if not isinstance(data, dict):
         return ["the file is not a JSON object {notes, tasks, resolutions}"]
     lim = plan_limits(cfg)
@@ -827,11 +1095,15 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
     if not isinstance(notes, list) or not all(isinstance(n, str) and n.strip() for n in notes):
         errs.append("notes: a list of non-empty strings")
         notes = []
-    elif len(notes) > lim["notes"]:
-        errs.append(f"notes: {len(notes)} entries -- keep at most {lim['notes']} (merge or drop stale ones)")
-    elif any(len(n) > 400 for n in notes):
-        errs.append("notes: every note at most 400 characters")
-    errs += validate_decisions(notes, ledger, cfg, data)
+    elif len(notes) > note_ceiling(lim, plan):
+        errs.append(f"notes: {len(notes)} entries -- keep at most {note_ceiling(lim, plan)} (merge or drop stale "
+                    "ones; never drop a Decision)")
+    else:
+        kept = {L.note_core(n) for n in (plan or {}).get("notes") or []}
+        long = [i for i, n in enumerate(notes) if len(L._DEC_TAG_RE.sub("", n)) > 400 and L.note_core(n) not in kept]
+        if long:
+            errs.append(f"notes{long[:5]}: a new or rewritten note is at most 400 characters (labels not counted)")
+    errs += validate_decisions(notes, ledger, cfg, data, plan)
     if questions and (not isinstance(questions, list) or lim["decisions"] != "ask"):
         errs.append("questions: only with plan.decisions=ask -- the owner delegated every decision: decide it "
                     "(`Decision D<nn>: …`)")
@@ -846,6 +1118,7 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
     known = {t.get("id") for t in tasks}
     open_states = ("pending", "partial")
     batch_ids, covered = [], {}
+    seen_screens = set()
     decision_tags = set()
     for n in notes:
         d = L.parse_decision(n)
@@ -939,6 +1212,7 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
                             f"{MOCKUPS_DIR}/<Feature>/<Screen>.ui-spec.json")
             if t.get("branch") not in BRANCHES:
                 errs.append(f"{where}.branch: a new-ui task is {' or '.join(BRANCHES)}")
+            errs += new_ui_errors(t, where, ui_env, seen_screens)
         if require_tests or "tests" in t:
             errs += validate_test_specs(t, where, crit)
         upd = t.get("updates_tests", [])
@@ -950,6 +1224,7 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
                     errs.append(f"{where}.updates_tests: {d!r} is not an earlier task")
         if isinstance(tid, str):
             batch_ids.append(tid)
+    errs += moved_spec_errors(tasks, new)
     corpus = None
     for tg, r in res.items():
         where = f"resolutions.{tg}"
@@ -993,6 +1268,14 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
                     not INFRA_RE.search(q.get("text", "")):
                 errs.append(f"{where}: {tg} is not an infrastructure req -- build it (external_dependency is only for "
                             "values the owner must provide)")
+    gate = data.get("owner_gate")
+    if gate is not None:
+        bad = owner_gate_errors(gate, tagged)
+        errs += bad
+        errs += [f"owner_gate.reqs: {t} is covered or resolved in this same output -- it waits for the owner"
+                 for t in (gate.get("reqs") or [] if not bad else []) if t in covered or t in res]
+        if not bad:
+            return errs  # what is left of the slice waits behind the gate: neither overdue nor forgotten
     max_rounds = int(lc.get("maxPendingRounds") or 0)
     for tg in slice_tags or []:
         q = tagged.get(tg)
@@ -1009,13 +1292,14 @@ def validate_ledger_batch(data, plan: dict | None, tasks: list, batch_size: int,
 # --------------------------------------------------------------------------- plan validation
 def validate_batch(data, plan: dict | None, tasks: list, batch_size: int, require_tests: bool = True,
                    ledger: dict | None = None, cfg: dict | None = None, first: int | None = None,
-                   slice_tags: list | None = None) -> list:
+                   slice_tags: list | None = None, ui_env: dict | None = None) -> list:
     """Errors of a planner output (empty = ok). Same check for the planner itself and the controller.
     require_tests: every task carries `tests` (the test gate is on); specs given anyway are always checked.
+    ui_env (ui_env()): new-ui tasks name existing mockups exactly and decide `cheats`; None = no check.
     With a ledger: the ledger-mode contract (covers / resolutions / Decisions); without: the legacy section map."""
     if ledger is not None:
         return validate_ledger_batch(data, plan, tasks, batch_size, require_tests, ledger, cfg or DEFAULTS,
-                                     first if first is not None else next_task_number(tasks), slice_tags)
+                                     first if first is not None else next_task_number(tasks), slice_tags, ui_env)
     if not isinstance(data, dict):
         return ["the file is not a JSON object {notes, sections, tasks}"]
     errs = []
@@ -1075,6 +1359,7 @@ def validate_batch(data, plan: dict | None, tasks: list, batch_size: int, requir
     known = {t.get("id") for t in tasks}
     first = next_task_number(tasks)
     batch_ids = []
+    seen_screens = set()
     for i, t in enumerate(new):
         where = f"tasks[{i}]"
         if not isinstance(t, dict):
@@ -1119,6 +1404,7 @@ def validate_batch(data, plan: dict | None, tasks: list, batch_size: int, requir
                             f"{MOCKUPS_DIR}/<Feature>/<Screen>.ui-spec.json")
             if t.get("branch") not in BRANCHES:
                 errs.append(f"{where}.branch: a new-ui task is {' or '.join(BRANCHES)}")
+            errs += new_ui_errors(t, where, ui_env, seen_screens)
         if require_tests or "tests" in t:
             errs += validate_test_specs(t, where, crit if isinstance(crit, list) else [])
         upd = t.get("updates_tests", [])
@@ -1199,17 +1485,25 @@ def validate_test_specs(t: dict, where: str, criteria: list) -> list:
     return errs
 
 
+UI_TASK_KEYS = ("screen", "branch", "cheats", "cheats_reason")  # new-ui tasks only
+
+
+def ui_task_keys(entry: dict, t: dict) -> None:
+    """Keep the new-ui fields a task really has (only on new-ui tasks)."""
+    for k in UI_TASK_KEYS:
+        if entry.get("workflow") != "new-ui" or k not in t:
+            entry.pop(k, None)
+
+
 def merge_batch(repo: Repo, data: dict, round_no: int) -> list:
     tasks = load_tasks(repo)
     added = []
     for t in data.get("tasks") or []:
         entry = {k: t.get(k) for k in ("id", "title", "tier", "workflow", "goal", "context", "criteria",
-                                       "depends_on", "sections", "tests", "updates_tests", "screen", "branch")}
+                                       "depends_on", "sections", "tests", "updates_tests") + UI_TASK_KEYS}
         entry["tests"] = entry.get("tests") or []
         entry["updates_tests"] = entry.get("updates_tests") or []
-        if entry.get("workflow") != "new-ui":
-            entry.pop("screen", None)
-            entry.pop("branch", None)
+        ui_task_keys(entry, t)
         entry.update(status="pending", attempts=0, round=round_no)
         tasks.append(entry)
         added.append(entry)
@@ -1228,13 +1522,10 @@ def merge_ledger_batch(repo: Repo, data: dict, round_no: int, ledger: dict, slic
     added = []
     for t in data.get("tasks") or []:
         entry = {k: t.get(k) for k in ("id", "title", "tier", "workflow", "goal", "context", "criteria",
-                                       "depends_on", "covers", "covers_data", "tests", "updates_tests", "screen",
-                                       "branch")}
+                                       "depends_on", "covers", "covers_data", "tests", "updates_tests") + UI_TASK_KEYS}
         for k in ("covers", "covers_data", "tests", "updates_tests", "depends_on", "context"):
             entry[k] = entry.get(k) or []
-        if entry.get("workflow") != "new-ui":
-            entry.pop("screen", None)
-            entry.pop("branch", None)
+        ui_task_keys(entry, t)
         entry.update(status="pending", attempts=0, round=round_no,
                      weight=task_weight(entry["covers"], tagged))
         tasks.append(entry)
@@ -1272,10 +1563,16 @@ def merge_ledger_batch(repo: Repo, data: dict, round_no: int, ledger: dict, slic
             if tg in tagged:
                 tagged[tg]["decision"] = d["id"]
                 tagged[tg]["deviates"] = True
-    for tg in slice_tags or []:
-        q = tagged.get(tg)
-        if q is not None and q.get("status") in ("pending", "partial"):
-            q["rounds_in_slice"] = int(q.get("rounds_in_slice") or 0) + 1
+    gate = data.get("owner_gate")
+    if gate:
+        ledger["owner_gate"] = {"reqs": list(gate["reqs"]), "quote": L.norm_text(gate["quote"]),
+                                "ask": L.norm_text(gate["ask"]), "round": round_no, "at": C.iso()}
+    else:
+        ledger.pop("owner_gate", None)
+        for tg in slice_tags or []:
+            q = tagged.get(tg)
+            if q is not None and q.get("status") in ("pending", "partial"):
+                q["rounds_in_slice"] = int(q.get("rounds_in_slice") or 0) + 1
     ledger["final_clean"] = ""
     save_tasks(repo, tasks)
     plan = load_plan(repo) or {}
@@ -1306,7 +1603,7 @@ def open_reqs(ledger: dict) -> list:
 
 # --------------------------------------------------------------------------- decision
 def decide(tasks: list, plan: dict | None, ledger: dict | None = None, conf: dict | None = None) -> tuple:
-    """(kind, task|None, reason) -- derived from disk every turn. kind: EXECUTE | PLAN | CONFORM | STUCK | DONE.
+    """(kind, task|None, reason) -- derived from disk every turn. kind: EXECUTE | PLAN | CONFORM | OWNER | STUCK | DONE.
     With a ledger: PLAN while reqs are open, CONFORM while built reqs wait for their check (end of a round, then
     one final pass), DONE when every req is in a final state (the reason names the outcome)."""
     by_id = {t.get("id"): t for t in tasks}
@@ -1316,7 +1613,7 @@ def decide(tasks: list, plan: dict | None, ledger: dict | None = None, conf: dic
     for t in tasks:
         if t.get("status") == "pending":
             deps = [by_id.get(d) for d in t.get("depends_on") or []]
-            if all(d and d.get("status") == "done" for d in deps):
+            if all(d and d.get("status") in ("done", SUPERSEDED) for d in deps):
                 return "EXECUTE", t, f"{t['id']} {t.get('title', '')}"
     parked = [t["id"] for t in tasks if t.get("status") == "parked"]
     blocked = [t["id"] for t in tasks if t.get("status") == "pending"]
@@ -1335,6 +1632,11 @@ def decide(tasks: list, plan: dict | None, ledger: dict | None = None, conf: dic
         # run stops on it only when nothing else is left to plan (no endless loop, no starved reqs)
         stubborn = [q for q in reqs if L.is_stubborn(q, PARTIAL_LIMIT)]
         todo = [q for q in open_reqs(ledger) if not L.is_stubborn(q, PARTIAL_LIMIT)]
+        gate = L.gate_waiting(ledger)
+        # work of the gate's own round that came back incomplete is still this side of the gate: plan its fix
+        if gate and not any(q.get("status") == "partial" and int(q.get("planned_round") or 0) >= int(gate.get("round") or 0)
+                            for q in todo):
+            return "OWNER", None, f"{gate['ask']} ({len(todo)} req(s) wait behind this gate of the GDD)"
         if todo:
             part = sum(1 for q in todo if q.get("status") == "partial")
             return "PLAN", None, (f"{len(todo)} req(s) open ({part} partial)"
@@ -1438,9 +1740,22 @@ def task_line(t: dict, limit: int = 320) -> str:
         bits += f" — {C.short(t['summary'], limit)}"
     if files:
         bits += f" · files: {files}"
-    if t.get("status") == "parked" and t.get("last_error"):
+    if t.get("status") == SUPERSEDED:
+        bits += (" · given up: its reqs are open again, plan them split differently"
+                 + (f" (its unfinished code: `git diff {t['parked_ref']}^ {t['parked_ref']}`)" if t.get("parked_ref") else ""))
+    if t.get("status") in ("parked", SUPERSEDED) and t.get("last_error"):
         bits += f" · parked because: {C.short(t['last_error'], 200)}"
     return "- " + bits
+
+
+def plan_ui_lines(repo: Repo, cfg: dict) -> list:
+    """THIS RUN lines of the new-ui contract: whether validate-plan requires cheats here, and the mockups that
+    already exist (each reused as it is)."""
+    env = ui_env(repo, cfg)
+    off = "" if env["cheats"] else (" · OFF, leave out: cheats (" + (
+        "cheats.enabled=false" if not C.get_path(cfg, "cheats.enabled") else "no GameCheat feature in this project") + ")")
+    return ["- new-ui fields required this run: screen, branch" + (", cheats" if env["cheats"] else "") + off] \
+        + inventory_lines(env["inventory"], env["source"])
 
 
 def build_plan_prompt(repo: Repo, cfg: dict, round_no: int, out: Path, plan: dict | None, tasks: list,
@@ -1449,7 +1764,8 @@ def build_plan_prompt(repo: Repo, cfg: dict, round_no: int, out: Path, plan: dic
     validate = f"{py} .claude/scripts/campaign-simple.py validate-plan {repo.rel(out)}"
     lim = plan_limits(cfg)
     fixed = template(repo, "plan.md", tests_active(repo, cfg), BATCH=str(cfg["plan"]["batchSize"]), PY=py,
-                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX), MAX_NOTES=str(lim["notes"]),
+                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX),
+                     MAX_NOTES=str(note_ceiling(lim, plan)),
                      MAX_CRITERIA=str(lim["criteria"]), MAX_CONTEXT=str(lim["context"]),
                      MAX_WEIGHT=f"{lim['weight']:g}", DECISIONS=lim["decisions"],
                      MAX_ROUNDS=str(int(L.ledger_cfg(cfg).get("maxPendingRounds") or 0)))
@@ -1460,6 +1776,7 @@ def build_plan_prompt(repo: Repo, cfg: dict, round_no: int, out: Path, plan: dic
              f"- output file: `{repo.rel(out)}` (overwrite it)",
              f"- first task id of this round: {first}; at most {cfg['plan']['batchSize']} tasks",
              f"- validate: `{validate}`"]
+    lines += plan_ui_lines(repo, cfg)
     if plan is None:
         lines.append("- no plan yet: build the full section map and the notes, then plan the first batch.")
     else:
@@ -1508,7 +1825,8 @@ def build_plan_prompt_ledger(repo: Repo, cfg: dict, round_no: int, out: Path, pl
     py = repo.py()
     lim = plan_limits(cfg)
     fixed = template(repo, "plan.md", tests_active(repo, cfg), BATCH=str(cfg["plan"]["batchSize"]), PY=py,
-                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX), MAX_NOTES=str(lim["notes"]),
+                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX),
+                     MAX_NOTES=str(note_ceiling(lim, plan)),
                      MAX_CRITERIA=str(lim["criteria"]), MAX_CONTEXT=str(lim["context"]),
                      MAX_WEIGHT=f"{lim['weight']:g}", DECISIONS=lim["decisions"],
                      MAX_ROUNDS=str(int(L.ledger_cfg(cfg).get("maxPendingRounds") or 0)))
@@ -1519,9 +1837,13 @@ def build_plan_prompt_ledger(repo: Repo, cfg: dict, round_no: int, out: Path, pl
              f"- output file: `{repo.rel(out)}` (overwrite it)",
              f"- first task id of this round: T{first:03d}; at most {cfg['plan']['batchSize']} tasks",
              f"- validate: `{validate}`",
+             f"- next free Decision id: "
+             f"{L.next_decision_id(L.reserved_decision_ids(ledger, cfg) | L.decision_ids((plan or {}).get('notes')))} "
+             "(ids are never reused, the owner's rejected ones included)",
              f"- ledger: {sum(v for k, v in c.items() if k != 'removed')} req(s) · open {c['pending'] + c['partial']} "
              f"(partial {c['partial']}) · planned {c['planned']} · built {c['built']} · verified {c['verified']} · "
              f"slice below: {len(sl['build'])} req(s), weight {sl['weight']:g}, {len(sl['data'])} data req(s)"]
+    lines += plan_ui_lines(repo, cfg)
     notes = (plan or {}).get("notes") or []
     lines += ["", "### Current notes (keep them; rewrite one only to correct it)", "```json",
               json.dumps(notes, ensure_ascii=False, indent=1), "```"]
@@ -1563,6 +1885,13 @@ def build_plan_prompt_ledger(repo: Repo, cfg: dict, round_no: int, out: Path, pl
         if data:
             lines += ["Data (covers_data; the executor reads the full values):"]
             lines += [f"- {data_line(q)}" for q in data]
+    answers = ledger.get("gate_answers") or []
+    if answers:
+        lines += ["", "### The owner's answers to gates of the GDD -- they outrank a note that still waits for one"]
+        lines += [f"- {a['at']} {a['answer'].upper()} ({', '.join(a['reqs'])}): \"{C.short(a['quote'], 240)}\""
+                  + (f" -- the owner says: {C.short(a['note'], 600)}" if a.get("note") else "")
+                  + (" -> plan the later stages" if a["answer"] == "passed" else
+                     " -> plan what the note asks for on the gated stage, then set `owner_gate` again") for a in answers[-5:]]
     qpath = report_dir(repo, cfg) / "questions.md"
     if qpath.exists() and re.search(r"^Answer:\s*\S", qpath.read_text(encoding="utf-8", errors="replace"), re.M):
         lines += ["", f"### Owner answers ({repo.rel(qpath)}) -- follow them; never ask these again",
@@ -1694,9 +2023,13 @@ def build_exec_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, at
                   "`screen_template` that references every kit template the spec places (`scroll` → "
                   f"`{SCROLL_TEMPLATE}` / `{LOOP_TEMPLATE}`, `section` → `{SECTION_TEMPLATE}`)."]
     elif task.get("workflow") == "new-ui" and m.get("status") == "skipped":
-        lines += ["", f"No mockup for this screen (drafting failed: {C.short(m.get('last_error') or '', 200)}) — "
+        lines += ["", f"No mockup for this screen ({C.short(m.get('last_error') or 'drafting failed', 200)}) — "
                       "build from the goal, `.claude/docs/ArtStyle.md` and the UI kit, still from kit templates on a "
                       "`screen_template` Variant."]
+    if task.get("workflow") == "new-ui":
+        lines += cheat_lines(task)
+        if polish_active(cfg or DEFAULTS):
+            lines += polish_lines(task)
     if tests:
         specs = [s for s in task.get("tests") or [] if isinstance(s, dict)]
         if specs:
@@ -1713,11 +2046,13 @@ def build_exec_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, at
             lines += ["", f"The test scaffold under `{tdir}/` (asmdefs + `{SMOKE_FILE}`) is new and lands in this "
                           "task's commit: it must compile and pass with your change. Never edit or delete the boot "
                           "smoke; add an asmdef reference only when a test needs it."]
+    lines += heal_lines(task)
     if attempt > 1 and task.get("last_error"):
         lines += ["", f"## Attempt {attempt} — the previous attempt was rejected:", task["last_error"].strip()]
     elif task.get("last_error"):
-        lines += ["", "## An earlier run parked this task because:", task["last_error"].strip(),
-                  "Its partial work is not in the tree; start fresh and avoid that failure."]
+        lines += ["", "## An earlier run parked this task because:", task["last_error"].strip()]
+        if not task.get("restored"):
+            lines.append("Its partial work is not in the tree; start fresh and avoid that failure.")
     if leftovers:
         lines += ["", "The working tree already holds changes of an earlier session of THIS task: start from "
                       "`git status` / `git diff`, keep what is right, fix what failed."]
@@ -1752,15 +2087,444 @@ def valid_mockup_path(html_rel: str) -> bool:
     return bool(re.match(rf"^{re.escape(MOCKUPS_DIR)}/[A-Z][A-Za-z0-9]*/[A-Z][A-Za-z0-9]*\.html$", html_rel or ""))
 
 
+def mockup_base(task: dict) -> str:
+    """TechSpec/Mockups/<Feature>/<Screen> of a new-ui task ('' when the task names no valid `screen`)."""
+    screen = str(task.get("screen") or "")
+    return f"{MOCKUPS_DIR}/{screen}" if SCREEN_RE.match(screen) else ""
+
+
+MOCKUP_KEYS = ("html", "spec", "png", "approval", "specHash", "specSha", "resolution")  # what an approved mockup records
+MOCKUP_FILE_KEYS = ("spec", "html", "png", "approval")  # kept + restored files
+
+
 def mockup_ready(repo: Repo, task: dict) -> bool:
     """The task has an approved (or validated spec-only) mockup whose spec is still on disk."""
     m = task.get("mockup") or {}
     return m.get("status") in ("approved", "validated") and bool(m.get("spec")) and (repo.root / m["spec"]).exists()
 
 
+def drafted_here(m: dict) -> bool:
+    """This campaign drafted (or is drafting) the mockup itself: its own approval loop owns the files."""
+    return not m.get("reused") and bool(m.get("drafted") or m.get("attempts"))
+
+
 def mockup_settled(repo: Repo, task: dict) -> bool:
     """Nothing more to draft for this task: a ready mockup, or drafting already gave up on it."""
     return mockup_ready(repo, task) or (task.get("mockup") or {}).get("status") == "skipped"
+
+
+# -- mockups made before the campaign (mockup.source auto / existing) ------------
+# The dev (/ui-mockup, /campaign) drafts and approves screens in TechSpec/Mockups/<Feature>/<Screen> before the run;
+# the planner is told which exist, a new-ui task for one of them reuses it with no drafting session. An approval binds
+# the exact files: a mockup edited after its approval is NOT used until it is approved again -- never redrawn, never
+# overwritten.
+def mockup_source(cfg: dict) -> str:
+    """auto / existing / draft -- 'draft' when the mockup step is off (nothing is reused then either)."""
+    if not C.get_path(cfg, "mockup.enabled"):
+        return "draft"
+    src = str(C.get_path(cfg, "mockup.source") or "auto").lower()
+    return src if src in MOCKUP_SOURCES else "auto"
+
+
+def _sha256_lf(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    except OSError:
+        return ""
+
+
+def _hash_ok(want, path: Path) -> bool:
+    """The approval's hash of a file matches it as it is, or with CRLF turned into LF (a Windows checkout)."""
+    return bool(want) and want in (_sha256(path), _sha256_lf(path))
+
+
+def _json_file(path: Path) -> tuple:
+    """(parsed JSON or None, raw text)."""
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None, ""
+    try:
+        return json.loads(raw), raw
+    except ValueError:
+        return None, raw
+
+
+def html_spec_hash(repo: Repo, html_rel: str) -> str:
+    """The specHash ui-review.py binds an HTML approval to ('' when it cannot be computed here)."""
+    try:
+        import ui_spec_common as U  # noqa: E402 -- the mockup scripts' shared module, same folder
+        spec, _, _ = U.load_spec(repo.root / html_rel)
+        return U.spec_hash(spec)
+    except Exception:  # noqa: BLE001 -- module missing, bad spec: the caller reports it as not approved
+        return ""
+
+
+def inventory_entry(repo: Repo, base: str) -> dict | None:
+    """The mockup already at <base> = TechSpec/Mockups/<Feature>/<Screen> (None: there is none). status 'approved' =
+    its <Screen>.ui-approval.json binds the files as they are now (the check of ui-review.py matching_approval);
+    'unapproved' + why otherwise."""
+    feature, screen = base.split("/")[-2:]
+    root, h = repo.root, mockup_files(base + ".html")
+    if not ((root / h["spec"]).exists() or (root / h["html"]).exists()):
+        return None
+    e = dict(h, key=f"{feature}/{screen}", branch="", title="", resolution="")
+    spec, raw = _json_file(root / h["spec"])
+    appr, _ = _json_file(root / h["approval"])
+    appr = appr if isinstance(appr, dict) else {}
+    why = ""
+    if isinstance(spec, dict):
+        e["branch"] = spec.get("branch") if spec.get("branch") in BRANCHES else ""
+        e["title"] = str(spec.get("title") or "") if isinstance(spec.get("title"), str) else ""
+        res = spec.get("designResolution")
+        e["resolution"] = "×".join(str(x) for x in res) if isinstance(res, list) and len(res) == 2 else ""
+        if spec.get("questions") or "[?]" in raw:
+            why = "open questions / [?] placeholders in the spec"
+    elif (root / h["spec"]).exists():
+        why = f"{h['spec']} is not valid JSON"
+    if not why:
+        miss = [h[k] for k in ("spec", "html", "png") if not (root / h[k]).exists()]
+        if miss:
+            why = f"{', '.join(miss)} missing"
+    if not why:
+        if not appr:
+            why = f"no approval ({h['approval']})"
+        elif not _hash_ok(appr.get("htmlSha256"), root / h["html"]):
+            why = "the HTML changed after its approval"
+        elif appr.get("pngSha256") != _sha256(root / h["png"]):
+            why = "the PNG changed after its approval"
+        elif (appr.get("specHash") or None) != html_spec_hash(repo, h["html"]):  # '' = no hash here: never approved
+            why = "the spec changed after its approval"
+    e.update(status="unapproved" if why else "approved", why=why, specSha=_sha256(root / h["spec"]),
+             specHash=str(appr.get("specHash") or ""), approvedAt=str(appr.get("approvedAt") or ""))
+    return e
+
+
+def mockup_inventory(repo: Repo) -> dict:
+    """{"<Feature>/<Screen>": entry} of every mockup under TechSpec/Mockups (see inventory_entry)."""
+    root = repo.root / MOCKUPS_DIR
+    out = {}
+    if not root.is_dir():
+        return out
+    for feat in sorted(root.iterdir()):
+        if not feat.is_dir() or not NAME_RE.match(feat.name):
+            continue
+        names = set()
+        for p in feat.iterdir():
+            for ext in (".ui-spec.json", ".html"):
+                if p.is_file() and p.name.endswith(ext):
+                    names.add(p.name[:-len(ext)])
+        for screen in sorted(n for n in names if NAME_RE.match(n)):
+            e = inventory_entry(repo, f"{MOCKUPS_DIR}/{feat.name}/{screen}")
+            if e is not None:
+                out[e["key"]] = e
+    return out
+
+
+def approve_hint(repo: Repo, e: dict) -> str:
+    """How the dev approves one mockup (after looking at it, or asking an AI to fix it first)."""
+    return f"/ui-mockup (review dashboard) or {repo.py()} .claude/scripts/ui-review.py approve --item {e['html']}=<specHash>"
+
+
+def inventory_blockers(repo: Repo, cfg: dict, tasks: list, inv: dict | None = None, planned: bool = False) -> list:
+    """Mockups the run must not build from: not approved, and neither drafted by this campaign (its own drafts
+    live their own loop) nor the screen of a done task (built already; a later change is a new task).
+    planned: only the screens of the tasks still to build."""
+    if mockup_source(cfg) == "draft":
+        return []
+    inv = mockup_inventory(repo) if inv is None else inv
+    owned, built, todo = set(), set(), set()
+    for t in tasks:
+        if t.get("workflow") != "new-ui" or not t.get("screen"):
+            continue
+        m = t.get("mockup") or {}
+        if t.get("status") not in ("done", SUPERSEDED):
+            todo.add(t["screen"])
+        if t.get("status") == "done":
+            built.add(t["screen"])
+        elif drafted_here(m):
+            owned.add(t["screen"])
+    return [e for k, e in sorted(inv.items()) if e["status"] != "approved" and k not in owned and k not in built
+            and (k in todo or not planned)]
+
+
+def inventory_lines(inv: dict, source: str, limit: int = 80) -> list:
+    """The planner's list of mockups that exist (THIS RUN)."""
+    if not inv:
+        return []
+    lines = ["", f"### UI mockups already in `{MOCKUPS_DIR}` — reused as they are, never redrawn",
+             "A new-ui task for one of these screens uses exactly this `screen` and `branch`; its goal and criteria "
+             "describe what the mockup shows (Read the spec when unsure). "
+             + ("A screen not listed builds without a mockup (mockup.source=existing)." if source == "existing" else
+                "A screen not listed gets a mockup drafted by the controller.")]
+    for k, e in sorted(inv.items())[:limit]:
+        bits = [f"`{k}`", e.get("branch") or "branch ?"]
+        if e.get("title"):
+            bits.append(f"title \"{C.short(e['title'], 40)}\"")
+        bits.append("approved" if e["status"] == "approved" else
+                    f"NOT approved ({e['why']}) — not used until the dev approves it")
+        lines.append("- " + " · ".join(bits))
+    if len(inv) > limit:
+        lines.append(f"- +{len(inv) - limit} more under `{MOCKUPS_DIR}` (same rule)")
+    return lines
+
+
+# -- dev cheats and polish of new-ui tasks --------------------------------------
+def features_root(repo: Repo) -> str:
+    froot = str((C.read_json(repo.claude_dir / "project-profile.json", {}) or {}).get("featuresRoot") or "")
+    return froot.strip().strip("/") or f"{repo.source_root()}/Features"
+
+
+def cheats_active(repo: Repo, cfg: dict) -> bool:
+    """cheats.enabled and the project has the GameCheat feature (CheatMenuController drives the CheatMenu prefab)."""
+    if not C.get_path(cfg, "cheats.enabled"):
+        return False
+    if (repo.root / features_root(repo) / "System" / "GameCheat" / "Scripts" / "CheatMenuController.cs").exists():
+        return True
+    src = repo.root / repo.source_root()
+    return src.is_dir() and next(src.rglob("CheatMenuController.cs"), None) is not None
+
+
+def polish_active(cfg: dict) -> bool:
+    """polish.enabled: a new-ui build runs the designer pass or says why not, and opens without a hitch."""
+    return bool(C.get_path(cfg, "polish.enabled"))
+
+
+def polish_lines(task: dict) -> list:
+    """The exec prompt's polish block of a new-ui task: an approved mockup fixes the layout, not the feel."""
+    return ["", "Polish — part of every new-ui build, an approved mockup included (it fixes the layout, not the feel):",
+            "- Designer pass: Phase D of `.claude/docs/ui-designer-pass.md` right after Phase C (D0 says when to skip it). "
+            "Motion = its §D5: the frame's open / close is already the base's `UITransition`, never a second intro on the "
+            "root; enter stagger in `override AnimOpenUI()` after `base.AnimOpenUI()`, idle on the focal point only, "
+            "feedback on the main CTA (PolishRules §6), values from ArtStyle §7. A project with the UI Motion module uses "
+            "that instead (skill `ui-motion`).",
+            "- Hitch-free open (PolishRules §13): the open frame binds the shell only. A list whose length comes from CSV / "
+            f"runtime data uses `{LOOP_TEMPLATE}` (`LoopListView2`) or `PoolingManager`, or fills across frames in one "
+            "cancellable UniTask (`await UniTask.Yield(token)` between items) — never a whole `Instantiate` loop in "
+            "`Awake` / `Start` / `LoadData`.",
+            "- Say how it ended in `notes`, one line: `designer-pass: done (<what moves>)` · `designer-pass: skipped "
+            "(<reason>)` · `designer-pass: reverted (<reason>)`. The controller asks once for a screen with no motion and no "
+            "such line, and for a list built whole in one frame."]
+
+
+def _feature_cs(repo: Repo, task: dict) -> list:
+    """C# files of the new-ui task's feature folder(s) under the features root (an earlier screen of the feature may
+    own the shared `<Feature>Motion`)."""
+    screen = str(task.get("screen") or "")
+    if not SCREEN_RE.match(screen):
+        return []
+    feature = screen.split("/", 1)[0]
+    froot = repo.root / features_root(repo)
+    out = []
+    if froot.is_dir():
+        for d in [froot / feature] + [x for x in froot.rglob(feature) if x.is_dir()]:
+            for f in (d.rglob("*.cs") if d.is_dir() else []):
+                if f not in out:
+                    out.append(f)
+    return out[:400]
+
+
+def _loop_spawns(text: str) -> bool:
+    """An Instantiate call inside the body of a for / foreach / while of this C# text."""
+    text = re.sub(r"//[^\n]*|/\*.*?\*/|\"(?:[^\"\\\n]|\\.)*\"", " ", text, flags=re.S)
+
+    def closing(i: int, a: str, b: str) -> int:
+        depth = 0
+        for j in range(i, len(text)):
+            depth += (text[j] == a) - (text[j] == b)
+            if depth == 0:
+                return j
+        return len(text)
+
+    for m in POLISH_LOOP_RE.finditer(text):
+        end = closing(m.end() - 1, "(", ")")
+        rest = text[end + 1:]
+        start = end + 1 + len(rest) - len(rest.lstrip())
+        stop = closing(start, "{", "}") if text[start:start + 1] == "{" else text.find(";", start)
+        if POLISH_SPAWN_RE.search(text, start, stop if stop >= 0 else len(text)):
+            return True
+    return False
+
+
+def polish_problems(repo: Repo, task: dict, changed: list, result: dict) -> list:
+    """POLISH_MISSING (asked once per task): the screen ships motion -- tweens or a tween component -- or the result
+    line says how the designer pass ended, and no file this task wrote for the screen builds a whole list in one
+    frame."""
+    if task.get("workflow") != "new-ui":
+        return []
+    mine = [repo.root / p for p in changed if p.lower().endswith(".cs") and "/tests/" not in f"/{_norm(p)}"
+            and "/editor/" not in f"/{_norm(p)}" and (repo.root / p).exists()]  # Editor tools build no screen
+    feature = _feature_cs(repo, task)
+    texts = {f: _text(f) for f in mine + [f for f in feature if f not in mine]}
+    said = DESIGNER_PASS_RE.search(f"{result.get('summary') or ''}\n{result.get('notes') or ''}")
+    out = []
+    if not said and not any(POLISH_TWEEN_RE.search(t) for t in texts.values()) and not any(
+            TWEEN_COMPONENT_RE.search(_text(repo.root / p)) for p in screen_prefabs(repo, task, changed)):
+        out.append("no motion on the screen and no `designer-pass: …` line in `notes` -- run Phase D "
+                   "(.claude/docs/ui-designer-pass.md, §D5 motion), or report `designer-pass: skipped | reverted (<reason>)`")
+    # the list build is a rule of the screen: a battle actor or an SDK wrapper the task also touched is none
+    for f in [f for f in mine if f in feature] if feature else mine:
+        if _loop_spawns(texts[f]) and not POLISH_SMOOTH_RE.search(texts[f]):
+            out.append(f"{repo.rel(f)} builds a list with `Instantiate` in one loop, all in one frame -- "
+                       f"`{LOOP_TEMPLATE}` (`LoopListView2`), `PoolingManager`, or one cancellable UniTask that yields "
+                       "between items (PolishRules §13); a fixed handful of items: keep it and say so in `notes`")
+    return out
+
+
+def ui_env(repo: Repo, cfg: dict, inv: dict | None = None) -> dict:
+    """What validate-plan asks of new-ui tasks in this project: the mockups to reuse, cheats."""
+    src = mockup_source(cfg)
+    return {"inventory": (mockup_inventory(repo) if inv is None else inv) if src != "draft" else {},
+            "source": src, "cheats": cheats_active(repo, cfg)}
+
+
+def cheat_items(task: dict) -> list:
+    """[(Name, effect)] of a new-ui task's `cheats`."""
+    out = []
+    for x in task.get("cheats") or []:
+        mm = CHEAT_RE.match(str(x).strip())
+        if mm:
+            out.append((mm.group(1), mm.group(2).strip()))
+    return out
+
+
+def new_ui_errors(t: dict, where: str, env: dict | None, seen: set | None = None) -> list:
+    """validate-plan's project checks of one new-ui task: the screen of an existing mockup is named exactly, `cheats`
+    is decided (only when the project has the GameCheat feature)."""
+    if not env:
+        return []
+    errs = []
+    inv = env.get("inventory") or {}
+    screen = t.get("screen")
+    if inv and isinstance(screen, str) and SCREEN_RE.match(screen):
+        e = inv.get(screen)
+        if e:
+            if e.get("branch") and t.get("branch") != e["branch"]:
+                errs.append(f"{where}.branch: the mockup {MOCKUPS_DIR}/{screen} is a {e['branch']} -- use branch "
+                            f"{e['branch']}")
+            if seen is not None:
+                if screen in seen:
+                    errs.append(f"{where}.screen: {screen} has another new-ui task already -- one screen, one task")
+                seen.add(screen)
+        else:
+            same = [k for k in inv if k.split("/", 1)[1] == screen.split("/", 1)[1]]
+            if same:
+                errs.append(f"{where}.screen: {screen!r} has no mockup but {', '.join(same)} has -- use that exact "
+                            "`screen` (Feature/Screen) so the approved mockup is reused, not redrawn")
+    if env.get("cheats"):
+        ch = t.get("cheats")
+        if not isinstance(ch, list) or not all(isinstance(x, str) for x in ch):
+            errs.append(f"{where}.cheats: the feature's dev cheats as [\"<Name>: <what it does>\"] (PascalCase Name "
+                        "-> method Cheat_<Name>, skill feature-cheat), or [] + `cheats_reason` when nothing is hard "
+                        "to reach (static info / confirm popup)")
+        elif not ch:
+            if len(str(t.get("cheats_reason") or "").strip()) < 10:
+                errs.append(f"{where}.cheats_reason: `cheats` is [] -- say why the screen needs none (>= 10 chars)")
+        else:
+            bad = [x for x in ch if not CHEAT_RE.match(x.strip())]
+            names = [n for n, _ in cheat_items(t)]
+            if bad:
+                errs.append(f"{where}.cheats: {C.short(bad[0], 60)!r} -- each item is \"<Name>: <what it does>\" "
+                            "(Name PascalCase, e.g. \"AddCoins: +1000 coins\")")
+            if len(ch) > CHEATS_MAX:
+                errs.append(f"{where}.cheats: {len(ch)} cheats -- at most {CHEATS_MAX}")
+            if len(set(names)) != len(names):
+                errs.append(f"{where}.cheats: a cheat name is used twice")
+            if names and not any(re.match("Reset|Clear", n) for n in names):
+                errs.append(f"{where}.cheats: add one reset cheat (\"Reset…\" or \"Clear…\": back to the first-run state) "
+                            "-- a tester must be able to run the flow again")
+    return errs
+
+
+def cheat_lines(task: dict) -> list:
+    """The exec prompt's [CHEAT] block of a new-ui task."""
+    items = cheat_items(task)
+    if not items:
+        return []
+    return ["", "Cheats [CHEAT] — the dev cheat menu of this feature (skill `feature-cheat`, new-ui guide §4 \"Cheat "
+                "buttons\"):"] \
+        + [f"- `Cheat_{n}()` — {eff}" for n, eff in items] \
+        + ["- each one a `public` method in a `#region Cheats` of the screen's Controller: it calls the feature's real entry "
+           "points, saves, emits and refreshes the screen like the real flow; the Reset / Clear one puts the feature back "
+           "to its first-run state",
+           "- `screen_template` ships no cheat menu: instantiate the kit's `CheatMenu.prefab` under the prefab root (its "
+           "`GameCheatObjectController` hides it from players — a cheat button anywhere else would ship), delete its two "
+           "sample buttons, then one `ButtonCheatTemplate` (on / off: `ToggleCheatTemplate`) instance per cheat directly "
+           "under `CheatMenu/Menu`, short English label without `LocalizeHelper`, persistent onClick → the method",
+           "- The controller checks: every `Cheat_<Name>` above is defined in the C# source, and the saved screen prefab "
+           "holds a `CheatMenu` instance and calls it (m_MethodName)."]
+
+
+def _text(path: Path, limit: int | None = None) -> str:
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as fh:
+            return fh.read(limit) if limit else fh.read()
+    except OSError:
+        return ""
+
+
+def screen_prefabs(repo: Repo, task: dict, changed: list) -> list:
+    """The saved prefab(s) of a new-ui task's screen: the prefabs of the change outside the UI kit, else those of the
+    feature folder named after the screen (`ScreenLuckyWheel` and `LuckyWheel` = `screen_lucky_wheel.prefab`)."""
+    kit = _norm(kit_source(repo)) + "/"
+    out = [p for p in changed if p.lower().endswith(".prefab") and not _norm(p).startswith(kit) and (repo.root / p).exists()]
+    if out:
+        return out
+    screen = str(task.get("screen") or "")
+    if not SCREEN_RE.match(screen):
+        return []
+
+    def bare(name: str) -> str:
+        return re.sub(r"^screen|[^a-z0-9]", "", re.sub(r"[^a-z0-9]", "", name.lower()))
+
+    feature, name = screen.split("/", 1)
+    froot = repo.root / features_root(repo)
+    dirs = [d for d in froot.rglob(feature) if d.is_dir()] if froot.is_dir() else []
+    return sorted({repo.rel(p) for d in dirs for p in d.rglob("*.prefab") if bare(p.stem) == bare(name)})[:4]
+
+
+def cheat_menu_guid(repo: Repo) -> str:
+    src = kit_source(repo)
+    return (_meta_guid(repo.root / src / f"{CHEAT_MENU}.prefab.meta") if src else "") or CHEAT_MENU_GUID
+
+
+def cheat_problems(repo: Repo, task: dict, changed: list) -> list:
+    """CHEAT_MISSING: every listed cheat is a Cheat_<Name> method of the C# source and a button of the screen, and the
+    screen holds the CheatMenu that hides them from players."""
+    names = [n for n, _ in cheat_items(task)]
+    if not names:
+        return []
+    want = set(names)
+    found = set()
+    files = [repo.root / p for p in changed if p.lower().endswith(".cs")]
+    for p in files:
+        found |= set(CHEAT_DEF_RE.findall(_text(p))) & want
+    if want - found:
+        src = repo.root / repo.source_root()
+        for p in (src.rglob("*.cs") if src.is_dir() else []):
+            found |= set(CHEAT_DEF_RE.findall(_text(p))) & want
+            if not want - found:
+                break
+    out = []
+    missing = [f"Cheat_{n}" for n in names if n not in found]
+    if missing:
+        out.append(f"cheat method(s) {', '.join(missing)} not defined in the C# source -- write them in a "
+                   "`#region Cheats` of the screen's Controller (skill feature-cheat)")
+    prefabs = screen_prefabs(repo, task, changed)
+    if not prefabs:
+        out.append(f"no saved prefab of the screen {task.get('screen')} to wire the cheat buttons into")
+        return out
+    texts = [_text(repo.root / p) for p in prefabs]
+    called = {n for t in texts for n in CHEAT_CALL_RE.findall(t)}
+    unwired = [f"Cheat_{n}" for n in names if n not in called]
+    if unwired:
+        out.append(f"{', '.join(unwired)} not called by any button of {', '.join(prefabs)} -- one ButtonCheatTemplate "
+                   "per cheat under CheatMenu/Menu with a persistent onClick to the method")
+    menu = cheat_menu_guid(repo)
+    if not any(menu in t for t in texts):
+        out.append(f"no {CHEAT_MENU} instance in {', '.join(prefabs)} -- instantiate the kit's {CHEAT_MENU}.prefab under the "
+                   "prefab root and put the cheat buttons under its Menu: it is what hides them from players")
+    return out
 
 
 def drafter_brief(repo: Repo) -> str:
@@ -1781,7 +2545,7 @@ def build_mockup_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, 
     fixed = template(repo, "mockup.md", PY=repo.py(),
                      DRAFTER=drafter_brief(repo) or "(.claude/agents/mockup-drafter.md is missing -- follow the "
                                                      "ui-spec schema .claude/docs/ui-spec-schema.json)")
-    html = mockup_html(task)
+    base = mockup_base(task)
     m = task.get("mockup") or {}
     by_id = {t.get("id"): t for t in tasks}
     lines = ["", "## Shared notes (decisions every task follows)"]
@@ -1791,10 +2555,10 @@ def build_mockup_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, 
         lines += ["", "## Done tasks this screen shows (their code exists now)"]
         lines += [task_line(d) for d in deps]
     lines += ["", f"## SCREEN of task {task['id']} — {task.get('title', '')}"]
-    if html:
+    if base:
         feature, screen = task["screen"].split("/", 1)
         lines += [f"- featureName: `{feature}` · screenName: `{screen}`",
-                  f"- outputPath: `{html}` (sidecar `{mockup_files(html)['spec']}`)"]
+                  f"- outputPath: `{base}.html` (sidecar `{base}.ui-spec.json`)"]
     else:
         lines += ["- featureName / screenName: choose them (PascalCase: the feature folder under the features root + "
                   "the prefab name)",
@@ -1858,6 +2622,67 @@ def _norm(path) -> str:
     return str(path or "").replace("\\", "/").lower()
 
 
+_GIT_COMMIT_RE = re.compile(r"(?:^|[;&|({\n]|\b(?:then|do|else|env|command|exec|time|nohup|timeout\s+\S+)\s|\s-l?c\s+[\"'])\s*"
+                            r"(?:\w+=\S*\s+)*(?:[^\s\"';|&]*/)?git(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+"
+                            r"(?:commit|cherry-pick|revert|am)(?![\w-])|\bgit_(?:push|prepare)\w*\.(?:sh|ps1)\b")
+_QUOTED_RE = re.compile(r"(\s-l?c\s+)?(\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*')")
+# {p} = the path. A command that only reads the file, or a script that cites it while it writes another one, is no match.
+_ARG = r"(?:[^\n;|&\"']|\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*')"  # inside one simple command
+_SHELL_WRITES = (
+    r"(?<![-=])>>?\s*[\"']?{p}",
+    rf"(?:^|[\s;&|(])(?:sed|perl)\s(?:{_ARG}*?\s)?(?:-\w*i|--in-place){_ARG}*?\s[\"']?{{p}}",
+    r"(?:^|[\s;&|(])(?:git\s+(?:checkout|restore|rm|mv|clean)|rm|mv|tee|touch|truncate|unlink|Set-Content|Add-Content|"
+    r"Out-File|Remove-Item|Move-Item|New-Item)\s[^\n;|&]*{p}",
+    r"(?:^|[\s;&|(])(?:cp|rsync|install|ln|Copy-Item)\s[^\n;|&]*\s[\"']?{p}[\"']?\s*(?:$|[\n;|&)])",
+    r"\bopen\s*\(\s*\w?[\"']{p}[\"']\s*,\s*(?:mode\s*=\s*)?[\"'][wax]",
+    r"[\"']{p}[\"']\s*\)\s*\.(?:write_text|write_bytes|unlink|touch|rename|replace)\b",
+)
+
+
+def session_calls(log) -> list:
+    """[(tool name, input)] of every tool call in a session log."""
+    out = []
+    try:
+        lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, TypeError):
+        return out
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        msg = obj.get("message") if isinstance(obj, dict) and obj.get("type") == "assistant" else None
+        for c in (msg.get("content") if isinstance(msg, dict) else None) or []:
+            if isinstance(c, dict) and c.get("type") == "tool_use" and isinstance(c.get("input"), dict):
+                out.append((str(c.get("name") or ""), c["input"]))
+    return out
+
+
+def session_commands(calls: list) -> list:
+    return [str(i["command"]) for n, i in calls if n in ("Bash", "PowerShell") and i.get("command")]
+
+
+def session_committed(calls: list) -> bool:
+    """The session itself made a commit. A HEAD that moved without one is somebody else's pull or commit."""
+    return any(_GIT_COMMIT_RE.search(_QUOTED_RE.sub(lambda m: m.group(0) if m.group(1) else '""', c))
+               for c in session_commands(calls))
+
+
+def session_wrote(calls: list, path: str) -> bool:
+    """The session changed this repo-relative path: an edit tool named it, or a shell command that writes did. Reading
+    it, or citing it in another file, is not enough."""
+    path = re.sub(r"\.meta$", "", path)
+    for n, i in calls:
+        if n in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            f = str(i.get("file_path") or i.get("notebook_path") or "").replace("\\", "/")
+            if f == path or f.endswith("/" + path):
+                return True
+    one = r"(?:[^\s\"'|;&()]*/)?" + re.escape(path) + r"(?:\.meta)?(?![\w.-])"
+    writes = [re.compile(w.replace("{p}", one)) for w in _SHELL_WRITES]
+    return any(path in c and any(w.search(c) for w in writes)
+               for c in (x.replace("\\", "/") for x in session_commands(calls)))
+
+
 def mockup_evidence(log: Path, spec_rel: str) -> bool:
     """The build session really opened its mockup: a Read of the spec, or a shell command (the validator's
     --mode build run) naming it. Read from the stream log -- the session's own claim never counts."""
@@ -1866,8 +2691,8 @@ def mockup_evidence(log: Path, spec_rel: str) -> bool:
     for obj in _read_stream(log) or []:
         if obj.get("type") != "assistant":
             continue
-        for c in (obj.get("message") or {}).get("content") or []:
-            if not isinstance(c, dict) or c.get("type") != "tool_use":
+        for c in C.content_blocks(obj):
+            if c.get("type") != "tool_use":
                 continue
             inp = c.get("input") if isinstance(c.get("input"), dict) else {}
             if str(c.get("name")) == "Read" and _norm(inp.get("file_path")).endswith(want):
@@ -2144,9 +2969,47 @@ _SHELL_WRITE_RE = re.compile(
     r"|" + _CSHARP_WRITE)
 
 
+# a shell segment that only reads, or stages / commits, the files it names (when it holds no write itself)
+_READONLY_SEG_RE = re.compile(
+    r"^\s*[({!]?\s*(?:git\s+(?:-C\s+\S+\s+)?(?:add|status|diff|log|show|ls-files|commit|grep|blame|rev-parse)\b"
+    r"|(?:grep|egrep|rg|wc|ls|file|stat|head|tail|cat|find|awk|test)\b)")
+_SHELL_SEG_SPLIT_RE = re.compile(r"&&|\|\||;|\n")
+# Python open('<literal path>', ...): writes exactly that path -- no code file when the literal names none
+_LITERAL_OPEN_RE = re.compile(r"""open\(\s*(['"])([^'"]*)\1\s*,""")
+# a quoted word NOT right after a redirection / tee (a grep / awk pattern, not a write target)
+_QUOTED_ARG_RE = re.compile(r"""(>>?\s*|\btee(?:\s+-a)?\s+)?('[^']*'|"(?:[^"\\]|\\.)*")""")
+
+
+def _has_code_write(text: str) -> bool:
+    """A write in `text` that may reach a code file: open('/tmp/x.json', 'w') writes only that literal path."""
+    for m in _SHELL_WRITE_RE.finditer(text):
+        lit = _LITERAL_OPEN_RE.match(m.group(0))
+        if lit and not _CODE_REF_RE.search(lit.group(2)):
+            continue
+        return True
+    return False
+
+
+def _unquote_patterns(seg: str) -> str:
+    """A read-only segment without its quoted patterns: `grep -n 'File.WriteAllText(' A.cs` searches for a write,
+    it does not run one. A quoted redirect target (`> "A.cs"`) stays."""
+    return _QUOTED_ARG_RE.sub(lambda m: m.group(0) if m.group(1) else "''", seg)
+
+
 def _shell_edits_code(cmd: str) -> bool:
-    """A Bash / PowerShell command that may write a C# / asmdef file."""
-    return bool(_CODE_REF_RE.search(cmd) and _SHELL_WRITE_RE.search(_NULL_REDIRECT_RE.sub(" ", cmd)))
+    """A Bash / PowerShell command that may write a C# / asmdef file. A code file named only by read-only
+    segments of the command (git add / status / diff, grep, wc ...) next to a write of other files is no edit
+    (seen: `for f in a.html b.json; do git show HEAD:$f > $f; done; git add -- A.cs` parked a passing task).
+    Neither is a write API quoted in a grep pattern, nor a Python open() of a literal non-code path next to
+    code paths named only as data (seen: evidence maps written to /tmp parked passing tasks)."""
+    text = _NULL_REDIRECT_RE.sub(" ", cmd)
+    if not (_CODE_REF_RE.search(text) and _has_code_write(text)):
+        return False
+    if "<<" in text:
+        return True  # heredoc bodies are not shell segments: keep the whole-command check
+    rest = " ; ".join(s for s in _SHELL_SEG_SPLIT_RE.split(text)
+                      if not (_READONLY_SEG_RE.match(s) and not _has_code_write(_unquote_patterns(s))))
+    return bool(_CODE_REF_RE.search(rest) and _has_code_write(rest))
 
 
 def _editor_code_edits_code(code: str) -> bool:
@@ -2154,24 +3017,52 @@ def _editor_code_edits_code(code: str) -> bool:
     return bool(_CODE_REF_RE.search(code) and _CSHARP_WRITE_RE.search(code))
 
 
-def scan_session(log: Path) -> dict | None:
+def code_disk_time(repo: Repo) -> float | None:
+    """When the checkout's code last changed on disk: the newest mtime / ctime of its code files and mtime of the
+    folders that hold them (a delete or a move leaves only that trace). Agent-system files are not project code.
+    None when git cannot list the files."""
+    r = repo.git("ls-files", "-z", "-co", "--exclude-standard", "--", *(f"*{x}" for x in CODE_EXT))
+    if r.returncode != 0:
+        return None
+    newest, dirs = 0.0, set()
+    for rel in r.stdout.split("\0"):
+        if not rel or is_meta(rel):
+            continue
+        dirs.update(p for p in Path(rel).parents if len(p.parts) > 1)  # Assets/ itself: PlayMode runs drop a scene there
+        try:
+            st = (repo.root / rel).stat()
+        except OSError:
+            continue  # deleted: its folder tells when
+        newest = max(newest, st.st_mtime, 0.0 if IS_WINDOWS else st.st_ctime)  # `mv` keeps the mtime
+    for d in dirs:
+        try:
+            newest = max(newest, (repo.root / d).stat().st_mtime)
+        except OSError:
+            pass
+    return newest
+
+
+def scan_session(log: Path, disk: float | None = None) -> dict | None:
     """One pass over a session's stream log -- the evidence every gate reads, no model involved:
-    last_edit = seq of the last C# edit; compiles [(seq, is_error, text)] + compile_ts {seq: timestamp of its
-    result}; runs [{seq, mode, filtered, job}] (test runs started); jobs [{seq, job}] (finished or polled
-    test-job answers). None when the log is missing."""
+    last_edit = seq of the last C# edit (edit_what names it); compiles [(seq, is_error, text)] + compile_ts {seq:
+    timestamp of its result}; runs [{seq, mode, filtered, job}] (test runs started); jobs [{seq, job}] (finished or
+    polled test-job answers). None when the log is missing.
+    An edit tool is a sure edit. A shell command or Editor C# is only a GUESS read from its text: with `disk`
+    (code_disk_time) it counts only when some code really changed on disk since that call (seen: `git restore --staged
+    X.cs`, a grep for a write API and a Python map written to /tmp rejected finished tasks)."""
     objs = _read_stream(log)
     if objs is None:
         return None
-    seq, last_edit = 0, -1
+    seq, last_edit, edit_what = 0, -1, ""
     pending = {}  # tool_use id -> (kind, seq, extra)
     compiles, runs, jobs, compile_ts = [], [], [], {}
     for obj in objs:
-        content = (obj.get("message") or {}).get("content") or []
-        if not isinstance(content, list):
-            continue
+        content = C.content_blocks(obj)
         if obj.get("type") == "assistant":
+            at = _parse_ts(obj.get("timestamp"))
+            unchanged = disk is not None and at is not None and disk < at - MTIME_SLACK_S  # no code written since
             for c in content:
-                if not isinstance(c, dict) or c.get("type") != "tool_use":
+                if c.get("type") != "tool_use":
                     continue
                 seq += 1
                 name, inp = str(c.get("name") or ""), c.get("input") or {}
@@ -2181,13 +3072,15 @@ def scan_session(log: Path) -> dict | None:
                 tool, uparams = _unity_call(name, inp)
                 kind, params = _test_call(name, inp)
                 if name in EDIT_TOOLS and path.endswith(CODE_EXT):
-                    last_edit = seq
+                    last_edit, edit_what = seq, f"{name} {path.rsplit('/', 1)[-1]}"
                 elif tool.endswith(("unity_script_create", "unity_script_update")):
-                    last_edit = seq
+                    last_edit, edit_what = seq, tool.rsplit("__", 1)[-1]
                 elif name in SHELL_TOOLS and _shell_edits_code(cmd):
-                    last_edit = seq
+                    if not unchanged:
+                        last_edit, edit_what = seq, f"{name} `{C.short(cmd, 120)}`"
                 elif tool.endswith("unity_execute_code") and _editor_code_edits_code(str(uparams.get("code") or "")):
-                    last_edit = seq
+                    if not unchanged:
+                        last_edit, edit_what = seq, "unity_execute_code writing a code file"
                 elif name.endswith("unity_get_compilation_errors"):
                     pending[c.get("id")] = ("compile", seq, None)
                 elif kind == "run":
@@ -2197,7 +3090,7 @@ def scan_session(log: Path) -> dict | None:
                     pending[c.get("id")] = ("job", seq, None)
         elif obj.get("type") == "user":
             for c in content:
-                if not (isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending):
+                if not (c.get("type") == "tool_result" and c.get("tool_use_id") in pending):
                     continue
                 kind, s, extra = pending.pop(c["tool_use_id"])
                 is_error, text = bool(c.get("is_error")), _content_text(c.get("content"))
@@ -2214,14 +3107,16 @@ def scan_session(log: Path) -> dict | None:
                             jobs.append({"seq": s, "job": job})
                     elif job:
                         jobs.append({"seq": s, "job": job})
-    return {"last_edit": last_edit, "compiles": compiles, "runs": runs, "jobs": jobs, "compile_ts": compile_ts}
+    return {"last_edit": last_edit, "edit_what": edit_what, "compiles": compiles, "runs": runs, "jobs": jobs,
+            "compile_ts": compile_ts}
 
 
 def _accepted_compile(scan: dict) -> tuple:
     """(status, detail, seq) of the last compile check after the last C# edit."""
     after = [x for x in scan["compiles"] if x[0] > scan["last_edit"]]
     if not after:
-        why = "no unity_get_compilation_errors call after the last C# edit" if scan["compiles"] else \
+        why = "no unity_get_compilation_errors call after the last C# edit" + (
+            f" ({scan['edit_what']})" if scan.get("edit_what") else "") if scan["compiles"] else \
             "the session never called unity_get_compilation_errors"
         return "missing", why, -1
     s, is_error, text = after[-1]
@@ -2232,21 +3127,37 @@ def _accepted_compile(scan: dict) -> tuple:
     return "ok", "", s
 
 
-def compile_evidence(log: Path) -> tuple:
+def _clean_since(scan: dict) -> int:
+    """seq of the FIRST clean compile check after the last C# edit and the last check that showed errors (-1: none).
+    Checking again without an edit proves nothing new: a run between two clean checks stays valid (seen:
+    EditMode -> domain reload -> compile check -> PlayMode, all green, was rejected four times)."""
+    seq = -1
+    for s, is_error, text in scan["compiles"]:
+        if s <= scan["last_edit"] or is_error:
+            continue
+        if COMPILE_ERROR_RE.search(text) or _json_error_count(text) > 0:
+            seq = -1
+        elif seq < 0:
+            seq = s
+    return seq
+
+
+def compile_evidence(log: Path, disk: float | None = None) -> tuple:
     """('ok' | 'missing' | 'errors', detail) from the session's stream log -- no model involved."""
-    scan = scan_session(log)
+    scan = scan_session(log, disk)
     if scan is None:
         return "missing", "the session log is missing"
     status, detail, _ = _accepted_compile(scan)
     return status, detail
 
 
-def code_touched_after_compile(root: Path, log: Path, paths: list) -> list:
-    """Observe-only cross-check of the compile gate that does not depend on HOW a file was written:
-    [(path, seconds)] for each code file of the change whose mtime is later than the result of the accepted
-    compile check (stream-log timestamp). Empty without an accepted check or a timestamp. A code generator or
-    a checkout that rewrites a file with the same content shows up too -- so it warns, it does not gate."""
-    scan = scan_session(log)
+def code_touched_after_compile(root: Path, log: Path, paths: list, disk: float | None = None) -> list:
+    """Cross-check of the compile gate that does not depend on HOW a file was written: [(path, seconds)] for each
+    code file of the change whose mtime is later than the result of the accepted compile check (stream-log
+    timestamp). Empty without an accepted check or a timestamp. A code generator or a checkout that rewrites a file
+    with the same content shows up too -- so it rejects nothing: the controller compiles and tests by itself
+    (heal.verify), or warns when it may not."""
+    scan = scan_session(log, disk)
     if scan is None:
         return []
     status, _, seq = _accepted_compile(scan)
@@ -2279,15 +3190,14 @@ def _job_failures(job: dict) -> list:
     return rows
 
 
-def test_evidence(log: Path, need_smoke: bool = True) -> tuple:
+def test_evidence(log: Path, need_smoke: bool = True, disk: float | None = None) -> tuple:
     """('ok' | 'missing' | 'failed', detail, summary). Each mode (EditMode, PlayMode) needs a finished,
     UNFILTERED run started after the last C# edit and after the compile check that passed it, with no failure:
     the whole suite is the regression check of every earlier task. need_smoke: PlayMode must run >= 1 test."""
-    scan = scan_session(log)
+    scan = scan_session(log, disk)
     if scan is None:
         return "missing", "the session log is missing", ""
-    _, _, compile_seq = _accepted_compile(scan)
-    floor = max(scan["last_edit"], compile_seq)
+    floor = max(scan["last_edit"], _clean_since(scan))
     finished = {}
     for j in scan["jobs"]:  # later answers about the same job win
         job = j["job"]
@@ -2361,6 +3271,31 @@ def created_by(repo: Repo, path: str, tid: str, title: str = "") -> bool:
         " ".join(first[m.end():].split()) == " ".join(str(title or "").split())
 
 
+def test_changes(repo: Repo, path: str) -> tuple:
+    """([names of the tests the change took out of an existing test file], whether it added a way to skip tests)."""
+    old, new = repo.git("show", f"HEAD:{path}").stdout or "", _text(repo.root / path)
+    names = TEST_NAME_RE.findall(new)
+    return ([n for n in TEST_NAME_RE.findall(old) if n not in names],
+            len(TEST_SKIP_RE.findall(new)) > len(TEST_SKIP_RE.findall(old)))
+
+
+def removed_test_problems(repo: Repo, task: dict, entries: list) -> list:
+    """Tests of an older task may only disappear when the reason names a req of THIS task that replaces them; a healed
+    task that repairs a baseline test (any GDD place as reason) changes the wrong assert and keeps the test."""
+    tags, why = list(task.get("covers") or []) + list(task.get("covers_data") or []), task.get("test_updates_why") or {}
+    out = []
+    for code, path in entries:
+        m = TASK_TEST_RE.match(path.rsplit("/", 1)[-1])
+        if code != "M" or not m or m.group(1) == task.get("id") or m.group(1) not in why or \
+                not path.startswith(repo.tests_rel() + "/") or not tags or _names(why[m.group(1)], tags):
+            continue
+        gone = test_changes(repo, path)[0]
+        if gone:
+            out.append(f"{path}: tests of {m.group(1)} were removed ({', '.join(gone[:6])}) and the reason names no req of this "
+                       "task -- put them back and change only the assert that is wrong")
+    return out
+
+
 def test_file_problems(repo: Repo, task: dict, entries: list) -> list:
     """Deterministic checks on the test files of the change: the task's own test file asserts every spec (its
     expected literal and the name it calls are in the file); no earlier task's test, scaffold asmdef or the
@@ -2368,6 +3303,7 @@ def test_file_problems(repo: Repo, task: dict, entries: list) -> list:
     pre = repo.tests_rel() + "/"
     tid = task.get("id")
     allowed = set(task.get("updates_tests") or [])
+    reported = set(task.get("test_updates_why") or {})
     problems, own = [], []
     for code, path in entries:
         if not path.startswith(pre):
@@ -2380,8 +3316,16 @@ def test_file_problems(repo: Repo, task: dict, entries: list) -> list:
         elif base in (f"{EDIT_ASMDEF}.asmdef", f"{PLAY_ASMDEF}.asmdef") and code == "D":
             problems.append(f"{path}: the test scaffold belongs to the campaign -- do not delete it")
         elif m and m.group(1) != tid and code in ("M", "D") and m.group(1) not in allowed:
-            problems.append(f"{path}: the tests of {m.group(1)} pin that task's criteria -- fix your code instead "
-                            "(a test changes only when this task's criteria change that value: updates_tests)")
+            problems.append(f"{path}: the tests of {m.group(1)} pin that task's criteria -- put the file back and fix "
+                            "your code. Only when the text of one of this task's own reqs replaces what the test pins: "
+                            "change just those asserts and report it in the result line as `\"updated_tests\": "
+                            f"{{\"{m.group(1)}\": \"[R…] <the GDD text that sets the new value>\"}}`")
+        elif m and m.group(1) != tid and code == "D" and m.group(1) in reported:
+            problems.append(f"{path}: a reported test update changes the asserts the GDD replaces, it never deletes the "
+                            f"test file of {m.group(1)} -- put the file back")
+        elif m and m.group(1) != tid and code == "M" and m.group(1) in allowed and test_changes(repo, path)[1]:
+            problems.append(f"{path}: the change skips tests of {m.group(1)} ([Ignore] / [Explicit] / Assert.Ignore …) -- "
+                            "assert the new value instead")
         elif m and m.group(1) == tid and code in ("M", "D") and not created_by(repo, path, tid, task.get("title", "")):
             problems.append(f"{path}: an earlier run's task {tid} wrote this test (same id, other commit) -- it pins "
                             "that task's criteria; name this task's tests after its own id only")
@@ -2413,12 +3357,115 @@ def test_file_problems(repo: Repo, task: dict, entries: list) -> list:
 FOLLOWUP_RE = re.compile(r"need (?:localize|art|model|owner|audio|sfx)\s*:\s*[^;\n]+", re.I)
 
 
+def _screen_names(screen) -> list:
+    """The names a summary gives a task's screen: `Profile/ProfileScreen` -> the path, `ProfileScreen`, and the GDD
+    screen ids `SCR_PROFILE` (feature or bare screen name) / `SCR_PROFILE_SCREEN`."""
+    s = str(screen or "").strip().strip("/")
+    if not s:
+        return []
+    base, feature = s.rsplit("/", 1)[-1], s.split("/", 1)[0]
+    bare = re.sub(r"(Screen|Popup|Panel|Dialog)$", "", base) or base
+
+    def snake(x: str) -> str:
+        return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", x).upper()
+
+    return list(dict.fromkeys([s, base, *(f"SCR_{snake(x)}" for x in (feature, bare, base))]))
+
+
+def _names(text: str, names) -> list:
+    """Which of `names` the text holds as whole words."""
+    return [n for n in names if n and re.search(rf"(?<![A-Za-z0-9_]){re.escape(str(n))}(?![A-Za-z0-9_])", text)]
+
+
+def planned_elsewhere(task: dict, tasks: list) -> list:
+    """Ids and screens of the plan's other unfinished tasks: work a summary leaves to one of them is ordered by the
+    plan, not deferred by the executor ("Events/EventsScreen is a later task", "SCR_PROFILE not built
+    yet"). A name this task's own screen shares is no excuse."""
+    own = set(_screen_names(task.get("screen")))
+    out = [m for t in tasks if t.get("id") != task.get("id") and t.get("status") not in ("done", SUPERSEDED)
+           for m in (t.get("id"), *_screen_names(t.get("screen"))) if m and m not in own]
+    return list(dict.fromkeys(out))
+
+
+_CODE_NAME_RE = re.compile(r"\b(?:[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+|[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*)\b")
+
+
+def own_contract_hits(repo: Repo, task: dict, ledger: dict | None, text: str) -> list:
+    """What `text` names of the task's own contract: its req tags and code names out of the text of its reqs
+    (`price_per_item`). Such work is never out of scope."""
+    tagged = by_tag(ledger)
+    tags = list(task.get("covers") or []) + list(task.get("covers_data") or [])
+    out = [f"[{t}]" for t in _names(text, tags)]
+    for t in task.get("covers") or []:
+        req = str((tagged.get(t) or {}).get("text") or "")
+        out += [f"`{n}` of [{t}]" for n in _names(req, dict.fromkeys(_CODE_NAME_RE.findall(text)))]
+    return list(dict.fromkeys(out))
+
+
+def scope_claims(result: dict) -> list:
+    """The result line's `out_of_scope`: [{item, owner, why}] -- what the session saw missing and says is not this
+    task's work."""
+    rows = result.get("out_of_scope")
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        r = r if isinstance(r, dict) else {"item": r}
+        c = {k: C.short(str(r.get(k) or "").strip(), 300) for k in ("item", "owner", "why")}
+        if c["item"]:
+            out.append(c)
+    return out
+
+
+_WORD_RE = re.compile(r"[A-Za-z0-9_À-ỹ]{4,}")
+
+
+def deferral_check(repo: Repo, task: dict, tasks: list, result: dict, report: dict, ledger: dict | None) -> tuple:
+    """(refused `out_of_scope` claims, undeclared deferrals). The words "not built" alone prove nothing: of 31 rejected
+    sessions 20 had left out work of their own reqs and 11 had only named what other tasks own. So a claim is
+    refused when it names the task's own contract or a task that cannot own it, and a sentence of the summary / notes
+    that defers work counts unless a claim covers it or it names another unfinished task or its screen."""
+    by_id = {t.get("id"): t for t in tasks}
+    claims, refused = scope_claims(result), []
+    for c in claims:
+        hits = own_contract_hits(repo, task, ledger, f"{c['item']} {c['why']}")
+        owner = re.match(r"T\d{3,4}\b", c["owner"])
+        if hits:
+            refused.append(f"`{c['item']}` is this task's own work: {', '.join(hits[:3])}")
+        elif not c["owner"] or not c["why"]:
+            refused.append(f"`{c['item']}`: name its `owner` (a task id, or `none` when no GDD text of this task asks for "
+                           "it) and the `why`")
+        elif owner and (owner.group(0) == task.get("id") or owner.group(0) not in by_id):
+            refused.append(f"`{c['item']}`: {owner.group(0)} is not another task of the plan")
+        elif owner and by_id[owner.group(0)].get("status") == "done":
+            refused.append(f"`{c['item']}`: {owner.group(0)} is done and will not build it")
+    if not report or not all(v[0] == "built" for v in report.values()):
+        return refused, []  # the report itself declares what is missing
+    said = [set(w.lower() for w in _WORD_RE.findall(f"{c['item']} {c['why']}")) for c in claims]
+    elsewhere = planned_elsewhere(task, tasks)
+    text = DESIGNER_NOTE_RE.sub(" ", f"{result.get('summary') or ''} {result.get('notes') or ''}")
+    left = []
+    for s in re.split(r"(?<=[.;])\s+", text):
+        if not DEFERRAL_RE.search(s) or ART_RE.search(s) or _names(s, elsewhere):
+            continue
+        words = set(w.lower() for w in _WORD_RE.findall(DEFERRAL_RE.sub(" ", s)))
+        if any(len(words & x) >= min(2, len(words)) for x in said):
+            continue
+        left.append(s.strip())
+    return refused, left
+
+
+def deferral_doubts(repo: Repo, task: dict, tasks: list, result: dict, report: dict, ledger: dict | None) -> str:
+    refused, left = deferral_check(repo, task, tasks, result, report, ledger)
+    return "; ".join(C.short(x, 160) for x in (refused + left)[:4])
+
+
 def requirement_report(repo: Repo, task: dict, result: dict, ledger: dict, changed: list) -> tuple:
     """({tag: (state, evidence, cause)}, problems). The executor reports every req of the task:
     done + an existing `path:line` -> built; partial / deferred / no evidence / not reported -> partial;
     needs_owner + a `need <kind>: <what>` line -> blocked (everything this session can build is built, the rest
     needs a tool or a person it does not have: the req waits for that follow-up instead of being planned again).
-    No report at all, or a summary that defers work while every req says done -> the attempt is rejected."""
+    No report at all -> the attempt is rejected. Work the summary defers without a word about whose it is
+    (deferral_check) rejects the attempt ONCE per task (`deferral_asked`): asked again, the same words send the task's
+    reqs to the conformance session instead of burning its budget (apply_task_ledger)."""
     want = list(task.get("covers") or []) + list(task.get("covers_data") or [])
     reqs = result.get("requirements") if isinstance(result.get("requirements"), dict) else {}
     report, problems = {}, []
@@ -2449,12 +3496,18 @@ def requirement_report(repo: Repo, task: dict, result: dict, ledger: dict, chang
         problems.append(("REQS_UNREPORTED", "the result line has no `requirements` map -- report every req of the task "
                                             "({\"R…\": {\"state\": \"done|partial|deferred|needs_owner\", \"evidence\": \"path:line\", "
                                             "\"why\": \"…\"}})"))
-    text = f"{result.get('summary') or ''} {result.get('notes') or ''}"
-    defer = [x for x in re.split(r"(?<=[.;])\s+", text) if DEFERRAL_RE.search(x) and not ART_RE.search(x)]
-    if defer and report and all(v[0] == "built" for v in report.values()):
-        problems.append(("DEFERRAL_UNDECLARED", "the summary / notes defer work ("
-                         + "; ".join(C.short(x, 120) for x in defer[:3]) + ") while every req is reported done -- "
-                         "finish it, or report the reqs it leaves as `deferred` with the reason"))
+    if not task.get("deferral_asked"):
+        refused, left = deferral_check(repo, task, load_tasks(repo), result, report, ledger)
+        if refused:
+            problems.append(("DEFERRAL_UNDECLARED", "`out_of_scope` cannot hold these -- " + "; ".join(refused[:4])
+                             + " -- build it, or report the req it belongs to as `partial` / `deferred` with the reason"))
+        if left:
+            problems.append(("DEFERRAL_UNDECLARED", "the summary / notes defer work ("
+                             + "; ".join(C.short(x, 160) for x in left[:4]) + ") while every req is reported done. For "
+                             "each: one of this task's reqs asks for it -> build it, or report that req `partial` / "
+                             "`deferred` with the reason; no req of this task asks for it -> declare it in `out_of_scope` "
+                             "({\"item\", \"owner\", \"why\"}). When nothing has to be built, change no file and send the "
+                             "corrected result line"))
     return report, problems
 
 
@@ -2499,6 +3552,7 @@ def source_index(repo: Repo) -> L.SourceIndex:
     return L.SourceIndex(repo.root, repo.source_root(), repo.tests_rel())
 
 
+FINAL_HEALS = 5  # rounds of conformance.maxCycles final passes the self-heal opens before a person has to look
 PARTIAL_LIMIT = 4  # a req planned again this many times and still partial stops the run (no endless loop)
 
 
@@ -2506,6 +3560,108 @@ def mark_partial(q: dict, cause: str) -> None:
     q.update(status="partial", cause=C.short(cause, 400))
     q["partial_count"] = int(q.get("partial_count") or 0) + 1
     q.pop("conform", None)
+
+
+def set_aside(q: dict) -> None:
+    """A req no session could meet becomes an owner item instead of stopping the run."""
+    q.update(status="external_dependency", set_aside=True,
+             owner_input=f"not met after {q.get('partial_count')} tries, look at it by hand: "
+                         f"{C.short(q.get('cause'), 250)}")
+    q.pop("conform", None)
+
+
+PARK_NOTE = "own paths only; also changed by the dev: "  # line of a parked commit's message, then a JSON list
+
+
+def restore_parked(repo: Repo, ref: str, pre: dict) -> tuple:
+    """Put the work saved on a parked ref back on top of HEAD: (files restored, [files to port by hand]). A file HEAD
+    changed too is merged when that is clean, else it keeps the HEAD version -- never conflict markers in the project.
+    A file the dev had changed as well is never restored: the saved copy holds their work too. A ref without PARK_NOTE
+    (<= 1.3.x saved the whole tree, the dev's own files included) restores nothing by itself."""
+    if not ref or not repo.git_out("rev-parse", "--verify", "-q", ref):
+        return 0, []
+    names = (repo.git("diff", "--name-only", "--no-renames", "-z", f"{ref}^", ref).stdout or "").split("\0")
+    names = [n for n in names if n and not is_meta(n) and n not in (pre or {})]
+    if not names:
+        return 0, []
+    note = re.search(rf"^{re.escape(PARK_NOTE)}(\[.*\])$", repo.git("log", "-1", "--format=%B", ref).stdout or "", re.M)
+    if note is None:
+        return 0, names
+    shared = set(json.loads(note.group(1)))
+    root, clash = str(repo.root), [n for n in names if n in shared]
+    names = [n for n in names if n not in shared]
+
+    def text(rev, path):
+        r = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{rev}:{path}"], cwd=root, capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    done = 0
+    for n in names:
+        base, mine, head = text(f"{ref}^", n), text(ref, n), text("HEAD", n)
+        if mine == head:
+            continue
+        if head != base:  # HEAD moved too: a clean three-way merge of a text file, or port it by hand
+            merged = None
+            if base and mine and head:
+                with tempfile.TemporaryDirectory() as td:
+                    files = []
+                    for label, sha in (("head", head), ("base", base), ("mine", mine)):
+                        f = Path(td) / label
+                        f.write_bytes(subprocess.run(["git", "cat-file", "blob", sha], cwd=root, capture_output=True).stdout)
+                        files.append(str(f))
+                    r = subprocess.run(["git", "merge-file", "-p", *files], cwd=root, capture_output=True)
+                    if r.returncode == 0 and not r.stdout.startswith(b"version https://git-lfs"):
+                        merged = r.stdout
+            if merged is None:
+                clash.append(n)
+                continue
+            (repo.root / n).write_bytes(merged)
+        elif mine:
+            if repo.git("--literal-pathspecs", "checkout", ref, "--", n).returncode != 0:
+                clash.append(n)
+                continue
+        else:
+            try:
+                (repo.root / n).unlink()
+            except OSError:
+                pass
+        done += 1
+    repo.git("reset", "-q")
+    return done, clash
+
+
+def heal_lines(task: dict) -> list:
+    """What a healed task may do beyond a normal attempt -- the gates stay the same."""
+    if not task.get("heals"):
+        return []
+    ref = task.get("parked_ref") or ""
+    out = ["", f"## Heal round {task['heals']} — this task failed its whole budget before",
+           "Find the root cause first (the rejection below; earlier logs: "
+           f"`logs/campaign-simple/task-{task['id']}-a*.jsonl`), then finish the task."]
+    if task.get("restored"):
+        out.append(f"- Its earlier work is back in the working tree ({task['restored']} file(s)): check it against the "
+                   "current code, keep what is right.")
+    if task.get("port"):
+        out.append(f"- These files hold the HEAD version (HEAD or the dev changed them too); port only this task's part "
+                   f"from `git show {ref}:<path>` (`git diff {ref}^ {ref} -- <path>`): "
+                   + ", ".join(task["port"][:40]) + (f" +{len(task['port']) - 40} more" if len(task["port"]) > 40 else ""))
+    out += ["- A baseline failure (compile error or failing test in code you did not touch) is yours to fix now: fix the "
+            "code, do not answer `blocked: baseline`.",
+            "- A test that is wrong against the GDD, also outside this task's reqs: change only that assert and report "
+            'it in the result line as `"updated_tests": {"T0xx": "<GDD text and place that sets the value>"}`. Never '
+            "weaken, skip or delete a test for any other reason."]
+    return out
+
+
+def reported_test_updates(repo: Repo, task: dict, result: dict) -> dict:
+    """{older task id: reason} the session reported for asserts its GDD text replaces -- from the first attempt on: a
+    planner that missed `updates_tests` parked tasks on correct work. The reason names the req of
+    THIS task that sets the new value; a healed task may also repair a baseline test, with the GDD place."""
+    known = {t.get("id") for t in load_tasks(repo)} - {task.get("id")}
+    rows = result.get("updated_tests")
+    tags = list(task.get("covers") or []) + list(task.get("covers_data") or [])
+    return {k: C.short(str(v), 300) for k, v in rows.items() if k in known and len(str(v).strip()) >= 15
+            and (task.get("heals") or not tags or _names(str(v), tags))} if isinstance(rows, dict) else {}
 
 
 def apply_p20(q: dict, verdict: str, ev: str, cause: str, repo: Repo, conformance_on: bool) -> str:
@@ -2725,7 +3881,7 @@ def session_report(log: Path) -> dict:
     else:
         best = {}
         for o in objs:
-            msg = o.get("message") or {}
+            msg = o.get("message") if isinstance(o.get("message"), dict) else {}
             if o.get("type") == "assistant" and msg.get("id") is not None and isinstance(msg.get("usage"), dict):
                 cur = best.get(msg["id"])
                 if cur is None or n(msg["usage"], "output_tokens") >= n(cur, "output_tokens"):
@@ -2775,13 +3931,14 @@ def timing_breakdown(log: Path) -> str:
     """Approximate per-tool time + tokens table: the gap between consecutive tool results goes to the tool whose
     result ends it; a turn's usage is split evenly over the tool calls it made. Header + top 8 + '+N more'."""
     objs = _read_stream(log) or []
-    asst = [o for o in objs if o.get("type") == "assistant" and (o.get("message") or {}).get("id") is not None]
+    asst = [o for o in objs if o.get("type") == "assistant" and isinstance(o.get("message"), dict)
+            and o["message"].get("id") is not None]
     idcat, msgcats, usage = {}, {}, {}
     for o in asst:
         msg = o["message"]
         cats = []
-        for c in msg.get("content") or []:
-            if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") is not None:
+        for c in C.content_blocks(o):
+            if c.get("type") == "tool_use" and c.get("name") is not None:
                 cat = _tool_category(str(c["name"]))
                 cats.append(cat)
                 if c.get("id") is not None:
@@ -2804,9 +3961,8 @@ def timing_breakdown(log: Path) -> str:
     for o in objs:
         if o.get("type") == "user" and o.get("timestamp") is not None and o.get("message") is not None:
             t = _parse_ts(o["timestamp"])
-            content = (o.get("message") or {}).get("content")
-            cats = [idcat[c["tool_use_id"]] for c in (content if isinstance(content, list) else [])
-                    if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in idcat]
+            cats = [idcat[c["tool_use_id"]] for c in C.content_blocks(o)
+                    if c.get("type") == "tool_result" and c.get("tool_use_id") in idcat]
             if t is not None and cats:
                 events.append((t, cats))
     events.sort(key=lambda e: e[0])
@@ -2923,6 +4079,63 @@ def editor_running(repo: Repo):
     return r.returncode == 0
 
 
+# --------------------------------------------------------------------------- the controller's own Unity check
+class Bridge:
+    """The HTTP side of the Unity MCP plugin in this checkout's Editor: lets the controller compile and run the
+    suite itself, so a gate never depends on how a session ordered or worded its tool calls."""
+    PORTS = range(7890, 7900)
+
+    def __init__(self, port: int):
+        self.port = port
+
+    @classmethod
+    def find(cls, repo: Repo, patience: float = 0):
+        """The bridge of this checkout's Editor, or None. A port that accepts but does not answer is an Editor whose
+        main thread is busy (an EditMode suite blocks it for minutes): asked again for `patience` seconds."""
+        end = time.monotonic() + patience
+        while True:
+            busy = False
+            for port in cls.PORTS:
+                try:
+                    info = cls(port).call("ping", None, 3)
+                    if os.path.realpath(str(info.get("projectPath") or "")) == os.path.realpath(str(repo.root)):
+                        return cls(port)
+                except (OSError, ValueError, AttributeError) as exc:
+                    busy = busy or "timed out" in str(exc)
+            up = editor_running(repo) if time.monotonic() < end else False  # running, port closed: still booting
+            if not (busy if up is None else up):  # a busy Editor of another project is not worth waiting for
+                return None
+            time.sleep(5)
+
+    def call(self, route: str, body: dict | None = None, timeout: float = 30) -> dict:
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/{route}",
+                                     data=None if body is None else json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=timeout) as r:
+            obj = json.loads(r.read().decode("utf-8", "replace"))
+        if isinstance(obj, dict) and isinstance(obj.get("data"), dict):
+            obj = obj["data"]
+        if not isinstance(obj, dict):
+            raise ValueError(f"{route}: not a JSON object")
+        return obj
+
+
+def editor_verdict(jobs: dict, need_smoke: bool) -> tuple:
+    """('ok' | 'failed', detail, summary) of the finished whole-suite jobs {mode: job}."""
+    parts, failed = [], []
+    for mode, job in jobs.items():
+        summ = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+        total, passed, nfail = (int(summ.get(k) or 0) for k in ("total", "passed", "failed"))
+        parts.append(f"{mode} {passed}/{total}")
+        if str(job.get("status")).lower() != "succeeded" or nfail:
+            rows = _job_failures(job)
+            failed.append(f"{mode}: {nfail} of {total} test(s) failed" + (f" -- {'; '.join(rows[:4])}" if rows else "")
+                          + (f" (run error: {C.short(str(job.get('error')), 200)})" if job.get("error") else ""))
+        elif total == 0 and mode == "PlayMode" and need_smoke:  # EditMode: a first task may have nothing to pin
+            failed.append(f"{mode} ran 0 tests")
+    return ("failed" if failed else "ok"), "; ".join(failed), " · ".join(parts)
+
+
 # --------------------------------------------------------------------------- controller
 class Controller(C.Controller):
     def title(self) -> str:
@@ -2972,7 +4185,10 @@ class Controller(C.Controller):
             notify_event = "LIMIT_WAIT" if ctx["kind"] == "task" else "CAMPAIGN_WAITING"
         super().event(kind, message, None, **data)
         ev = notify_event or AUTO_NOTIFY.get(kind)
-        if ev:
+        if ev and kind in HEAL_KINDS:
+            self.notify(ev, message, title="🛠️ Self-Heal", description="Campaign-simple hit a state that used to stop it "
+                                                                       "and went on by itself. It has NOT stopped.")
+        elif ev:
             self.notify(ev, message)
 
     # -- main --------------------------------------------------------------
@@ -2990,9 +4206,12 @@ class Controller(C.Controller):
             pass
         self.install_signal_handlers()
         C.set_console_title(f"Campaign-simple - {self.repo.root.name}")
+        if C.test_override_warning():   # before configure_session_env sets CAMPAIGN_CLAUDE_CMD itself
+            self.say(f"WARNING: {C.test_override_warning()}")
         ctx = configure_session_env(self.repo, self.cfg)
         self.state.set(status="running", run_id=self.run_id, started_at=C.iso(), pid=os.getpid(), last_error=None,
-                       stuck_reason=None, plan_attempts=0, editor_recoveries=0, ram_skip_notified=False)
+                       stuck_reason=None, plan_attempts=0, editor_recoveries=0, ram_skip_notified=False,
+                       final_strict=False, final_heals=0, editor_unreached=0, plan_heals=0, conform_split=0)
         p, e = self.cfg["plan"], self.cfg["execute"]
         self.tests_on = tests_active(self.repo, self.cfg)
         gates = "compile · " + (f"tests (EditMode + PlayMode{' + boot smoke' if self.cfg['tests']['smoke'] else ''}, "
@@ -3002,11 +4221,16 @@ class Controller(C.Controller):
             + " · preflight · ledger (P20 checks" \
             + (f" + conformance {self.cfg['conformance']['model']}/{self.cfg['conformance']['effort']})"
                if self.cfg["conformance"]["enabled"] else ", conformance OFF)") \
-            + (f" · new-ui: mockup ({self.cfg['mockup']['model']}) + screen_template gate"
+            + (f" · new-ui: mockup ({self.cfg['mockup']['model']}/{self.cfg['mockup']['effort']}) + screen_template gate"
                if self.cfg["mockup"]["enabled"] else "")
+        ui_bits = [x for x, on in ((f"approved mockups reused (mockup.source={mockup_source(self.cfg)})",
+                                    mockup_source(self.cfg) != "draft"),
+                                   ("cheats", cheats_active(self.repo, self.cfg)),
+                                   ("polish", polish_active(self.cfg))) if on]
+        if ui_bits:
+            gates += " · new-ui " + " + ".join(ui_bits)
         self.say(f"Campaign-simple {VERSION} -- {self.repo.root.name} ({self.repo.root})")
-        self.say(f"plan: {p['model']} / effort {p['effort']} · execute: XS/S {e['smallModel']}, M/L + retries "
-                 f"{e['largeModel']} / effort {e['effort']} · {ctx}")
+        self.say(f"plan: {p['model']} / effort {p['effort']} · execute: {exec_routes_text(e)} · {ctx}")
         self.say(f"gates: {gates}")
         self.say(f"log: {self.repo.rel(self.log_path)} · stop: close this window, Ctrl+C, or `campaign-simple.py stop`")
         tasks, plan = load_tasks(self.repo), load_plan(self.repo)
@@ -3017,8 +4241,7 @@ class Controller(C.Controller):
         c = counts(tasks)
         lc = L.counts_by_state(ledger) if ledger else {}
         self.event("STARTED", f"controller {self.run_id} started (pid {os.getpid()})\n"
-                              f"Plan {p['model']}/{p['effort']} · execute XS/S {e['smallModel']}, M/L + retries "
-                              f"{e['largeModel']} / {e['effort']} · {ctx}\n"
+                              f"Plan {p['model']}/{p['effort']} · execute {exec_routes_text(e)} · {ctx}\n"
                               f"Gates: {gates}\n"
                               f"Progress: {c['done']}/{len(tasks)} task(s) done, {c['parked']} parked, "
                               f"{(plan or {}).get('rounds', 0)} planning round(s)"
@@ -3028,7 +4251,7 @@ class Controller(C.Controller):
                    "CAMPAIGN_STARTED")
         code = EXIT_ERROR
         try:
-            code = self.loop()
+            code = self.supervised_loop() if self.cfg["heal"]["enabled"] else self.loop()
         except KeyboardInterrupt:
             self.event("STOPPED", "interrupted (Ctrl+C)")
             code = EXIT_STOPPED
@@ -3044,7 +4267,7 @@ class Controller(C.Controller):
         finally:
             self.kill_child()
             status = {EXIT_DONE: "done", EXIT_STUCK: "stuck", EXIT_AUTH: "auth-failed",
-                      EXIT_STOPPED: "stopped"}.get(code, "error")
+                      EXIT_OWNER: "waiting-owner", EXIT_STOPPED: "stopped"}.get(code, "error")
             if code == EXIT_DONE and self.state.get("outcome") == L.OUTCOME_OWNER:
                 status = "done_with_owner_items"
             self.state.set(status=status, ended_at=C.iso(), pid=None)
@@ -3074,7 +4297,7 @@ class Controller(C.Controller):
                 self.say(f"  ledger: {w}")
         if needs_adopt(ledger, tasks):
             if plan is not None:
-                numbered = number_decisions(plan.get("notes") or [])
+                numbered = number_decisions(plan.get("notes") or [], L.reserved_decision_ids(ledger, self.cfg))
                 if numbered != (plan.get("notes") or []):
                     plan["notes"] = numbered
                     save_plan(self.repo, plan)
@@ -3089,8 +4312,280 @@ class Controller(C.Controller):
                                 "(deterministic checks first, then read-only conformance sessions) before planning")
         return ledger
 
+    # -- self-heal ---------------------------------------------------------
+    def supervised_loop(self) -> int:
+        """loop() that survives a crash and a lost login: back off, then go on from the state on disk."""
+        crashes = logins = 0
+        mark = None
+        while True:
+            done = counts(load_tasks(self.repo))["done"]
+            if done != mark:
+                mark, crashes, logins = done, 0, 0
+            try:
+                return self.loop()
+            except C.AuthFailure:
+                logins += 1
+                delay = min(900 * 2 ** (logins - 1), 3600)
+                what = f"claude is not logged in -- trying again in {delay // 60} min (run `claude` + /login on this machine)"
+            except Exception as exc:  # noqa: BLE001
+                crashes += 1
+                self.say(traceback.format_exc())
+                self.state.set(last_error=f"{type(exc).__name__}: {exc}")
+                if crashes > 6:
+                    raise
+                delay = min(60 * 2 ** (crashes - 1), 1800)
+                what = f"{type(exc).__name__}: {exc} -- the controller goes on in {delay // 60} min ({crashes}/6)"
+            self.kill_child()
+            self.set_context(self.title(), "campaign")
+            self.event("HEAL_RESTART", what, "TASK_RECOVERING")
+            if not self.sleep(delay):
+                self.event("STOPPED", "stopped on request", "CAMPAIGN_STOPPED")
+                return EXIT_STOPPED
+
+    def heal_stuck(self, reason: str) -> bool:
+        """The run has no next step: open one. True = the state changed, decide again. Every branch is bounded: a
+        parked task gets heal.maxRounds more rounds, then its reqs are planned again; a req that keeps failing is
+        set aside as an owner item, and the rest of the GDD goes on."""
+        if not self.cfg["heal"]["enabled"]:
+            return False
+        tasks = load_tasks(self.repo)
+        parked = [t for t in tasks if t.get("status") == "parked"]
+        if parked:
+            row = int(self.state.get("parks_in_a_row") or 0)
+            if row >= 4:  # not one bad task but a broken environment: wait it out instead of burning the budget
+                delay = min(3600 * 2 ** min(row - 4, 3), 21600)
+                self.event("HEAL", f"{row} parks in a row without a finished task -- something shared looks broken (Editor, "
+                                   f"machine, project); next try in {delay // 3600} h. Last: "
+                                   f"{C.short(parked[-1].get('last_error'), 300)}", "TASK_RECOVERING")
+                if not self.sleep(delay):
+                    return True  # the loop sees the stop request
+            t = min(parked, key=lambda x: int(x.get("heals") or 0))
+            if int(t.get("heals") or 0) < int(self.cfg["heal"]["maxRounds"]):
+                self.unpark(t["id"])
+            else:
+                self.supersede(t["id"])
+            return True
+        blocked = [t for t in tasks if t.get("status") == "pending"]
+        if blocked:  # a dependency that does not exist (or a cycle): plan their reqs again
+            for t in blocked:
+                self.supersede(t["id"])
+            return True
+        ledger = load_ledger(self.repo)
+        if ledger is None:
+            return False
+        stubborn = [q for q in L.contract_reqs(ledger) if q.get("status") == "partial"
+                    and int(q.get("partial_count") or 0) >= PARTIAL_LIMIT]
+        if stubborn:
+            for q in stubborn:
+                set_aside(q)
+            save_ledger(self.repo, ledger)
+            self.event("SET_ASIDE", f"{len(stubborn)} req(s) not met after {PARTIAL_LIMIT} tries -- set aside for the "
+                       "owner (GDD-Coverage.md; `retry --set-aside` opens them again), the campaign goes on: "
+                       + "; ".join(f"{q['tag']} ({C.short(q.get('cause'), 120)})" for q in stubborn[:5]), "TASK_RECOVERING")
+            return True
+        n = int(self.state.get("final_heals") or 0) + 1
+        if "final conformance pass" in reason and n <= FINAL_HEALS:
+            # from here a req the final pass rejects is set aside at once: each cycle leaves fewer reqs open
+            ledger["final_cycles"] = 0
+            save_ledger(self.repo, ledger)
+            self.state.set(final_strict=True, final_heals=n)
+            self.event("HEAL", reason + " -- one more round; a req that still fails goes to the owner list",
+                       "TASK_RECOVERING")
+            return True
+        return False
+
+    def before_step(self, tasks: list, ledger: dict | None) -> None:
+        """Repair what decide() cannot see: planned reqs no live task will build, the strict final pass."""
+        if ledger is None or not self.cfg["heal"]["enabled"]:
+            return
+        live = {t["id"] for t in tasks if t.get("status") in ("pending", "running", "parked")}
+        strict, changed = bool(self.state.get("final_strict")), 0
+        for q in L.contract_reqs(ledger):
+            if q.get("status") == "planned" and not live & set(q.get("tasks") or []):
+                q["status"] = "pending"
+                changed += 1
+            if strict and q.get("status") == "partial" and int(q.get("partial_count") or 0) < PARTIAL_LIMIT:
+                q["partial_count"] = PARTIAL_LIMIT
+                changed += 1
+        if changed:
+            save_ledger(self.repo, ledger)
+
+    def unpark(self, task_id: str) -> None:
+        """A parked task runs again with a fresh budget on top of its own saved work."""
+        tasks = load_tasks(self.repo)
+        task = next(t for t in tasks if t.get("id") == task_id)
+        task.pop("editor_lost", None)
+        left = task.pop("parked_left", None) or {}  # its own files that could not be put back when it was parked
+        pre = {p: h for p, h in dirty_snapshot(self.repo).items() if left.get(p) != h}
+        for p, (before, parked) in (task.pop("parked_shared", None) or {}).items():
+            if pre.get(p) == parked:  # a file of the dev the task had changed too, untouched since: still both's
+                pre[p] = before
+        n = int(task.get("heals") or 0) + 1
+        task.update(status="running", attempts=0, heals=n, pre_dirty=pre)
+        save_tasks(self.repo, tasks)  # first: files restored before a crash are the task's, not pre-dirty
+        restored, clash = restore_parked(self.repo, task.get("parked_ref") or "", pre)
+        task.update(restored=restored, port=clash)
+        save_tasks(self.repo, tasks)
+        self.event("HEAL", f"{task_id} back from parked (heal round {n}/{self.cfg['heal']['maxRounds']}): "
+                           + (f"{restored} file(s) of its work restored" if restored else "no work restored")
+                           + (f", {len(clash)} to port by hand" if clash else ""), "TASK_RECOVERING")
+
+    def supersede(self, task_id: str) -> None:
+        """Give a task up: its reqs, and those of the tasks waiting on it, go back to the planner."""
+        tasks, ledger = load_tasks(self.repo), load_ledger(self.repo)
+        gone = {task_id}
+        while True:
+            more = {t["id"] for t in tasks if t.get("status") == "pending" and gone & set(t.get("depends_on") or [])}
+            if more <= gone:
+                break
+            gone |= more
+        tagged = by_tag(ledger)
+        for t in tasks:
+            if t["id"] not in gone:
+                continue
+            t["status"] = SUPERSEDED
+            for tg in (t.get("covers") or []) + (t.get("covers_data") or []):
+                q = tagged.get(tg)
+                if q is None or q.get("status") not in ("planned", "partial"):
+                    continue
+                if t["id"] == task_id:
+                    mark_partial(q, f"{task_id} failed every attempt: {C.short(t.get('last_error'), 250)}")
+                    q["partial_count"] = int(q["partial_count"]) + 1  # a whole task budget: two of them set it aside
+                else:
+                    q["status"] = "pending"
+        save_tasks(self.repo, tasks)
+        if ledger is not None:
+            ledger["final_clean"] = ""
+            save_ledger(self.repo, ledger)
+        self.event("SUPERSEDED", f"{task_id} given up after {self.cfg['heal']['maxRounds']} heal round(s): its reqs are "
+                                 "planned again" + (f", with {', '.join(sorted(gone - {task_id}))} that waited on it"
+                                                    if len(gone) > 1 else ""), "TASK_RECOVERING")
+
+    def verify_in_editor(self) -> tuple:
+        """The controller compiles and runs the whole suite itself: ('ok' | 'errors' | 'failed' | 'unavailable',
+        detail, summary)."""
+        need_smoke = bool(self.cfg["tests"]["smoke"])
+        self.ram_guard()  # the suites a session ran leave a bloated Editor: 67 GB and 4-minute reloads were seen
+        bridge = Bridge.find(self.repo, 1200)
+        if bridge is None:
+            return "unavailable", "no Unity Editor answers for this checkout", ""
+        self.say("  the session log lacks gate evidence -- the controller compiles and runs the suite itself")
+
+        def ask(route: str, body: dict) -> dict:
+            """A read-only call, asked again while the Editor is busy or reloading."""
+            end = time.monotonic() + 900
+            while True:
+                try:
+                    return bridge.call(route, body, 60)
+                except (OSError, ValueError) as exc:
+                    if self.stop_request() or time.monotonic() > end:
+                        raise RuntimeError(f"{route}: {exc}")
+                    time.sleep(3)
+
+        def settle(minutes: int) -> None:
+            end, calm = time.monotonic() + minutes * 60, 0
+            while calm < 3:
+                if self.stop_request():
+                    raise RuntimeError("stop requested")
+                if time.monotonic() > end:
+                    raise RuntimeError(f"the Editor did not settle in {minutes} min")
+                time.sleep(2)
+                try:
+                    st = bridge.call("editor/state", {})
+                    calm = calm + 1 if not st.get("isCompiling") and not st.get("isPlaying") else 0
+                except (OSError, ValueError):
+                    calm = 0  # the bridge restarts with every domain reload
+
+        def reload_domain() -> None:
+            try:  # static state of the last run must not reach the next one; the answer is lost in the reload
+                bridge.call("editor/execute-code", {"code": "UnityEditor.EditorUtility.RequestScriptReload(); return 1;"})
+            except (OSError, ValueError):
+                pass
+            time.sleep(5)
+            settle(10)
+
+        def suite(mode: str) -> dict:
+            end = time.monotonic() + 900
+            while True:  # a run the session left behind ends first
+                cur = _find_job(ask("testing/get-job", {})) or {}
+                if str(cur.get("status") or "").lower() not in ("running", "queued") or time.monotonic() > end:
+                    break
+                if self.stop_request():
+                    raise RuntimeError("stop requested")
+                time.sleep(5)
+            last, job = cur.get("jobId"), None
+            end, cleared = time.monotonic() + 600, False
+            while job is None:
+                try:
+                    got = bridge.call("testing/run-tests", {"mode": mode}, 120)
+                except (OSError, ValueError) as exc:
+                    if not isinstance(getattr(exc, "reason", exc), ConnectionRefusedError):
+                        job = {"jobId": None}  # started, but the suite blocks the Editor's main thread: the newest job is ours
+                        break
+                    got = {"error": "the bridge is restarting"}  # nothing received the call
+                job = _find_job(got)
+                if job is None:  # refused: compiling, a run still cleaning up, or a stuck job -- cleared once
+                    why = str(got.get("error") or got.get("message") or "no job id")
+                    if self.stop_request():
+                        raise RuntimeError("stop requested")
+                    if time.monotonic() > end:
+                        raise RuntimeError(f"{mode} does not start: {why}")
+                    if "already in progress" in why and not cleared:
+                        cleared = True
+                        try:  # clears only: whether the same call also starts a run depends on the plugin version
+                            bridge.call("testing/run-tests", {"mode": mode, "clearStuck": True}, 120)
+                        except (OSError, ValueError):
+                            pass
+                    time.sleep(5)
+            seen, moved = None, time.monotonic()
+            while str(job.get("status") or "").lower() not in ("succeeded", "failed"):
+                if self.stop_request():
+                    raise RuntimeError("stop requested")
+                if time.monotonic() - moved > 900:
+                    raise RuntimeError(f"{mode}: no progress for 15 min")
+                time.sleep(5)
+                body = {"jobId": job["jobId"]} if job["jobId"] else {}
+                got = _find_job(ask("testing/get-job", dict(body, includeFailedOnly=True)))
+                if not got or (not job["jobId"] and (got.get("jobId") == last or _test_mode(got.get("mode")) != mode)):
+                    continue
+                job = got
+                now = json.dumps(job.get("progress"), sort_keys=True)
+                if now != seen:
+                    seen, moved = now, time.monotonic()
+            return job
+
+        try:
+            settle(10)
+            try:
+                bridge.call("editor/execute-menu-item", {"menuPath": "Assets/Refresh"}, 300)
+            except (OSError, ValueError):
+                pass  # a long import or the reload cut the answer: settle() waits for the end of it
+            time.sleep(3)
+            settle(20)
+            errors = ask("compilation/errors", {"severity": "error"})
+            if int(errors.get("count") or 0) > 0:
+                rows = [str(x.get("message") or x) if isinstance(x, dict) else str(x) for x in errors.get("entries") or []]
+                return "errors", "; ".join(C.short(x, 200) for x in rows[:6]) or f"{errors['count']} error(s)", ""
+            if not self.tests_on:
+                return "ok", "", ""
+            jobs = {}
+            for mode in TEST_MODES:
+                reload_domain()
+                jobs[mode] = suite(mode)
+                if editor_verdict({mode: jobs[mode]}, need_smoke)[0] == "failed":  # once more: a flaky run passes
+                    reload_domain()
+                    jobs[mode] = suite(mode)
+            try:  # a PlayMode run is reported before the Editor left Play Mode and deleted its test scene
+                settle(5)
+            except RuntimeError:
+                pass
+            return editor_verdict(jobs, need_smoke)
+        except (OSError, ValueError, RuntimeError) as exc:
+            return "unavailable", f"{type(exc).__name__}: {exc}", ""
+
     def loop(self) -> int:
         refreshed = False
+        mockups_checked = False
         while True:
             self.set_context(self.title(), "campaign")
             mode = self.stop_request()
@@ -3103,29 +4598,49 @@ class Controller(C.Controller):
             if ledger is None or not refreshed:
                 ledger = self.ledger_now(plan, tasks)
                 refreshed = True
+                if ledger is None and self.cfg["heal"]["enabled"] and load_ledger(self.repo) is not None:
+                    ledger = load_ledger(self.repo)
+                    self.event("HEAL", "the GDD cannot be extracted -- going on with the last good ledger: "
+                               + "; ".join(C.short(e, 200) for e in (self.state.get("extract_errors") or [])[:6]),
+                               "TASK_RECOVERING")
                 if ledger is None:
                     errs = self.state.get("extract_errors") or []
                     return self.stuck(f"the GDD cannot be extracted ({len(errs)} problem(s)): "
                                       + "; ".join(C.short(e, 200) for e in errs[:6])
                                       + " -- fix the GDD or the config (`campaign-simple.py extract --dry-run` lists "
                                         "them), then /campaign-simple")
+            if not mockups_checked:
+                mockups_checked = True
+                bad = inventory_blockers(self.repo, self.cfg, tasks, planned=True)
+                if bad and self.cfg["heal"]["enabled"]:
+                    self.event("HEAL", mockups_stuck_reason(self.repo, bad) + " Until then those screens build without "
+                                                                              "a mockup.", "TASK_RECOVERING")
+                elif bad:
+                    return self.stuck(mockups_stuck_reason(self.repo, bad))
+            self.before_step(tasks, ledger)
             kind, task, reason = decide(tasks, plan, ledger, self.conf())
             self.lease.update(step=kind, task=(task or {}).get("id"), reason=reason, at=C.iso())
             self.state.set(step=kind, step_reason=reason)
             self.say(f"STEP  {kind} -- {reason}")
-            if kind in ("PLAN", "DONE"):
+            if kind in ("PLAN", "DONE", "OWNER"):
                 self.round_done(tasks, plan, ledger)
             if kind == "EXECUTE":
                 code = self.execute(task["id"])
             elif kind == "PLAN":
                 fresh = self.ledger_now(plan, tasks)  # the GDD may have changed since the last round
+                if fresh is None and self.cfg["heal"]["enabled"]:
+                    fresh = load_ledger(self.repo)
                 if fresh is None:
                     refreshed = False
                     continue
                 code = self.plan(plan, tasks, fresh)
             elif kind == "CONFORM":
                 code = self.conform(ledger, tasks, plan)
+            elif kind == "OWNER":
+                return self.wait_owner(ledger)
             elif kind == "STUCK":
+                if self.heal_stuck(reason):
+                    continue
                 hint = (" -- `/campaign-simple` again retries the parked tasks with a fresh budget (`status` shows why "
                         "each was parked)") if "parked" in reason or "blocked" in reason else \
                     " -- read GDD-Coverage.md (Still open), fix the cause, then /campaign-simple"
@@ -3163,6 +4678,11 @@ class Controller(C.Controller):
                          f"owner_deferred (ledger.include), {c['deviated']} deviated, "
                          f"{len(L.open_followups(ledger))} follow-up(s), {len(ledger.get('owner_inputs') or [])} empty "
                          f"config field(s) -- see {rd}/GDD-Coverage.md")
+        unused = unused_mockups(self.repo, self.cfg, tasks)
+        if unused:
+            lines.append(f"Approved mockups no task built ({MOCKUPS_DIR}): {', '.join(unused[:8])}"
+                         + (f" +{len(unused) - 8}" if len(unused) > 8 else "")
+                         + " -- the GDD names those screens differently, or does not need them")
         live = [r for r in ledger.get("retire") or [] if r["status"] == "reachable"]
         if live:
             lines.append(f"Template folders no task touched, still referenced: {', '.join(r['folder'] for r in live[:6])}"
@@ -3247,7 +4767,7 @@ class Controller(C.Controller):
         if not self.repo.git_out("status", "--porcelain", "--", *paths):
             return ""
         stage_paths(self.repo, paths)
-        r = self.repo.git("commit", "-m", report_commit_message(label))
+        r = self.repo.git("commit", "-m", report_commit_message(label), timeout=1800)
         if r.returncode != 0:
             self.say(f"  coverage report not committed: {C.short(r.stdout + r.stderr, 300)}")
             self.repo.git("reset", "-q")
@@ -3274,6 +4794,7 @@ class Controller(C.Controller):
         idx = source_index(self.repo)
         pmap = result.get("param_map") if isinstance(result.get("param_map"), dict) else {}
         on = self.conf()["enabled"]
+        doubts = deferral_doubts(self.repo, task, load_tasks(self.repo), result, report, ledger)
         n = {"verified": 0, "model": 0, "wait": 0, "partial": 0, "owner": 0, "blocked": 0}
         needs = []
         for tg, (st, ev, cause) in report.items():
@@ -3300,8 +4821,14 @@ class Controller(C.Controller):
                 n["owner"] += 1
                 continue
             verdict, pev, pcause = L.check_req(q, idx, ledger, [L.evidence_path(ev)], pmap)
+            if doubts and on:  # the session says something is missing: a name found in the code does not settle that
+                said = f"the session that built it wrote: \"{doubts}\" -- is that part of this req?"
+                verdict, pcause = ("model" if verdict == "verified" else verdict), f"{pcause}; {said}" if pcause else said
             n[apply_p20(q, verdict, pev, pcause, self.repo, on)] += 1
-        fus = list(dict.fromkeys(needs + followups_of(result, task["id"])))
+        planned = {t.get("id") for t in load_tasks(self.repo) if t.get("status") != "done"}
+        fus = list(dict.fromkeys(needs + followups_of(result, task["id"]) + [
+            C.short(f"left out as not this task's work: {c['item']} (owner: {c['owner'] or '?'}; {c['why']})", 300)
+            for c in scope_claims(result) if c["owner"][:5].rstrip(":, ") not in planned]))
         added = add_followups(ledger, fus, task["id"])
         ledger["final_clean"] = ""
         save_ledger(self.repo, ledger)
@@ -3382,7 +4909,8 @@ class Controller(C.Controller):
             due = [q for q in due if q.get("conform") == "adopt"]
             if not due:
                 return None
-        batch = conform_batches(due, int(cc["batchReqs"]))[0]
+        split = int(self.state.get("conform_split") or 0)
+        batch = conform_batches(due, max(5, int(cc["batchReqs"]) >> split))[0]
         tags = [q["tag"] for q in batch]
         run_state = ledger.get("conform_run") or {}
         if run_state.get("tags") != tags:
@@ -3407,13 +4935,7 @@ class Controller(C.Controller):
         if run is None or run.stopped:
             return None
         self.add_cost("conformance", run)
-        # read-only session: whatever it changed goes back
-        if head and self.repo.head() != head:
-            self.repo.git("reset", "--soft", head)
-        stray = task_scope(self.repo, pre, True)["paths"]
-        if stray:
-            revert_paths(self.repo, [p for p in stray if not p.startswith("logs/")])
-            self.say(f"  conformance session changed {len(stray)} file(s) -- put back: {', '.join(stray[:5])}")
+        self.undo_readonly(run.log, pre, head)
         ledger = load_ledger(self.repo) or ledger
         data = C.read_json(out, None)
         errs = validate_conform(self.repo, data, tags, mode) if data is not None else \
@@ -3423,6 +4945,20 @@ class Controller(C.Controller):
             run_state["errors"] = errs
             ledger["conform_run"] = dict(run_state, mode=mode, out=self.repo.rel(out))
             save_ledger(self.repo, ledger)
+            if run_state["attempts"] >= int(cc["maxAttempts"]) and self.cfg["heal"]["enabled"]:
+                if len(tags) > 5:
+                    self.state.set(conform_split=split + 1)
+                    what = "judging smaller batches"
+                else:
+                    for q in L.contract_reqs(ledger):
+                        if q["tag"] in tags:
+                            mark_partial(q, "no conformance session could judge it")
+                    what = f"{len(tags)} req(s) go back to the planner"
+                ledger["conform_run"] = {"n": run_state["n"]}
+                save_ledger(self.repo, ledger)
+                self.event("HEAL", f"conformance batch {run_state['n']} output rejected {run_state['attempts']} time(s) -- "
+                                   + what, "TASK_RECOVERING")
+                return None
             if run_state["attempts"] >= int(cc["maxAttempts"]):
                 return self.stuck(f"conformance batch {run_state['n']} output rejected {run_state['attempts']} time(s): "
                                   f"{C.short('; '.join(errs), 400)} (log {self.repo.rel(run.log)})")
@@ -3430,12 +4966,38 @@ class Controller(C.Controller):
                                         "running it again", errors=errs[:20])
             return None
         self.apply_conformance(ledger, batch, data, mode)
+        self.state.set(conform_split=0)
         ledger["conform_run"] = {"n": run_state["n"]}
         save_ledger(self.repo, ledger)
         left = [q for q in L.contract_reqs(ledger) if q.get("conform") in ("due", "adopt")]
         if not left and ledger.get("final_run"):
             return self.close_final(ledger)
         return None
+
+    def undo_readonly(self, log: Path, pre: dict, head: str | None) -> None:
+        """A read-only session is over: what its own log says it changed goes back, saved on a ref first. Everything else
+        that changed meanwhile (hours, sometimes) is the dev's: commits, edits, an agent-system update stay."""
+        did = session_calls(log)
+        if head and self.repo.head() != head:
+            if session_committed(did):
+                self.repo.git("reset", "--soft", head)
+            else:
+                self.say("  HEAD moved during the conformance session, not by it -- left as it is")
+        stray = [p for p in task_scope(self.repo, pre)["paths"] if not p.startswith("logs/")]
+        mine = [p for p in stray if session_wrote(did, p)]
+        if mine:
+            ref = f"refs/campaign-simple/stray/{C.stamp()}"
+            try:
+                saved = save_paths(self.repo, mine, ref, "campaign-simple: changed by a read-only conformance session")
+                left = revert_paths(self.repo, saved)
+                self.say(f"  conformance session changed {len(mine)} file(s) -- put back (copy: {ref}): {', '.join(mine[:5])}"
+                         + (f"; {len(left)} could not be put back" if left else ""))
+            except Exception as exc:  # nothing is thrown away that could not be saved
+                self.say(f"  conformance session changed {len(mine)} file(s), left as they are ({exc}): {', '.join(mine[:5])}")
+        other = [p for p in stray if p not in mine]
+        if other:
+            self.say(f"  {len(other)} file(s) changed during the conformance session, not by it -- left as they are: "
+                     f"{', '.join(other[:5])}")
 
     def decision_notes(self, plan: dict | None) -> list:
         return [n for n in (plan or {}).get("notes") or [] if L.parse_decision(n)]
@@ -3481,7 +5043,7 @@ class Controller(C.Controller):
         for u in data.get("undeclared_deviations") or []:
             for tg in u.get("tags") or []:
                 q = tagged.get(tg)
-                if q is not None and q.get("status") not in ("awaiting_owner", "deviated"):
+                if q is not None and q.get("status") not in ("awaiting_owner",) + L.OWNER_FINAL:  # the owner's already
                     mark_partial(q, f"Decision {u.get('decision') or '?'} replaces what the GDD states without "
                                     f"[deviates]: {C.short(u.get('why') or '', 200)} -- build the GDD value, or tag the "
                                     "Decision deviates")
@@ -3503,6 +5065,18 @@ class Controller(C.Controller):
             ledger["final_clean"] = ledger_signature(ledger)
         save_ledger(self.repo, ledger)
         return None
+
+    def wait_owner(self, ledger: dict) -> int:
+        """A gate only the owner opens: report it and end the run (no session is spent on asking again)."""
+        gate = L.gate_waiting(ledger) or {}
+        self.set_context(self.title(), "campaign")
+        self.commit_report(ledger, "waiting for the owner")
+        self.event("OWNER_GATE", f"{gate.get('ask')}\nGDD: \"{C.short(gate.get('quote'), 300)}\"\n"
+                                 "Answer: `campaign-simple.py gate pass --note \"…\"` (go on) or `gate reject --note \"…\"` "
+                                 "(what to change first), then /campaign-simple\n"
+                                 f"Progress: {self.progress()} task(s) done · {len(open_reqs(ledger))} req(s) wait behind it · "
+                                 f"{self.cost_line()}", "CAMPAIGN_OWNER_GATE")
+        return EXIT_OWNER
 
     def stuck(self, reason: str) -> int:
         self.state.set(stuck_reason=reason)
@@ -3540,14 +5114,16 @@ class Controller(C.Controller):
 
     # -- PLAN --------------------------------------------------------------
     def plan(self, plan: dict | None, tasks: list, ledger: dict) -> int | None:
-        p = self.cfg["plan"]
+        heals = int(self.state.get("plan_heals") or 0)
+        p = dict(self.cfg["plan"], batchSize=max(2, int(self.cfg["plan"]["batchSize"]) >> heals))
+        cfg = dict(self.cfg, plan=p)
         round_no = int((plan or {}).get("rounds") or 0) + 1
         self.set_context(f"Planning round {round_no}", "plan")
         out = self.repo.logs / "plan" / f"round-{round_no:02d}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         lim = plan_limits(self.cfg)
         if plan is not None:
-            numbered = number_decisions(plan.get("notes") or [])
+            numbered = number_decisions(plan.get("notes") or [], L.reserved_decision_ids(ledger, self.cfg))
             if numbered != (plan.get("notes") or []):
                 plan["notes"] = numbered
                 save_plan(self.repo, plan)
@@ -3557,15 +5133,16 @@ class Controller(C.Controller):
         slice_tags = [q["tag"] for q in sl["build"] + sl["data"]]
         C.write_json(slice_path(self.repo), {"round": round_no, "first": first, "tags": slice_tags, "at": C.iso()})
         tests_on = tests_active(self.repo, self.cfg)
+        env = ui_env(self.repo, self.cfg)
         repair = self.state.get("plan_errors")
         if not repair and out.exists():
             # the controller died between a planner run and the merge: a valid output is used as it is
             data = C.read_json(out, None)
             if data is not None and not validate_batch(data, plan, tasks, int(p["batchSize"]), tests_on, ledger,
-                                                       self.cfg, first, slice_tags):
+                                                       self.cfg, first, slice_tags, env):
                 return self.accept_plan(data, round_no, "recovered output", None, ledger, slice_tags)
             out.rename(out.with_name(f"{out.stem}-stale-{C.stamp()}.json"))
-        prompt = build_plan_prompt_ledger(self.repo, self.cfg, round_no, out, plan, tasks, ledger, sl, first, repair)
+        prompt = build_plan_prompt_ledger(self.repo, cfg, round_no, out, plan, tasks, ledger, sl, first, repair)
         run = self.claude(prompt, p["model"], p["effort"], f"plan-r{round_no:02d}", int(p["inactivityMinutes"]) * 60,
                           int(p["hardTimeoutMinutes"]) * 60)
         if run is None or run.stopped:
@@ -3573,11 +5150,14 @@ class Controller(C.Controller):
         self.add_cost("plan", run)
         ledger = load_ledger(self.repo) or ledger
         data = C.read_json(out, None)
-        errs = validate_batch(data, plan, tasks, int(p["batchSize"]), tests_on, ledger, self.cfg, first, slice_tags) \
+        errs = validate_batch(data, plan, tasks, int(p["batchSize"]), tests_on, ledger, self.cfg, first, slice_tags,
+                              ui_env(self.repo, self.cfg)) \
             if data is not None else [f"{self.repo.rel(out)} was not written or is not valid JSON"]
         if errs:
             attempts = int(self.state.get("plan_attempts") or 0) + 1
             self.state.set(plan_attempts=attempts, plan_errors=errs)
+            if attempts >= int(p["maxAttempts"]) and self.cfg["heal"]["enabled"]:
+                return self.heal_plan(round_no, errs, slice_tags, heals)
             if attempts >= int(p["maxAttempts"]):
                 return self.stuck(f"planning round {round_no} failed validation {attempts} time(s): "
                                   f"{C.short('; '.join(errs), 400)} (log {self.repo.rel(run.log)})")
@@ -3603,10 +5183,37 @@ class Controller(C.Controller):
                               f"from the GDD -- answer {self.repo.rel(qpath)}, then /campaign-simple")
         return self.accept_plan(data, round_no, f"log {self.repo.rel(run.log)}", run, ledger, slice_tags)
 
+    def heal_plan(self, round_no: int, errs: list, slice_tags: list, heals: int) -> int | None:
+        """A round no session could plan: half the batch each time, then its reqs are set aside (the ones the errors
+        name, else the slice) so the rest of the GDD goes on. Once: when the next slice cannot be planned either, the
+        cause is not in the reqs -- those stay open and the run stops instead of emptying the ledger."""
+        self.state.set(plan_attempts=0, plan_errors=None, plan_heals=heals + 1)
+        if heals < 3:
+            self.event("HEAL", f"planning round {round_no} failed validation -- planning a smaller batch: "
+                               f"{C.short('; '.join(errs), 300)}", "TASK_RECOVERING")
+            return None
+        if int(self.state.get("plan_set_asides") or 0) >= 1:
+            self.state.set(plan_heals=0)
+            return self.stuck(f"planning round {round_no}: two slices in a row that no session could plan -- the cause is "
+                              f"shared, not one req: {C.short('; '.join(errs), 400)} (read the last plan-*.jsonl; "
+                              "`retry --set-aside` opens the reqs set aside before)")
+        ledger = load_ledger(self.repo)
+        named = [t for t in slice_tags if t in " ".join(errs)] or slice_tags
+        for tg in named:
+            q = by_tag(ledger).get(tg)
+            if q is not None and q.get("status") in ("pending", "partial"):
+                mark_partial(q, f"no valid plan: {C.short('; '.join(errs), 200)}")
+                set_aside(q)
+        save_ledger(self.repo, ledger)
+        self.state.set(plan_heals=0, plan_set_asides=int(self.state.get("plan_set_asides") or 0) + 1)
+        self.event("SET_ASIDE", f"{len(named)} req(s) no planning session could plan -- set aside for the owner",
+                   "TASK_RECOVERING")
+        return None
+
     def accept_plan(self, data: dict, round_no: int, how: str, run=None, ledger: dict | None = None,
                     slice_tags: list | None = None) -> None:
         added = merge_ledger_batch(self.repo, data, round_no, ledger, slice_tags or [])
-        self.state.set(plan_attempts=0, plan_errors=None)
+        self.state.set(plan_attempts=0, plan_errors=None, plan_heals=0, plan_set_asides=0)
         span = f"{added[0]['id']}..{added[-1]['id']}" if added else "none"
         c = L.counts_by_state(ledger)
         res = data.get("resolutions") or {}
@@ -3644,6 +5251,21 @@ class Controller(C.Controller):
         if "pre_dirty" not in task:  # P19: what was dirty before the task stays out of its commit
             task["pre_dirty"] = dirty_snapshot(self.repo)
             save_tasks(self.repo, tasks)
+        if task.get("aside"):  # the controller died during a baseline check
+            missing = self.bring_back(task, dirty_snapshot(self.repo))
+            save_tasks(self.repo, tasks)
+            self.say(f"  {task_id}: its work is back in the tree after an interrupted baseline check"
+                     + (f"; still on the ref only: {', '.join(missing[:8])}" if missing else ""))
+        if mockup_wanted(self.cfg, task):
+            why = self.reuse_mockup(task_id)
+            if why not in ("", "reused", "skipped") and not self.cfg["heal"]["enabled"]:
+                return self.stuck(why)
+            tasks = load_tasks(self.repo)
+            task = next(t for t in tasks if t.get("id") == task_id)
+            if why not in ("", "reused", "skipped"):  # an unapproved mockup is never used nor approved here
+                task["mockup"] = {"status": "skipped", "last_error": C.short(why, 400)}
+                save_tasks(self.repo, tasks)
+                self.event("MOCKUP_SKIPPED", f"{why} -- until then it builds without the mockup", "TASK_RECOVERING")
         if mockup_wanted(self.cfg, task) and not mockup_settled(self.repo, task):
             if not self.draft_mockup(task_id):
                 return None  # stop requested mid-draft: the next controller drafts again
@@ -3651,7 +5273,7 @@ class Controller(C.Controller):
             task = next(t for t in tasks if t.get("id") == task_id)
             self.set_context(label, "task")
         attempt = int(task.get("attempts") or 0) + 1
-        model = e["smallModel"] if task.get("tier") in SMALL_TIERS and attempt == 1 else e["largeModel"]
+        model, effort = exec_route(e, task.get("tier"), attempt)
         leftovers = (resumed or attempt > 1) and any(
             not p.startswith(MOCKUPS_DIR + "/") for p in task_scope(self.repo, task.get("pre_dirty") or {})["paths"])
         tests_on = getattr(self, "tests_on", tests_active(self.repo, self.cfg))
@@ -3667,8 +5289,8 @@ class Controller(C.Controller):
         prompt = build_exec_prompt(self.repo, task, tasks, plan, attempt, leftovers, tests_on, scaffold_new,
                                    self.cfg, ledger)
         head_before = self.repo.head()
-        self.say(f"  {task_id} attempt {attempt}/{e['maxAttempts']} · tier {task.get('tier')} · {model}")
-        run = self.claude(prompt, model, e["effort"], f"task-{task_id}-a{attempt}", int(e["inactivityMinutes"]) * 60,
+        self.say(f"  {task_id} attempt {attempt}/{e['maxAttempts']} · tier {task.get('tier')} · {model}/{effort}")
+        run = self.claude(prompt, model, effort, f"task-{task_id}-a{attempt}", int(e["inactivityMinutes"]) * 60,
                           int(e["hardTimeoutMinutes"]) * 60)
         if run is None or run.stopped:
             return None  # the task stays running: the next controller resumes it on the same attempt
@@ -3679,15 +5301,67 @@ class Controller(C.Controller):
         result = parse_exec_result(run)
         status = str(result.get("status") or "")
 
+        if status == "editor_required" and Bridge.find(self.repo) is not None:
+            # the Editor answers here, so no restart helps: the session's own `unity` server did not reach it
+            n = int(self.state.get("editor_unreached") or 0) + 1
+            self.state.set(editor_unreached=0 if n >= 3 else n)
+            if n >= 3:
+                return self.stuck(f"{task_id}: the Unity Editor of this project answers the controller, but {n} sessions in a "
+                                  "row could not reach it -- the `unity` server of .mcp.json does not start or talks to "
+                                  "another Editor (run `claude` in this folder and look at /mcp), then /campaign-simple")
+            self.event("EDITOR_WAIT", f"{task_id}: the session found no Unity Editor, the controller does -- trying again in "
+                                      f"{n} min ({n}/3)", "EDITOR_RECOVERY")
+            self.sleep(60 * n)
+            return None
+        if status != "editor_required":
+            task.pop("editor_lost", None)
+            if self.state.get("editor_unreached") or self.state.get("editor_lost_by"):
+                self.state.set(editor_unreached=0, editor_lost_by=None)
+        lost = 0
         if status == "editor_required":
             n = int(self.state.get("editor_recoveries") or 0) + 1
             self.state.set(editor_recoveries=n)
-            if n > 3:
-                return self.stuck(f"{task_id}: no Unity Editor answered for this checkout after 3 recoveries -- open "
+            lost = task["editor_lost"] = int(task.get("editor_lost") or 0) + 1
+            save_tasks(self.repo, tasks)
+            if n > 3 and not (self.cfg["heal"]["enabled"] and self.wait_for_editor(n)):
+                return self.stuck(f"{task_id}: no Unity Editor answered for this checkout after {n} recoveries -- open "
                                   "the project in Unity (with the Unity MCP plugin), then /campaign-simple")
-            self.editor_recovery(n)
-            return None  # not counted as an attempt
-        if status == "blocked" and str(result.get("reason") or "").lower().startswith("baseline"):
+            if n <= 3:
+                self.editor_recovery(n)
+            if lost < 5 or not self.cfg["heal"]["enabled"] or self.stop_request():
+                return None  # not counted as an attempt
+            # it came back every time and was gone again in the next session: this task, or the machine if a second one does it
+            if self.state.get("editor_lost_by") not in (None, task_id):
+                return self.stuck(f"{task_id}: the Unity Editor starts, but it was gone in every session of two tasks in a row "
+                                  f"({self.state.get('editor_lost_by')}, {task_id}) -- not the tasks: look at the Editor (license, "
+                                  "memory, Editor.log, a crash in committed code), then /campaign-simple")
+            self.state.set(editor_lost_by=task_id)
+        if status == "blocked" and str(result.get("reason") or "").lower().startswith("baseline") \
+                and self.cfg["heal"]["enabled"]:
+            # a healed task may repair older tests: that needs a baseline that really fails, without the task's own change
+            own = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))["paths"]
+            seen, lost_files = ("unavailable", "", ""), []
+            if tests_on and self.cfg["heal"]["verify"]:
+                seen, lost_files = self.baseline_check(tasks, task, own)
+            if self.stop_request():
+                return None
+            said = C.short(result.get("reason"), 200)
+            mine = f"{len(own)} file(s) of this task are changed ({', '.join(own[:4])})"
+            if seen[0] == "ok" and not own:
+                result["reason"] = (f"{said} -- but the controller compiled and ran the whole suite itself and it is green "
+                                    f"({seen[2]}): nothing blocks this task, build it")
+            elif seen[0] == "ok":
+                result["reason"] = (f"{said} -- but {mine}, and without them the whole suite is green ({seen[2]}): the failure is "
+                                    "this task's own. Find which change causes it and fix that")
+            elif own and tests_on and seen[0] not in ("errors", "failed"):
+                result["reason"] = (f"{said} -- but {mine} and the project could not be checked without them: the failure counts "
+                                    "as this task's own. Find which change causes it and fix that")
+            else:
+                task["heals"] = max(1, int(task.get("heals") or 0))  # the next attempt owns the baseline fix (heal_lines)
+            if lost_files:
+                result["reason"] += (f". Not back in the tree after that check: {', '.join(lost_files[:8])} -- take them from "
+                                     f"`git show refs/campaign-simple/parked/{task_id}:<path>`")
+        elif status == "blocked" and str(result.get("reason") or "").lower().startswith("baseline"):
             return self.stuck(f"{task_id}: the project fails without this task's changes (baseline: compile errors or "
                               f"failing tests in code it did not touch) -- "
                               f"{C.short(result.get('notes') or result.get('reason'), 400)} -- fix the project, then "
@@ -3696,7 +5370,7 @@ class Controller(C.Controller):
                                                     "tests.smoke=false`)" if tests_on else ""))
 
         problems, tests_summary, late = [], "", []  # problems: (gate event, text); late: observe-only mtime check
-        mockup_checked = False
+        mockup_checked, ui_checked = False, []
         if status != "done":
             if not result:
                 problems.append(("SILENT_FAIL", f"the session ended without a CAMPAIGN_SIMPLE_RESULT line "
@@ -3705,43 +5379,100 @@ class Controller(C.Controller):
             else:
                 problems.append(("TASK_BLOCKED", f"the agent reported {status or 'no status'}: "
                                                  f"{C.short(result.get('reason'), 400)}"))
+            if lost:
+                problems.append(("EDITOR_LOST", f"the Unity Editor was gone in {lost} sessions of this task in a row although it "
+                                                "ran before each one -- the task's own code probably hangs or crashes it (an "
+                                                "endless loop in Awake / OnValidate / an editor script, a reload that never "
+                                                "ends): find that by reading the diff first, before anything runs in the Editor"))
         else:
             head_now = self.repo.head()
-            if head_before and head_now and head_now != head_before:
+            if head_before and head_now and head_now != head_before and session_committed(session_calls(run.log)):
                 self.repo.git("reset", "--soft", head_before)  # it committed anyway: the controller commits
-            scope = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))
-            entries = stage_paths(self.repo, scope["paths"])
+            scope, entries, git_err = self.stage_scope(task)
+            if git_err is None:
+                return None  # stop requested while git was broken: the work stays in the tree, the task stays running
+            if git_err and COMMIT_ENV_RE.search(git_err):
+                return self.stuck(f"{task_id} is built, but git cannot stage it on this computer: {git_err} -- repair git "
+                                  "(lock file, disk, git-lfs), then /campaign-simple")
             changed = [p for _, p in entries]
-            if not changed and not result.get("nochange"):
+            if git_err:
+                problems.append(("COMMIT_FAILED", f"git cannot stage the change: {git_err}"))
+            elif not changed and not result.get("nochange"):
                 problems.append(("NO_CHANGE", "nothing changed in the working tree (report nochange: true only when "
                                               "the task was already fully implemented)"))
-            if any(f.lower().endswith(CODE_EXT) for f in changed):
-                ev, detail = compile_evidence(run.log)
+            code_changed = any(f.lower().endswith(CODE_EXT) for f in changed)
+            disk = code_disk_time(self.repo) if changed else None
+            late = code_touched_after_compile(self.repo.root, run.log, changed, disk) if code_changed else []
+            verified = None  # the controller's own check, only when the log lacks evidence or the disk contradicts it
+            if self.cfg["heal"]["enabled"] and self.cfg["heal"]["verify"] and changed and (
+                    late or (code_changed and compile_evidence(run.log, disk)[0] == "missing") or
+                    (tests_on and any(f.startswith("Assets/") for f in changed) and
+                     test_evidence(run.log, bool(self.cfg["tests"]["smoke"]), disk)[0] == "missing")):
+                if late:
+                    self.say(f"  {len(late)} code file(s) changed on disk after the session's last compile check: "
+                             + ", ".join(p for p, _ in late[:4]))
+                verified = self.verify_in_editor()
+                if self.stop_request():
+                    return None  # the task stays running: the next controller resumes it
+                self.event("VERIFIED", f"{task_id}: the controller's own check: {verified[0]} "
+                                       f"{verified[2] or C.short(verified[1], 300)}")
+                if verified[0] == "unavailable":
+                    verified = None
+                scope, entries, git_err = self.stage_scope(task)  # the refresh may have written .meta files
+                if git_err is None:
+                    return None
+                if git_err and COMMIT_ENV_RE.search(git_err):
+                    return self.stuck(f"{task_id} is built, but git cannot stage it on this computer: {git_err} -- repair "
+                                      "git (lock file, disk, git-lfs), then /campaign-simple")
+                changed = [p for _, p in entries]
+            if verified is not None:
+                tests_summary, late = verified[2], []
+                if verified[0] == "errors":
+                    problems.append(("COMPILE_BLOCKED", f"compile gate: the project does not compile: {verified[1]}"))
+                elif verified[0] == "failed":
+                    problems.append(("TESTS_BLOCKED", f"test gate: {verified[1]} -- fix the code (not the test) and run "
+                                                      "the whole suite again"))
+            elif code_changed:
+                ev, detail = compile_evidence(run.log, disk)
                 if ev != "ok":
                     problems.append(("COMPILE_BLOCKED", f"compile gate: {detail} -- run the compile check "
                                                         "(Assets/Refresh, wait, unity_get_compilation_errors severity "
                                                         "error) after the last C# edit and fix every error"))
-                else:
-                    late = code_touched_after_compile(self.repo.root, run.log, changed)
-                    if late:  # observe-only: measures what the log-based gate cannot see, rejects nothing
-                        self.event("COMPILE_MTIME_WARN", f"{task_id}: {len(late)} code file(s) changed on disk after "
-                                   "the accepted compile check: " + ", ".join(f"{p} (+{s}s)" for p, s in late[:6]),
-                                   files=[p for p, _ in late[:20]])
+                elif late:  # the controller could not check by itself (heal.verify off, no Editor): warn, reject nothing
+                    self.event("COMPILE_MTIME_WARN", f"{task_id}: {len(late)} code file(s) changed on disk after "
+                               "the accepted compile check: " + ", ".join(f"{p} (+{s}s)" for p, s in late[:6]),
+                               files=[p for p, _ in late[:20]])
             if tests_on and changed:
-                if any(f.startswith("Assets/") for f in changed):
-                    ev, detail, tests_summary = test_evidence(run.log, bool(self.cfg["tests"]["smoke"]))
+                if verified is None and any(f.startswith("Assets/") for f in changed):
+                    ev, detail, tests_summary = test_evidence(run.log, bool(self.cfg["tests"]["smoke"]), disk)
                     if ev != "ok":
                         problems.append(("TESTS_BLOCKED", f"test gate: {detail}" + (
                             " -- fix the code (not the test) and run the whole suite again" if ev == "failed" else "")))
+                moved = reported_test_updates(self.repo, task, result)
+                if moved:
+                    task["updates_tests"] = list(dict.fromkeys((task.get("updates_tests") or []) + sorted(moved)))
+                    task["test_updates_why"] = dict(task.get("test_updates_why") or {}, **moved)
+                    gone = [n for c, p in entries if c == "M" and (TASK_TEST_RE.match(p.rsplit("/", 1)[-1]) or [None, ""])[1]
+                            in moved for n in test_changes(self.repo, p)[0]]
+                    self.event("TESTS_UPDATED", f"{task_id} changed asserts of older tasks: "
+                               + "; ".join(f"{k}: {v}" for k, v in moved.items())
+                               + (f" -- tests it removed: {', '.join(gone[:8])}" if gone else ""), "TASK_RECOVERING")
                 problems += [("TESTS_BLOCKED", f"test files: {x}") for x in test_file_problems(self.repo, task, entries)]
+                problems += [("TESTS_BLOCKED", f"test files: {x}") for x in removed_test_problems(self.repo, task, entries)]
             req_report = None
             if ledger is not None and (task.get("covers") or task.get("covers_data")):
                 req_report, rproblems = requirement_report(self.repo, task, result, ledger, changed)
                 problems += rproblems
+                if any(g == "DEFERRAL_UNDECLARED" for g, _ in rproblems):
+                    task["deferral_asked"] = True  # asked once; what stays unclear goes to conformance
             mock = task.get("mockup") or {}
             if task.get("workflow") == "new-ui" and mock.get("status") in ("approved", "validated") and mock.get("spec"):
                 mockup_checked = True
-                if mock.get("specSha") and _sha256(self.repo.root / mock["spec"]) != mock["specSha"]:
+                if mock.get("specSha") and _sha256(self.repo.root / mock["spec"]) != mock["specSha"] and \
+                        self.newer_mockup(task, mock, run.log):
+                    problems.append(("MOCKUP_DRIFT", f"a newer version of the mockup {mock['spec']} was approved while this "
+                                                     "session ran -- read it again and build the screen to it"))
+                elif mock.get("specSha") and _sha256(self.repo.root / mock["spec"]) != mock["specSha"]:
                     restored = self.restore_mockup(task_id, mock)
                     problems.append(("MOCKUP_DRIFT", f"the approved mockup {mock['spec']} was edited or deleted"
                                      + (" (the controller put it back)" if restored else "")
@@ -3750,6 +5481,19 @@ class Controller(C.Controller):
                     problems.append(("MOCKUP_UNUSED", f"the session never read the mockup spec {mock['spec']} -- Read it "
                                                       "whole and build the screen from it"))
                 problems += [("UI_TEMPLATE", x) for x in template_problems(self.repo, mock["spec"], changed)]
+            ui_checked = []
+            if task.get("workflow") == "new-ui" and cheat_items(task) and cheats_active(self.repo, self.cfg):
+                ui_checked.append(f"cheats ok ({len(cheat_items(task))})")
+                problems += [("CHEAT_MISSING", x) for x in cheat_problems(self.repo, task, changed)]
+            if task.get("workflow") == "new-ui" and polish_active(self.cfg):
+                rough = polish_problems(self.repo, task, changed, result)
+                # asked once, never at the last attempt: like Phase D itself, polish alone does not park a task
+                if rough and not task.get("polish_asked") and attempt < int(e["maxAttempts"]):
+                    task["polish_asked"] = True
+                    problems += [("POLISH_MISSING", x) for x in rough]
+                elif rough:
+                    self.event("POLISH_WARN", f"{task_id}: " + "; ".join(C.short(x, 200) for x in rough[:4]))
+                ui_checked.append("polish: see log" if rough else "polish ok")
             if changed:
                 ok, findings = preflight(self.repo)
                 if not ok:
@@ -3757,7 +5501,12 @@ class Controller(C.Controller):
                                      + findings))
 
         if not problems:
-            sha, push, err = self.commit_task(task, scope["paths"] if status == "done" else [])
+            sha, push, err = self.commit_when_git_can(task, scope["paths"] if status == "done" else [])
+            if err is None:
+                return None  # stop requested while git was broken: the work stays in the tree, the task stays running
+            if err and COMMIT_ENV_RE.search(err):
+                return self.stuck(f"{task_id} is built and passed every gate, but git cannot commit on this computer: {err} "
+                                  "-- repair git (hooks, lock file, disk, identity), then /campaign-simple")
             if err:
                 problems.append(("COMMIT_FAILED", f"git commit failed: {err}"))
             else:
@@ -3767,7 +5516,7 @@ class Controller(C.Controller):
                             files=[str(f) for f in (result.get("files") or [])][:12],
                             notes=C.short(result.get("notes") or "", 2000) or None, tests_result=tests_summary or None)
                 save_tasks(self.repo, tasks)
-                self.state.set(editor_recoveries=0)
+                self.state.set(editor_recoveries=0, parks_in_a_row=0)
                 req_line_out = self.apply_task_ledger(task, req_report, result) if req_report is not None else ""
                 c = counts(tasks)
                 self.event("TASK_DONE", f"{task_id} {task.get('title')} · {sha or 'no change'} · "
@@ -3781,7 +5530,9 @@ class Controller(C.Controller):
                 gate_bits.append(f"tests {tests_summary}" if tests_summary else
                                  ("tests n/a" if tests_on else "tests off"))
                 if mockup_checked:
-                    gate_bits.append(f"mockup ok ({(task.get('mockup') or {}).get('spec')})")
+                    mk = task.get("mockup") or {}
+                    gate_bits.append(f"mockup ok ({mk.get('spec')})" + (" · reused" if mk.get("reused") else ""))
+                gate_bits += ui_checked
                 gate_bits.append("preflight ok")
                 lines.append("Gates: " + " · ".join(gate_bits))
                 if req_line_out:
@@ -3813,26 +5564,76 @@ class Controller(C.Controller):
         gates = ", ".join(dict.fromkeys(g for g, _ in problems))
         task.update(attempts=attempt, last_error=brief)
         if attempt >= int(e["maxAttempts"]):
-            ref = self.park(task_id, brief, task.get("pre_dirty") or {})
+            ref = self.park(task_id, brief, task.get("pre_dirty") or {}, task)
             task.update(status="parked", parked_ref=ref, parked_at=C.iso())
             task.pop("pre_dirty", None)
             save_tasks(self.repo, tasks)
+            self.state.set(parks_in_a_row=int(self.state.get("parks_in_a_row") or 0) + 1)
             self.event("PARKED", f"{task_id} parked after {attempt} attempt(s): {C.short(brief, 300)}"
                                  f"{' · work saved in ' + ref if ref else ''}")
             blocked = [t["id"] for t in tasks if task_id in (t.get("depends_on") or []) and t.get("status") == "pending"]
             self.notify("TASK_PARKED", f"{gates}:\n{brief}\nBudget spent after {attempt} attempt(s): task parked"
-                        + (f" (work saved under {ref})" if ref else " (nothing to save)")
+                        + (f" (work saved under {ref})" if ref else " (its work could not be saved and stays in the tree)"
+                           if task.get("parked_left") else " (nothing to save)")
                         + (f"; waiting on it: {', '.join(blocked[:8])}" if blocked else "")
                         + ". Campaign-simple goes on with the tasks that do not depend on it.", run, label=label)
         else:
             save_tasks(self.repo, tasks)  # stays running: the next turn retries it on the large model
             self.event("RETRY", f"{task_id} attempt {attempt} rejected: {C.short(brief, 300)}")
             self.notify("TASK_RECOVERING", f"{gates}:\n{brief}\nAttempt {attempt + 1}/{e['maxAttempts']} starts next "
-                                           f"on {e['largeModel']} with this brief. Campaign-simple has NOT stopped.",
+                                           f"on {e['largeModel']}/{e['largeEffort']} with this brief. "
+                                           f"Campaign-simple has NOT stopped.",
                         run, label=label)
         return None
 
     # -- MOCKUP (new-ui tasks) ----------------------------------------------
+    def reuse_mockup(self, task_id: str) -> str:
+        """The screen's mockup made before the campaign (mockup.source auto / existing), checked at every attempt.
+        '' = none: draft as before · 'reused' = its approved mockup is the task's (no session; refreshed when the dev
+        approved a newer version) · 'skipped' = source existing and no mockup: builds without one · any other text =
+        the stuck reason (a mockup edited since its approval is approved first, never redrawn)."""
+        src = mockup_source(self.cfg)
+        if src == "draft":
+            return ""
+        tasks = load_tasks(self.repo)
+        task = next(t for t in tasks if t.get("id") == task_id)
+        m = dict(task.get("mockup") or {})
+        if drafted_here(m):
+            return ""  # this campaign drafted the screen itself (its own approval loop)
+        base = mockup_base(task)
+        e = inventory_entry(self.repo, base) if base else None
+        if e is None:
+            if m.get("reused"):
+                task["mockup"] = {}
+                save_tasks(self.repo, tasks)
+                m = {}
+            if src != "existing" or m.get("status") == "skipped":
+                return "skipped" if m.get("status") == "skipped" else ""
+            task["mockup"] = {"status": "skipped", "last_error": f"no mockup at {base or MOCKUPS_DIR + '/<Feature>/<Screen>'}"
+                                                                 " and mockup.source=existing"}
+            save_tasks(self.repo, tasks)
+            self.event("MOCKUP_SKIPPED", f"{task_id}: no mockup at {base or '?'} (mockup.source=existing) -- it builds "
+                                         "without one")
+            return "skipped"
+        if e["status"] != "approved":
+            if any(t.get("id") != task_id and t.get("screen") == task.get("screen") and t.get("status") != "done"
+                   and drafted_here(t.get("mockup") or {}) for t in tasks):
+                return ""  # a draft an earlier, superseded task of this campaign left behind: drafted again
+            return (f"{task_id}: the mockup {base} is not approved -- {e['why']}. Look at it (or ask an AI to fix it), "
+                    f"approve it: `{approve_hint(self.repo, e)}`, then /campaign-simple")
+        if m.get("reused") and m.get("status") == "approved" and m.get("specSha") == e["specSha"] and \
+                mockup_ready(self.repo, task):
+            return "reused"
+        fresh = {k: e.get(k) or "" for k in MOCKUP_KEYS}
+        fresh.update(status="approved", reused=True, approvedAt=e.get("approvedAt") or "", last_error=None, cost_usd=0,
+                     attempts=0)
+        self.keep_mockup(task_id, fresh)
+        task["mockup"] = fresh
+        save_tasks(self.repo, tasks)
+        self.event("MOCKUP_REUSED", f"{task_id}: {'re-approved' if m.get('reused') else 'approved'} mockup reused, no draft "
+                                    f"-- {e['spec']} · PNG {e['png']}")
+        return "reused"
+
     def draft_mockup(self, task_id: str) -> bool:
         """Draft + approve the task's mockup before its build session. False = stop requested (nothing lost: the
         next controller drafts again). Every outcome but a stop lets the build go on -- with the approved spec, or
@@ -3859,6 +5660,9 @@ class Controller(C.Controller):
                             title="🖼️ Campaign-simple - Mockup Skipped",
                             description="The mockup could not be approved; the build goes on without it.")
                 return True
+            if not m.get("drafted"):  # before the session: a draft it leaves half done is this campaign's to finish
+                task["mockup"] = dict(m, drafted=True)
+                save_tasks(self.repo, tasks)
             self.set_context(f"{task_id} mockup", "task")
             prompt = build_mockup_prompt(self.repo, task, tasks, load_plan(self.repo), n, load_ledger(self.repo),
                                          self.cfg)
@@ -3880,8 +5684,7 @@ class Controller(C.Controller):
                 status, info = approve_mockup(self.repo, html)
             m = dict(task.get("mockup") or {}, attempts=n)
             if status in ("approved", "validated"):
-                m.update({k: info.get(k) or "" for k in ("html", "spec", "png", "approval", "specHash", "specSha",
-                                                         "resolution")},
+                m.update({k: info.get(k) or "" for k in MOCKUP_KEYS},
                          status=status, last_error=None, cost_usd=round(float(m.get("cost_usd") or 0)
                                                                          + float((run.result or {}).get("total_cost_usd") or 0), 4))
                 self.keep_mockup(task_id, m)
@@ -3902,14 +5705,31 @@ class Controller(C.Controller):
         """A private copy of the approved files, so a build that edits or deletes them can be put back."""
         d = self.mockup_copy_dir(task_id)
         d.mkdir(parents=True, exist_ok=True)
-        for k in ("spec", "html", "png", "approval"):
+        for k in MOCKUP_FILE_KEYS:
             if m.get(k) and (self.repo.root / m[k]).exists():
                 shutil.copy2(self.repo.root / m[k], d / Path(m[k]).name)
 
+    def newer_mockup(self, task: dict, m: dict, log) -> bool:
+        """The dev approved a new version of a reused mockup while the build ran (reuse_mockup takes it at the next
+        attempt). A session that touched the files or ran the approval itself does not count."""
+        base = mockup_base(task)
+        e = inventory_entry(self.repo, base) if m.get("reused") and base else None
+        if e is None or e["status"] != "approved" or e["specSha"] == m.get("specSha"):
+            return False
+        did = session_calls(log)
+        return not (any(re.search(r"ui-review\.py\b[^\n;|&]*\bapprove\b|--mode[= ]+approve\b", c) for c in session_commands(did))
+                    or any(session_wrote(did, e[k]) for k in ("spec", "html", "approval")))
+
     def restore_mockup(self, task_id: str, m: dict) -> bool:
+        """Put the approved files back; what they replace is kept in <copies>/replaced (it may be the dev's)."""
         d = self.mockup_copy_dir(task_id)
         ok = True
-        for k in ("spec", "html", "png", "approval"):
+        for k in MOCKUP_FILE_KEYS:
+            cur = self.repo.root / m[k] if m.get(k) else None
+            if cur is not None and cur.exists() and _sha256(cur) != _sha256(d / cur.name):
+                (d / "replaced").mkdir(parents=True, exist_ok=True)
+                shutil.copy2(cur, d / "replaced" / f"{C.stamp()}-{cur.name}")
+        for k in MOCKUP_FILE_KEYS:
             if not m.get(k):
                 continue
             src = d / Path(m[k]).name
@@ -3921,16 +5741,59 @@ class Controller(C.Controller):
         return ok
 
     # -- git ---------------------------------------------------------------
+    def git_wait(self, task: dict, err: str, n: int) -> bool:
+        """Wait before try n + 1 of a git call this computer could not make; False = a stop was requested."""
+        delay = min(900, 30 * 2 ** n)
+        self.event("COMMIT_WAIT", f"{task['id']} is built, but git cannot commit: {C.short(err, 300)} -- trying again in "
+                                  f"{delay}s ({n + 1}/{COMMIT_ENV_TRIES}); this costs the task no attempt",
+                   "TASK_RECOVERING" if n in (2, 10) else None)
+        return self.sleep(delay)
+
+    def stage_scope(self, task: dict) -> tuple:
+        """(scope, staged entries, error) of what the task changed, for the gates. A git that cannot stage (a lock file,
+        a full disk) is waited for like at the commit: it is not a task that changed nothing. error None = a stop was
+        requested."""
+        for n in range(COMMIT_ENV_TRIES + 1):
+            errors = []
+            scope = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))
+            entries = stage_paths(self.repo, scope["paths"], errors)
+            env = next((x for x in errors if COMMIT_ENV_RE.search(x)), "")
+            if not env or n == COMMIT_ENV_TRIES:
+                break
+            if not self.git_wait(task, env, n):
+                return scope, entries, None
+        return scope, entries, env or "; ".join(errors[:3])
+
+    def commit_when_git_can(self, task: dict, paths: list) -> tuple:
+        """commit_task, tried again while git itself is broken (COMMIT_ENV_RE): finished work is not built again for a
+        lock file, a full disk or a replaced hook. (sha, push outcome, error) -- error None = a stop was requested."""
+        for n in range(COMMIT_ENV_TRIES + 1):
+            sha, push, err = self.commit_task(task, paths)
+            if not err or not COMMIT_ENV_RE.search(err) or n == COMMIT_ENV_TRIES:
+                break
+            if not self.git_wait(task, err, n):
+                return "", "", None
+        return sha, push, err
+
     def commit_task(self, task: dict, paths: list | None = None) -> tuple:
         """(sha or '' when nothing to commit, push outcome, error or ''). P19: only the task's own paths are
-        staged (task_scope), never `git add -A`."""
+        staged (task_scope), never `git add -A`. A path git could not stage is an error, never left out silently."""
         if paths is None:
             paths = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))["paths"]
-        stage_paths(self.repo, paths)
-        if not self.repo.git_out("diff", "--cached", "--name-only"):
+        errors = []
+        staged = stage_paths(self.repo, paths, errors)
+        if errors:
+            self.repo.git("reset", "-q")
+            return "", "", next((x for x in errors if COMMIT_ENV_RE.search(x)), errors[0])
+        if not staged:
+            now = dirty_snapshot(self.repo) if paths else {}
+            still = [p for p in paths if p in now and not (self.repo.root / p).is_dir()]  # a directory: a submodule
+            if still:
+                return "", "", f"git staged nothing although {len(still)} file(s) of the task changed: {', '.join(still[:4])}"
             return "", "nothing to push", ""
-        r = self.repo.git("commit", "-m", commit_message(task))
-        if r.returncode != 0:
+        head = self.repo.head()
+        r = self.repo.git("commit", "-m", commit_message(task), timeout=1800)  # hooks and LFS filters included
+        if r.returncode != 0 and self.repo.head() in (head, None, ""):  # HEAD moved: made, only a later hook failed
             return "", "", C.short(r.stdout + r.stderr, 600)
         sha = self.repo.git_out("rev-parse", "--short", "HEAD") or ""
         return sha, self.push(), ""
@@ -3940,47 +5803,85 @@ class Controller(C.Controller):
             return "not pushed (push=false)"
         if not self.repo.git_out("remote", "get-url", "origin"):
             return "not pushed (no remote)"
-        push = self.repo.git("push", "origin", "HEAD", timeout=300)
+        push = self.repo.git("push", "origin", "HEAD", timeout=900)
         if push.returncode != 0:
             self.say(f"  git push failed (the next commit pushes it): {C.short(push.stderr, 300)}")
             return "PUSH FAILED (the next task pushes it)"
         return "pushed"
 
-    def park(self, task_id: str, reason: str, pre: dict | None = None) -> str:
-        """Save the tree (tracked + untracked, not ignored) on refs/campaign-simple/parked/<id>, then put back
-        only the task's own paths (P19: files dirty before the task are left alone)."""
+    def baseline_check(self, tasks: list, task: dict, own: list) -> tuple:
+        """(verify_in_editor() of the project WITHOUT the task's own work, files that did not come back). A session claims a
+        broken baseline at the end of its build, so a red suite alone does not say who broke it: the work is saved on the
+        parked ref, set aside for the check, and put back."""
+        if not own:
+            return self.verify_in_editor(), []
+        pre, ref = task.get("pre_dirty") or {}, f"refs/campaign-simple/parked/{task['id']}"
+        task["aside"] = {"ref": ref, "was": self.repo.git_out("rev-parse", "--verify", "-q", ref) or ""}
+        save_tasks(self.repo, tasks)  # first: a controller that dies during the check puts the work back at the next start
+        probe, seen, missing = dict(task), ("unavailable", "", ""), []
+        raw = {p: (self.repo.root / p).read_bytes() for p in own
+               if (self.repo.root / p).is_file() and (self.repo.root / p).stat().st_size < 5_000_000}
+        try:
+            saved = self.park(task["id"], "set aside for the baseline check", pre, probe)
+            if saved and not probe.get("parked_left") and not probe.get("parked_shared"):
+                seen = self.verify_in_editor()
+        finally:
+            missing = self.bring_back(task, pre)
+            save_tasks(self.repo, tasks)
+            for p, data in raw.items():  # core.autocrlf: the same text with other line endings breaks a mockup's approval
+                f = self.repo.root / p
+                now = f.read_bytes() if f.is_file() else data
+                if now != data and now.replace(b"\r\n", b"\n") == data.replace(b"\r\n", b"\n"):
+                    f.write_bytes(data)
+        return seen, missing
+
+    def bring_back(self, task: dict, pre: dict) -> list:
+        """End of baseline_check: the work set aside returns to the tree -> files that did not (they stay on the ref)."""
+        a = task.pop("aside", None) or {}
+        now = self.repo.git_out("rev-parse", "--verify", "-q", a.get("ref") or "HEAD") or ""
+        if not a or now in ("", a.get("was")):  # nothing was saved, so nothing left the tree
+            return []
+        return restore_parked(self.repo, a["ref"], pre)[1]
+
+    def park(self, task_id: str, reason: str, pre: dict | None = None, task: dict | None = None) -> str:
+        """Save the task's own paths on refs/campaign-simple/parked/<id>, then put them back (P19: files dirty before the
+        task are left alone). Only what is really on the ref is reverted; what could not be saved or put back stays in
+        the tree, and `task["parked_left"]` remembers it as the task's for the next heal round."""
         scope = task_scope(self.repo, pre or {})
         if not scope["paths"]:
             return ""
         ref = f"refs/campaign-simple/parked/{task_id}"
-        idx = self.repo.state_dir / "park.index"
-        env = dict(os.environ, GIT_INDEX_FILE=str(idx))
-        root = str(self.repo.root)
-
-        def git(*args):
-            return subprocess.run(["git", *args], cwd=root, env=env, capture_output=True, text=True, timeout=300)
-
         try:
-            git("read-tree", "HEAD")
-            git("add", "-A")
-            tree = git("write-tree").stdout.strip()
-            commit = git("commit-tree", tree, "-p", "HEAD", "-m",
-                         f"campaign-simple parked {task_id}\n\n{reason[:2000]}").stdout.strip()
-            if not commit:
-                raise RuntimeError("git commit-tree gave no commit")
-            git("update-ref", ref, commit)
+            saved = save_paths(self.repo, scope["paths"], ref, f"campaign-simple parked {task_id}\n\n{PARK_NOTE}"
+                               f"{json.dumps(scope['watch'], ensure_ascii=False)}\n\n{reason[:2000]}")
         except Exception as exc:  # never throw the work away when it could not be saved
             self.say(f"  could not save the parked work ({exc}) -- leaving the tree as it is")
-            return ""
-        finally:
-            try:
-                idx.unlink()
-            except OSError:
-                pass
-        revert_paths(self.repo, [p for p in scope["paths"] if p not in scope["watch"]])
+            saved = []
+        left = revert_paths(self.repo, [p for p in saved if p not in scope["watch"]])
+        for n in range(6):  # a lock file or a program that holds a file: about 10 min
+            if not left or not self.sleep(30 * (n + 1)):
+                break
+            left = revert_paths(self.repo, left)
+        try:
+            now = dirty_snapshot(self.repo)
+        except RuntimeError:  # the save is made: the task must learn its ref whatever git says now
+            now = {p: _sha256(self.repo.root / p)[:16] for p in scope["paths"]
+                   if (p in left or p not in saved or p in scope["watch"]) and (self.repo.root / p).is_file()}
+        stay = {p: now[p] for p in scope["paths"] if p in now and p not in scope["watch"]}
+        if task is not None:
+            task.pop("parked_left", None)
+            task.pop("parked_shared", None)
+            if stay:
+                task["parked_left"] = stay
+            shared = {p: [(pre or {})[p], now[p]] for p in scope["watch"] if p in now}
+            if shared:
+                task["parked_shared"] = shared
+        if stay:
+            self.say(f"  parked: {len(stay)} file(s) of the task could not be "
+                     f"{'put back' if saved else 'saved'} and stay in the tree: {', '.join(list(stay)[:8])}")
         if scope["watch"]:
             self.say(f"  parked: left as they are (dirty before the task, also edited by it): {', '.join(scope['watch'][:8])}")
-        return ref
+        return ref if saved else ""
 
     # -- Unity -------------------------------------------------------------
     def ram_guard(self) -> None:
@@ -4013,6 +5914,22 @@ class Controller(C.Controller):
         summary = "\n".join(l.split("unity-ram-guard: ", 1)[1] for l in out.splitlines() if "unity-ram-guard: " in l)
         self.notify(event, summary or C.short(out, 600))
 
+    def wait_for_editor(self, n: int) -> bool:
+        """No session is spent while no Editor answers: it is restarted, then looked for during 30 min, 1, 2, 4 and 8 h
+        (one restart each). True = it answers, or a stop was requested; False = it needs a person."""
+        for k in range(5):
+            if self.stop_request():
+                return True
+            self.editor_recovery(n + k)
+            end = time.monotonic() + 1500 * 2 ** k * C.sleep_scale()
+            while True:
+                if Bridge.find(self.repo) is not None:
+                    self.state.set(editor_recoveries=0)
+                    return True
+                if time.monotonic() >= end or not self.sleep(30):
+                    break
+        return False
+
     def editor_recovery(self, n: int) -> None:
         running = editor_running(self.repo)
         if n == 1 and running:
@@ -4023,7 +5940,7 @@ class Controller(C.Controller):
             # the Safe Mode dialog cannot hold it); running but silent (or unknown on Windows) -> kill + reopen.
             open_only = running is False
             self.event("EDITOR_RESTART", f"{'starting' if open_only else 'restarting'} this project's Unity Editor "
-                                         f"({n}/3), then 5 min to boot", "EDITOR_RECOVERY")
+                                         f"(try {n}), then 5 min to boot", "EDITOR_RECOVERY")
             cmd = restart_unity_cmd(self.repo, open_only)
             if cmd is None:
                 self.say(f"  restart-unity: {self.repo.rel(restart_unity_script(self.repo))} is missing -- "
@@ -4041,6 +5958,22 @@ class Controller(C.Controller):
 
 # --------------------------------------------------------------------------- state backup (P14)
 BACKUP_FILES = ("tasks.json", "plan.json", "state.json", "ledger.json")
+
+
+def mockups_stuck_reason(repo: Repo, bad: list) -> str:
+    return (f"{len(bad)} UI mockup(s) in {MOCKUPS_DIR} are not approved (edited after their approval, or never "
+            "approved): " + "; ".join(f"{e['key']} -- {e['why']} -- `{approve_hint(repo, e)}`" for e in bad[:6])
+            + (f" (+{len(bad) - 6} more: `campaign-simple.py doctor`)" if len(bad) > 6 else "")
+            + ". Review each one (or ask an AI to fix it), approve it and commit it, then /campaign-simple. One "
+              "that is not for this game: delete it (or `config set mockup.source=draft` to reuse none).")
+
+
+def unused_mockups(repo: Repo, cfg: dict, tasks: list) -> list:
+    """Approved mockups of TechSpec/Mockups no new-ui task names (the GDD screen got another name, or none)."""
+    if mockup_source(cfg) == "draft":
+        return []
+    used = {t.get("screen") for t in tasks if t.get("workflow") == "new-ui"}
+    return [k for k, e in sorted(mockup_inventory(repo).items()) if e["status"] == "approved" and k not in used]
 
 
 def dev_name(repo: Repo) -> str:
@@ -4132,15 +6065,8 @@ def launch_detached(repo: Repo) -> tuple:
                 return p.pid, "its own console window"
             except OSError:
                 continue
-    elif IS_MAC and shutil.which("osascript") and os.environ.get("CAMPAIGN_NO_TERMINAL") != "1":
-        cmd = "cd " + shlex.quote(str(repo.root)) + " && " + " ".join(shlex.quote(a) for a in args)
-        script = 'on run argv\n tell application "Terminal" to do script (item 1 of argv)\nend run\n'
-        try:
-            r = subprocess.run(["osascript", "-", cmd], input=script, text=True, capture_output=True, timeout=60)
-            if r.returncode == 0:
-                return None, "a new Terminal window"
-        except (OSError, subprocess.SubprocessError):
-            pass
+    elif C.terminal_launch(repo.root, args):
+        return None, "a new Terminal window"
     out_path = repo.logs / f"controller-out-{C.stamp()}.log"
     with open(out_path, "ab") as out:
         p = subprocess.Popen(args, cwd=str(repo.root), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
@@ -4207,6 +6133,19 @@ def doctor_checks(repo: Repo, cfg: dict, quick: bool = False) -> list:
     if not (repo.scripts / "backlog-preflight.py").exists():
         add("WARN", "backlog-preflight.py is missing -- the preflight gate is skipped")
     if C.get_path(cfg, "mockup.enabled"):
+        src = mockup_source(cfg)
+        if src != "draft":
+            inv = mockup_inventory(repo)
+            good = [e for e in inv.values() if e["status"] == "approved"]
+            add("OK", f"mockup.source={src}: {len(good)} approved mockup(s) in {MOCKUPS_DIR} reused as they are"
+                      + (" -- a screen without one builds without a mockup" if src == "existing" else
+                         " -- the other screens are drafted"))
+            bad = inventory_blockers(repo, cfg, load_tasks(repo), inv)
+            for e in bad[:8]:
+                add("WARN", f"mockup {e['key']} is not approved ({e['why']}) -- its screen builds without it until you "
+                            f"approve it (`{approve_hint(repo, e)}`) and commit it")
+            if len(bad) > 8:
+                add("WARN", f"+{len(bad) - 8} more mockup(s) not approved in {MOCKUPS_DIR}")
         need = [repo.skill_dir / "prompts" / "mockup.md", repo.claude_dir / "agents" / "mockup-drafter.md",
                 repo.claude_dir / "ui-kit" / "ui-kit.json", repo.scripts / "ui-spec-validator.py",
                 repo.scripts / "ui-spec-render.py", repo.scripts / "ui-review.py"]
@@ -4229,6 +6168,14 @@ def doctor_checks(repo: Repo, cfg: dict, quick: bool = False) -> list:
                     + (f" · base {', '.join(base)}" if base else " -- screen_template not found: the Variant check is off"))
     else:
         add("WARN", "mockup.enabled=false -- new-ui tasks build without a mockup or the UI template gate")
+    if C.get_path(cfg, "cheats.enabled"):
+        add("OK" if cheats_active(repo, cfg) else "WARN",
+            "cheats: new-ui tasks list the feature's dev cheats (Cheat_* + buttons under a CheatMenu, gate CHEAT_MISSING)"
+            if cheats_active(repo, cfg) else "cheats.enabled but no GameCheat feature (CheatMenuController) -- the "
+                                             "cheat step is off (skill feature-cheat says how to add it)")
+    add("OK" if polish_active(cfg) else "WARN",
+        "polish: new-ui builds run the designer pass or say why not, and open without a hitch (POLISH_MISSING, asked once)"
+        if polish_active(cfg) else "polish.enabled=false -- new-ui builds are not checked for motion / a hitch-free open")
     if not C.get_path(cfg, "tests.enabled"):
         add("WARN", "tests.enabled=false -- no test gate: only the compile check and the preflight judge a task")
     elif not repo.has_test_framework():
@@ -4291,8 +6238,10 @@ def cmd_start(repo: Repo, ns) -> int:
         return EXIT_CONFIG
     tasks, plan = load_tasks(repo), load_plan(repo)
     in_flight = any(t.get("status") == "running" for t in tasks)
-    dirty = [l for l in repo.dirty() if not is_meta(l[3:].strip().strip('"'))]
-    if dirty and not in_flight:
+    dirty = [l for l in repo.dirty() if not is_meta(l[3:].strip().strip('"'))
+             and not (l.startswith("??") and TEST_SCENE_RE.match(l[3:].strip().strip('"')))]
+    # a watchdog relaunch goes on: what is dirty now is snapshotted per task and stays out of its commit (P19)
+    if dirty and not in_flight and not getattr(ns, "relaunch", False):
         print(f"campaign-simple: the working tree has {len(dirty)} uncommitted path(s) -- commit or stash them first "
               "(a clean start keeps every task commit to that task's own files):", file=sys.stderr)
         for line in dirty[:15]:
@@ -4316,7 +6265,10 @@ def cmd_start(repo: Repo, ns) -> int:
     retried = []
     for t in tasks:  # a fresh run is a fresh budget: parked tasks go back in the queue
         if t.get("status") == "parked":
-            t.update(status="pending", attempts=0)
+            if cfg["heal"]["enabled"]:
+                t["heals"] = 0  # the controller restores its work and runs it again (heal_stuck)
+            else:
+                t.update(status="pending", attempts=0)
             retried.append(t["id"])
     conf = {"enabled": bool(cfg["conformance"]["enabled"]), "maxCycles": int(cfg["conformance"]["maxCycles"])}
     fresh = False
@@ -4335,12 +6287,23 @@ def cmd_start(repo: Repo, ns) -> int:
     if kind == "DONE" and not ns.force:
         print(f"campaign-simple: nothing to do -- {reason}.")
         return 0
+    if kind == "OWNER":
+        print(f"campaign-simple: waiting for the owner -- {reason}")
+        print("  answer: `campaign-simple.py gate pass --note \"…\"` or `gate reject --note \"…\"`, then start again")
+        return 0
     if retried:
         save_tasks(repo, tasks)
+    if not getattr(ns, "relaunch", False):
+        # started by hand: the cause was looked at, no wait before the first heal
+        C.State(repo).set(parks_in_a_row=0, plan_set_asides=0, editor_lost_by=None)
+        if [t for t in tasks if t.pop("editor_lost", None)]:
+            save_tasks(repo, tasks)
     try:
         (repo.state_dir / "stop.json").unlink()
     except OSError:
         pass
+    if C.test_override_warning():
+        print(f"campaign-simple: WARNING: {C.test_override_warning()}")
     pid, how = launch_detached(repo)
     deadline = time.monotonic() + (60 if IS_MAC else 30)
     lease = None
@@ -4357,6 +6320,8 @@ def cmd_start(repo: Repo, ns) -> int:
     print(f"campaign-simple: started in {how} -- pid {lease.get('pid')}, log {lease.get('log')}")
     if retried:
         print(f"retrying parked task(s): {', '.join(retried)}")
+    if kind == "STUCK" and cfg["heal"]["enabled"]:
+        kind = "HEAL"
     print(f"next step: {kind} -- {reason}")
     return 0
 
@@ -4412,7 +6377,12 @@ def status_payload(repo: Repo) -> dict:
                   "last": next((f"{t['id']}: {t['tests_result']}" for t in reversed(done) if t.get("tests_result")), None)},
         "config": {"plan": cfg["plan"], "execute": cfg["execute"], "conformance": cfg["conformance"],
                    "mockup": cfg["mockup"], "leanContext": cfg["leanContext"],
+                   "cheats": cheats_active(repo, cfg), "polish": polish_active(cfg),
                    "problems": problems},
+        "mockups": None if mockup_source(cfg) == "draft" else {
+            "approved": sum(1 for e in mockup_inventory(repo).values() if e["status"] == "approved"),
+            "reused": sum(1 for t in tasks if (t.get("mockup") or {}).get("reused")),
+            "blocking": [f"{e['key']}: {e['why']}" for e in inventory_blockers(repo, cfg, tasks, planned=True)]},
         "history": (state.get("history") or [])[-10:],
         "logs": repo.rel(repo.logs),
         "ledger": None if not ledger else {
@@ -4473,13 +6443,22 @@ def cmd_status(repo: Repo, ns) -> int:
                                                 f"{' + boot smoke' if ts['smoke'] else ''})" if ts["active"] else
                                                 "tests OFF" + ("" if ts["framework"] else f" ({TEST_FRAMEWORK} missing)"))
                  + " · preflight" + (f" · last suite {ts['last']}" if ts["last"] else ""))
-    lines.append(f"  models     : plan {c['plan']['model']}/{c['plan']['effort']} · execute XS/S "
-                 f"{c['execute']['smallModel']}, M/L {c['execute']['largeModel']} / {c['execute']['effort']} · "
-                 + (f"conformance {c['conformance']['model']}/{c['conformance']['effort']} · "
-                    if (c.get("conformance") or {}).get("enabled") else "conformance OFF · ")
+    conf_c = c.get("conformance") or {}
+    lines.append(f"  models     : plan {c['plan']['model']}/{c['plan']['effort']} · execute "
+                 f"{exec_routes_text(c['execute'])} · "
+                 + (f"conformance {conf_c['model']}/{conf_c['effort']} · " if conf_c.get("enabled")
+                    else "conformance OFF · ")
                  + (f"new-ui mockup {c['mockup']['model']}/{c['mockup']['effort']} · "
                     if (c.get("mockup") or {}).get("enabled") else "no mockup · ")
                  + f"{'lean' if c['leanContext'] else 'full'} context")
+    ui = [x for x in ("cheats", "polish") if c.get(x)]
+    d = s.get("mockups")
+    if d or ui:
+        lines.append("  new-ui     : " + " · ".join(
+            ([f"mockups {d['approved']} approved, {d['reused']} reused (mockup.source={c['mockup'].get('source')})"]
+             if d else []) + ui))
+    for b in (d or {}).get("blocking") or []:
+        lines.append(f"  mockup     : NOT approved {b}")
     if s["stuck_reason"] and not s["running"]:
         lines.append(f"  stuck      : {s['stuck_reason']}")
     for p in c["problems"]:
@@ -4539,13 +6518,88 @@ def cmd_retry(repo: Repo, ns) -> int:
     tasks = load_tasks(repo)
     want = set(ns.ids or [])
     changed = []
+    heal = bool(repo.load_config()[0]["heal"]["enabled"])
     for t in tasks:
         if t.get("status") == "parked" and (ns.all or t.get("id") in want):
-            t.update(status="pending", attempts=0)
+            # with the self-heal on it stays parked: the controller restores its saved work and runs it (heal_stuck)
+            t.update(heals=0) if heal else t.update(status="pending", attempts=0)
             changed.append(t["id"])
     save_tasks(repo, tasks)
+    ledger = load_ledger(repo) if getattr(ns, "set_aside", False) else None
+    if ledger is not None:
+        n = 0
+        for q in ledger["reqs"].values():
+            if q.pop("set_aside", None):
+                q.update(status="pending", partial_count=0)
+                q.pop("owner_input", None)
+                if str(q.get("cause") or "").startswith("no valid plan:"):
+                    q.pop("cause")
+                n += 1
+        ledger["final_clean"] = ""
+        save_ledger(repo, ledger)
+        C.State(repo).set(final_strict=False)
+        print(f"campaign-simple: {n} set-aside req(s) open again")
     print(f"campaign-simple: back in the queue: {', '.join(changed) or 'nothing (no matching parked task)'}")
     return 0
+
+
+def watchdog_due(state: dict, alive: bool, mark: dict, done: int, now: float) -> tuple:
+    """(relaunch?, new mark). Only a controller that died is relaunched: never one the user stopped, one that finished,
+    or one that stopped because a person has to act (stuck, waiting-owner: every relaunch would spend a session on
+    the same answer). Without a finished task in between the wait doubles (10 min .. 6 h)."""
+    if alive or state.get("status") not in ("running", "error", "auth-failed"):
+        return False, mark
+    if mark.get("done") != done:
+        mark = {"done": done, "n": 0, "at": 0}
+    if now - float(mark.get("at") or 0) < min(600 * 2 ** int(mark.get("n") or 0), 21600) - 60 and mark.get("n"):
+        return False, mark
+    return True, {"done": done, "n": int(mark.get("n") or 0) + 1, "at": now}
+
+
+def cmd_watchdog(repo: Repo, ns) -> int:
+    import plistlib
+    label = "com.ezg.campaign-simple." + re.sub(r"[^A-Za-z0-9-]+", "-", repo.root.name) + "-" + \
+        hashlib.sha256(str(repo.root).encode("utf-8")).hexdigest()[:6]  # two clones may share the folder name
+    plist = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+    if ns.action == "check":
+        if (repo.state_dir / "stop.json").exists():  # asked to stop, then the process died: still a stop
+            return 0
+        path = repo.state_dir / "watchdog.json"
+        mark = C.read_json(path, {}) or {}
+        due, new = watchdog_due(C.State(repo).data, C.Lease.alive(C.Lease(repo).read()), mark,
+                                counts(load_tasks(repo))["done"], time.time())
+        if new != mark:
+            C.write_json(path, new)
+        if not due:
+            return 0
+        print(f"{C.iso()} the controller is gone -- starting it again ({new['n']})")
+        os.environ["CAMPAIGN_NO_TERMINAL"] = "1"
+        return cmd_start(repo, argparse.Namespace(force=False, relaunch=True))
+    if sys.platform != "darwin":
+        print("campaign-simple: the watchdog needs macOS launchd; elsewhere schedule `watchdog check` every 10 min.")
+        return EXIT_CONFIG
+    target = f"gui/{os.getuid()}"
+    if ns.action == "status":
+        r = subprocess.run(["launchctl", "print", f"{target}/{label}"], capture_output=True)
+        print(f"campaign-simple: watchdog {'on' if r.returncode == 0 else 'off'} ({plist})")
+        return 0
+    subprocess.run(["launchctl", "bootout", f"{target}/{label}"], capture_output=True)
+    if ns.action == "remove":
+        if plist.exists():
+            plist.unlink()
+        print("campaign-simple: watchdog removed")
+        return 0
+    repo.logs.mkdir(parents=True, exist_ok=True)
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    log = str(repo.logs / "watchdog.log")
+    plist.write_bytes(plistlib.dumps({
+        "Label": label, "StartInterval": 600, "RunAtLoad": True, "AbandonProcessGroup": True,
+        "WorkingDirectory": str(repo.root), "StandardOutPath": log, "StandardErrorPath": log,
+        "EnvironmentVariables": {"PATH": os.environ.get("PATH", ""), "LANG": "en_US.UTF-8"},
+        "ProgramArguments": [*C.python_cmd(), str(SCRIPT_PATH), "--repo", str(repo.root), "watchdog", "check"]}))
+    r = subprocess.run(["launchctl", "bootstrap", target, str(plist)], capture_output=True, text=True)
+    print(f"campaign-simple: watchdog {'on, every 10 min' if r.returncode == 0 else 'FAILED: ' + r.stderr.strip()} ({plist})")
+    return 0 if r.returncode == 0 else EXIT_ERROR
 
 
 def cmd_config(repo: Repo, ns) -> int:
@@ -4617,7 +6671,7 @@ def cmd_validate_plan(repo: Repo, ns) -> int:
     sl = C.read_json(slice_path(repo), {}) or {}
     first = int(sl.get("first") or first_task_number(tasks, repo))
     errs = validate_batch(data, plan, tasks, int(cfg["plan"]["batchSize"]), tests_active(repo, cfg), ledger, cfg,
-                          first, sl.get("tags") or []) \
+                          first, sl.get("tags") or [], ui_env(repo, cfg)) \
         if data is not None else \
         [f"{repo.rel(path)} is missing or not valid JSON"]
     out = {"ok": not errs, "errors": errs, "tasks": len((data or {}).get("tasks") or [])}
@@ -4792,6 +6846,31 @@ def cmd_followups(repo: Repo, ns) -> int:
     return 0
 
 
+def cmd_gate(repo: Repo, ns) -> int:
+    """Show the gate the campaign waits at, or record the owner's answer (never answered by an agent on its own)."""
+    ledger = load_ledger(repo)
+    gate = L.gate_waiting(ledger)
+    if ns.action == "show":
+        print(f"campaign-simple: waiting for the owner -- {gate['ask']}\n  GDD ({', '.join(gate['reqs'])}): "
+              f"\"{gate['quote']}\"" if gate else "campaign-simple: no gate is waiting for the owner.")
+        for a in (ledger or {}).get("gate_answers") or []:
+            print(f"  {a['at']} {a['answer']}: {C.short(a['quote'], 120)}" + (f" -- {a['note']}" if a.get("note") else ""))
+        return 0
+    if C.Lease.alive(C.Lease(repo).read()):
+        print("campaign-simple: the controller is running -- stop it first.", file=sys.stderr)
+        return EXIT_ERROR
+    if gate is None:
+        print("campaign-simple: no gate is waiting for the owner.", file=sys.stderr)
+        return EXIT_ERROR
+    if ns.action == "reject" and len(L.norm_text(ns.note)) < 8:
+        print("campaign-simple: `gate reject` needs --note: what has to change first.", file=sys.stderr)
+        return EXIT_CONFIG
+    L.answer_gate(ledger, ns.action == "pass", ns.note or "", C.iso())
+    save_ledger(repo, ledger)
+    print(f"campaign-simple: gate {'passed' if ns.action == 'pass' else 'rejected'} -- /campaign-simple goes on from here.")
+    return 0
+
+
 def cmd_backup(repo: Repo, ns) -> int:
     cfg, _, _ = repo.load_config()
     if ns.action == "restore":
@@ -4840,6 +6919,9 @@ def main(argv=None) -> int:
     p_retry = sub.add_parser("retry", help="put parked tasks back in the queue")
     p_retry.add_argument("ids", nargs="*")
     p_retry.add_argument("--all", action="store_true")
+    p_retry.add_argument("--set-aside", action="store_true", help="open the reqs the self-heal set aside again")
+    p_watch = sub.add_parser("watchdog", help="relaunch a controller that died (macOS launchd, every 10 min)")
+    p_watch.add_argument("action", nargs="?", default="status", choices=("install", "remove", "status", "check"))
     p_cfg = sub.add_parser("config", help="show / change .claude/project/campaign-simple.json")
     p_cfg.add_argument("action", nargs="?", default="show")
     p_cfg.add_argument("items", nargs="*")
@@ -4858,6 +6940,9 @@ def main(argv=None) -> int:
     p_fu.add_argument("action", nargs="?", default="list")
     p_fu.add_argument("items", nargs="*")
     p_fu.add_argument("--all", action="store_true")
+    p_gate = sub.add_parser("gate", help="the gate of the GDD that waits for the owner: show / pass / reject")
+    p_gate.add_argument("action", nargs="?", default="show", choices=("show", "pass", "reject"))
+    p_gate.add_argument("--note", default="", help="the owner's words (reject: what has to change first)")
     p_bk = sub.add_parser("backup", help="push / restore the per-developer state (origin branch campaign-simple/<dev>)")
     p_bk.add_argument("action", nargs="?", default="push")
     p_bk.add_argument("--name")
@@ -4868,10 +6953,10 @@ def main(argv=None) -> int:
     command = ns.command or "start"
     if command == "start" and not hasattr(ns, "force"):
         ns.force = False
-    handlers = {"start": cmd_start, "run": cmd_run, "status": cmd_status, "stop": cmd_stop, "retry": cmd_retry,
+    handlers = {"start": cmd_start, "run": cmd_run, "status": cmd_status, "stop": cmd_stop, "retry": cmd_retry, "watchdog": cmd_watchdog,
                 "config": cmd_config, "validate-plan": cmd_validate_plan, "doctor": cmd_doctor,
                 "validate-conform": cmd_validate_conform, "extract": cmd_extract, "adopt": cmd_adopt, "gdd": cmd_gdd,
-                "followups": cmd_followups, "backup": cmd_backup}
+                "followups": cmd_followups, "gate": cmd_gate, "backup": cmd_backup}
     return handlers[command](repo, ns)
 
 

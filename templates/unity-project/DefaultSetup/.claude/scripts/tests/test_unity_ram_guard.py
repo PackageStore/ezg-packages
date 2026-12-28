@@ -62,6 +62,13 @@ case "$*" in
 esac
 """
 
+# `top` stand-in (macOS: the guard reads each process's footprint there): $FAKE_TOP as the answer, else nothing
+# -- never the real one, whose pids could match the fake table's.
+FAKE_TOP = r"""#!/bin/bash
+[ "$*" = "-l 1 -s 0 -stats pid,mem" ] || { echo "fake top: unexpected args: $*" >&2; exit 1; }
+printf '%s' "${FAKE_TOP:-}"
+"""
+
 # restart-unity stand-in: logs its args, answers --status / --dry-run, kills (--no-launch) and opens
 # (--open-only) per env. The kill switches the fake `ps` to its "after" table.
 STUB_RESTART = r"""#!/bin/bash
@@ -126,6 +133,8 @@ class _GuardTree:
         self.bin.mkdir()
         (self.bin / "ps").write_text(FAKE_PS, encoding="utf-8")
         (self.bin / "ps").chmod(0o755)
+        (self.bin / "top").write_text(FAKE_TOP, encoding="utf-8")
+        (self.bin / "top").chmod(0o755)
         self.home = self.tmp / "home"
         self.home.mkdir()
         self.set_hub(self.hub)
@@ -223,8 +232,8 @@ class GuardLimitTests(unittest.TestCase):
     def test_ps1_config_matches_bash(self):
         for value in list(self.CASES) + ["0"]:
             with self.subTest(value=value):
-                sh = [l.replace("resident memory", "MEMORY") for l in self.config(value)]
-                ps = [l.replace("private memory", "MEMORY") for l in self.config(value, GUARD_PS)]
+                sh = self.config(value)
+                ps = [l.replace("private memory", "memory") for l in self.config(value, GUARD_PS)]
                 self.assertEqual(sh, ps)
 
     def test_ps1_is_pure_ascii(self):
@@ -254,8 +263,9 @@ class GuardMeasureTests(unittest.TestCase):
         ])
         r = t.run(limit="10")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("Unity Editor (pid 4242) holds 1.50 GB resident memory (Editor 1.00 GB + 1 of its own child "
+        self.assertIn("Unity Editor (pid 4242) holds 1.50 GB memory (Editor 1.00 GB + 1 of its own child "
                       "process(es) 0.50 GB); limit 10 GB (BACKLOG_UNITY_RAM_LIMIT_GB=10) - OK, no restart", r.stdout)
+        self.assertNotIn("fake top", r.stderr)
         # Over the limit, dry run: the outsider is named before the (dry) restart.
         r = t.run("--dry-run", limit="1", STUB_STATUS="RUNNING gui=4242 pids=[4242 4243]")
         self.assertEqual(r.returncode, 0, r.stdout)
@@ -267,6 +277,20 @@ class GuardMeasureTests(unittest.TestCase):
                       f"-ignoreCompilerErrors): {t.exe}", r.stdout)
         self.assertEqual(t.restart_calls(), [f"--status --project {t.root}",
                                              f"--dry-run --no-launch --project {t.root}"])
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS counts compressed pages through top")
+    def test_macos_counts_the_footprint(self):
+        t = _GuardTree(self)
+        t.set_table([t.editor(4242, 3 * GB_KB),
+                     t.proc(4243, 4242, GB_KB, "30:00", f"{t.exe} -batchMode -name AssetImportWorker0 -projectPath {t.root}")])
+        head = "Processes: 700 total, 4 running\nPhysMem: 30G used\n\nPID    MEM\n"
+        for top, total in (("", "4.00"),                                        # no answer: resident memory, as before
+                           (head + "4242   48G+\n4243   512M\n", "49.00"),    # max(3, 48) + max(1, 0.5)
+                           (head + "4242   N/A\n9999   90G\n", "4.00"),       # unreadable / another process
+                           ("4242   48G\n", "4.00")):                          # no header: not an answer
+            r = t.run(limit="100", FAKE_TOP=top)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn(f"holds {total} GB memory", r.stdout, top)
 
     def test_skip_rules(self):
         cases = {

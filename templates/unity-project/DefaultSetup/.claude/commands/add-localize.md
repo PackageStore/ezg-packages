@@ -13,8 +13,8 @@ Thin entry point — the executable detail lives in the **`add-localize` skill**
 
 Pull out the key, the English copy and the Vietnamese copy.
 
-- **key** — lowercase `snake_case`, **no `#` prefix** (that is the BlazeSurvivor
-  sheet's convention, not this project's). The script normalises and rejects
+- **key** — lowercase `snake_case`, **no `#` prefix** (some
+  sheets use one; this one does not). The script normalises and rejects
   anything outside `[a-z0-9_]`.
 - **en** — required. This is the source column; the other 14 languages are
   machine-translated from it.

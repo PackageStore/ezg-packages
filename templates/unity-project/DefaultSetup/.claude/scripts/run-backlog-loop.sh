@@ -95,7 +95,7 @@
 #                            unity-ram-guard.sh, which restarts this project's Unity Editor
 #                            (the /restart-unity skill's restart-unity.sh: --no-launch = kill -9, no
 #                            save, then --open-only = reopen with -ignoreCompilerErrors) when the
-#                            Editor and its own processes hold at least this many GB of resident memory,
+#                            Editor and its own processes hold at least this many GB of memory,
 #                            then waits for the new Editor's Unity MCP bridge. Unset or
 #                            empty = 10, 0 = off, decimals allowed, anything else = a
 #                            warning and 10.
@@ -893,7 +893,7 @@ editor_recovery() {
 }
 
 # Unity RAM guard (current mode): before every agent session, unity-ram-guard.sh
-# measures this project's Editor (resident memory of the Editor and its own child processes) and, at
+# measures this project's Editor (memory of the Editor and its own child processes) and, at
 # or above BACKLOG_UNITY_RAM_LIMIT_GB (default 10), restarts it with the /restart-unity
 # skill's restart-unity.sh and waits for the new Editor's MCP bridge, so the task starts
 # on a fresh Editor. It never stops the loop: whatever the guard reports, the task starts

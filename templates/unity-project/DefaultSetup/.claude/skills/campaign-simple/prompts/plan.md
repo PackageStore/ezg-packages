@@ -40,6 +40,12 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
   apply). The executor then reports it `needs_owner`: it becomes an owner item that waits for that follow-up
   and stops coming back. Never write "report it partial" in a criterion — a partial req returns every round
   until the run gives up on it.
+- **`owner_gate`** — only when a req of the GDD says the OWNER must play, approve or decide something before later
+  work is built, and THIS RUN shows no answer to it: plan what is left on this side of the gate (or `"tasks": []`) and
+  add `"owner_gate": {"reqs": ["R…"], "quote": "<the GDD sentence, verbatim from one of those reqs>", "ask": "<what the
+  owner has to do or decide, and where to look>"}`. Everything behind the gate stays open and is not overdue; the
+  controller builds your tasks, then stops and asks. Never build past a gate, never answer it yourself, never use it
+  for a choice the GDD leaves to you (that is a Decision).
 - Nothing else: no "overview", "index", "later" or "polish later" — the owner decides scope
   (`ledger.include`), not you. A slice req you cannot fit this round stays for the next round, at most
   {{MAX_ROUNDS}} round(s); the validator then requires it.
@@ -60,7 +66,8 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
 - **Decide only what the GDD leaves open; never replace what it states.** A decision is a note
   `Decision D<nn>: <value> - <why> [resolves: R…]` (the GDD leaves that req's value open) or
   `Decision D<nn>: <value> - <why> [deviates: R…]` (it replaces what the GDD states — the owner must
-  approve it; those reqs end `awaiting_owner`). Ids D01, D02, … never reused. A Decision that states a
+  approve it; those reqs end `awaiting_owner`). One Decision per note, at its start. Ids D01, D02, … are never
+  reused, the owner's rejected ones included (THIS RUN names the next free id). A Decision that states a
   number a resolved req gives differently is a deviation: the validator rejects it without `[deviates: …]`.
   Mode `{{DECISIONS}}`: with `ask`, a deviation in economy / save / backend-IAP-security / core UX goes in
   `"questions": ["…"]` instead and the round stops for the owner.
@@ -85,6 +92,13 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
   `"<Feature>/<Screen>"` (PascalCase: the feature folder + the prefab name) and `branch` = `FullScreen` |
   `Popup`; a mockup is drafted from the task first (a `screen_template` Variant), so its goal / criteria and
   covered reqs say what the screen shows and does.
+  A screen listed under "UI mockups already in TechSpec/Mockups" (THIS RUN) is reused as it is: name exactly
+  that `screen` and its `branch`, and describe what the mockup shows.
+  When THIS RUN requires it, `new-ui` tasks also carry `cheats`: the feature's dev cheats as `["<Name>: <what it
+  does>"]` (PascalCase Name → method `Cheat_<Name>`, skill `feature-cheat` §1) — one per state a tester cannot reach
+  in a few taps (timers, daily resets, currency, inventory, progression, unlock flags) + one `Reset…` / `Clear…`
+  back to the first-run state; at most 5. Nothing hard to reach (static info / confirm popup) → `[]` +
+  `cheats_reason`.
 - `goal`: 1–4 sentences — what to build and how it plugs into what exists: concrete names (classes,
   events, CSV columns, prefab names). A goal that replaces / re-skins a template system needs a criterion
   that the old one is `unreachable` (screen cannot open, manager does not start at boot).
@@ -104,21 +118,26 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
   skills) one spec loops every row through the real consumer and asserts each changes the game state.
   Add `"mode": "PlayMode"` only for "is it wired into the running game" checks after boot. The executor
   writes them as `{{TESTS_DIR}}/<Mode>/<task id>_<Name>Tests.cs`; every later task reruns them.
-- `updates_tests`: earlier task ids whose test values this task deliberately changes (a rebalance) —
-  otherwise leave it out; a task may never edit another task's tests.
+  Never write a spec that pins a stand-in a later task replaces (`HasIcon("sword")` == `false`, a "coming soon"
+  toast): pin what the GDD states.
+- `updates_tests`: earlier task ids whose tests this task makes wrong on purpose. **Required** for a rebalance
+  (the validator compares: same `call`, another `expect`) and for a task that replaces a stand-in an earlier
+  task built (the first real model, screen, service or table behind a placeholder: its tests may pin the
+  stand-in) — name the task that built the stand-in. Otherwise leave it out.
 <!-- /tests -->
 - `depends_on`: earlier task ids whose output this task uses (direct dependencies only).
 - One screen = one `new-ui` task, after the code it shows. Localized strings (every launch language of the
-  GDD; new keys: the executor lists them as `need localize`), cheats for hard-to-reach state (skill
-  `feature-cheat`), analytics events, event / registry / DataManager wiring belong to the task that owns the
+  GDD; new keys: the executor lists them as `need localize`), cheats for hard-to-reach state (`cheats` of the
+  feature's new-ui task), analytics events, event / registry / DataManager wiring belong to the task that owns the
   feature (or a per-system telemetry task) — never dropped. No test-only, review-only or documentation
   tasks<!-- tests --> (tests belong to the task that builds the logic, through `tests`)<!-- /tests -->.
 
 ## Output
 Write the file with the Write tool (one JSON object):
 `{"notes": [...], "tasks": [{"id", "title", "tier", "workflow", "goal", "context", "criteria",
-<!-- tests -->"tests", <!-- /tests -->"depends_on", "covers", "covers_data"} (+ "screen", "branch" on new-ui)],
-"resolutions": {"R…": {"state": …}}}`
+<!-- tests -->"tests", <!-- /tests -->"depends_on", "covers", "covers_data"} (+ "screen", "branch" on new-ui, and
+"cheats" (+ `cheats_reason` when `[]`) when THIS RUN requires it)],
+"resolutions": {"R…": {"state": …}}}` (+ `"owner_gate"` when the GDD has one here)
 then run the validate command of THIS RUN and fix the file until it prints `"ok": true` (it also prints how
 many slice reqs are left for the next round).
 Your final message ends with exactly one line:

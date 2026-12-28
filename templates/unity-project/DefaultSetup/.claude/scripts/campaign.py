@@ -70,7 +70,7 @@ import time
 import uuid
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 SCRIPT_PATH = Path(__file__).resolve()
 SCRIPT_DIR = SCRIPT_PATH.parent
 IS_WINDOWS = os.name == "nt"
@@ -109,6 +109,7 @@ DEFAULTS = {
     "notify": True,                       # Discord notices through notify.ps1 / notify.sh
     "quietMinutes": 10,                   # wait while another session edits TechSpec/ or planning/
     "maxUsageWaitMinutes": 720,           # longest single wait for a usage-limit reset
+    "usageProbeMinutes": 30,              # during that wait, one tiny request this often: the limit may open early (0 = off)
     "maxPhases": 0,                       # 0 = unlimited; N = stop after planning N phases per run
 }
 
@@ -133,6 +134,7 @@ SCHEMA = {
     "notify": ("bool", None),
     "quietMinutes": ("int", (0, 1440)),
     "maxUsageWaitMinutes": ("int", (5, 10080)),
+    "usageProbeMinutes": ("int", (0, 1440)),
     "maxPhases": ("int", (0, 100000)),
 }
 
@@ -149,8 +151,9 @@ DESIGN_COMMIT_PREFIX = "+ Feat:"
 # (claude_failure_kind in run-backlog-loop.sh / Get-ClaudeFailureClass in the .ps1 core).
 # "You've hit your 5-hour limit · resets 3:20pm" / "... your weekly limit" carry terminal_reason=api_error too: without
 # their own words here the wall is retried 6 times as a transient error and the attempt is lost instead of slept out.
-USAGE_RE = re.compile(r"out of extra usage|usage limit|session limit|hit your (?:[\w-]+ ){0,3}limit|credit balance|"
-                      r"Insufficient credit", re.I)
+# The wording changes with the CLI, the result line's api_error "usage_limit_reached" does not.
+USAGE_RE = re.compile(r"out of extra usage|usage limit|usage_limit_reached|session limit|"
+                      r"hit your (?:[\w-]+ ){0,3}limit|credit balance|Insufficient credit", re.I)
 QUOTA_RE = re.compile(r"organization has disabled|oauth_not_allowed_for_organization|oauth_org_not_allowed", re.I)
 AUTH_REFRESH_RE = re.compile(r"OAuth session expired|OAuth token has expired", re.I)
 AUTH_RE = re.compile(r"Invalid authentication credentials|Failed to authenticate", re.I)
@@ -1241,6 +1244,9 @@ def build_plan_prompt(repo: Repo, cfg: dict, snap: dict, run_id: str, repair: di
         "The campaign promotes, commits and runs the batch.",
         "8. Work in foreground steps only: never end the turn to wait for background work -- this headless session ends "
         "the moment you stop.",
+        "9. Every player-facing /new-ui task -- one with an approved mockup included -- keeps the `[POLISH]` criterion of "
+        "`.claude/backlog-templates/_TEMPLATE_WF.md` and its designer pass (Phase D; no `polish=off` because a mockup "
+        "exists): the mockup fixes the layout, the build still polishes it.",
     ]
     if repair:
         lines += ["", "THE LAST GATE FAILED on the batch now in backlog/planning/ -- repair it (redraft from research where "
@@ -1361,6 +1367,15 @@ def classify_loop_stop(reason: str) -> str:
     return "other"
 
 
+def content_blocks(obj) -> list:
+    """The content blocks of a stream-json event ([] when it has none). `message` is an object on assistant / user
+    events and plain TEXT on others (system / permission_denied): a reader that assumed an object crashed the gate
+    on a finished session."""
+    msg = obj.get("message") if isinstance(obj, dict) else None
+    content = msg.get("content") if isinstance(msg, dict) else None
+    return [c for c in content if isinstance(c, dict)] if isinstance(content, list) else []
+
+
 def render_stream_line(obj: dict) -> str | None:
     """One readable console line for a stream-json event (None = nothing worth showing)."""
     t = obj.get("type")
@@ -1368,7 +1383,7 @@ def render_stream_line(obj: dict) -> str | None:
         return f"  session {str(obj.get('session_id', ''))[:8]} · model {obj.get('model', '?')}"
     if t == "assistant" and not obj.get("parent_tool_use_id"):
         parts = []
-        for c in (obj.get("message") or {}).get("content") or []:
+        for c in content_blocks(obj):
             if c.get("type") == "text" and c.get("text", "").strip():
                 parts.append("  ▸ " + short(c["text"].strip().splitlines()[0], 170))
             elif c.get("type") == "tool_use":
@@ -1489,6 +1504,8 @@ class Controller:
             pass
         self.install_signal_handlers()
         set_console_title(f"Campaign - {self.repo.root.name}")
+        if test_override_warning():
+            self.say(f"WARNING: {test_override_warning()}")
         if self.state.get("own_running"):
             # the previous controller died inside its own planning/loop run: what that run wrote is ours
             self.mark_own_writes()
@@ -1681,9 +1698,11 @@ class Controller:
                 delay = limit_reset_delay(run.reset_at, run.result_text)
                 delay = delay if delay > 0 else 1800
                 delay = min(delay, int(self.cfg["maxUsageWaitMinutes"]) * 60)
-                self.event("LIMIT_WAIT", f"usage limit -- sleeping {delay // 60} min, then the same planning run again",
-                           "CAMPAIGN_WAITING")
-                if not self.sleep(delay):
+                step = self.usage_probe_step()
+                self.event("LIMIT_WAIT", f"usage limit -- sleeping {delay // 60} min"
+                           + (f" (checked every {step // 60} min in case it opens earlier)" if 0 < step < delay else "")
+                           + ", then the same planning run again", "CAMPAIGN_WAITING")
+                if not self.wait_for_usage(delay, model):
                     return None
                 continue
             if kind == "quota":
@@ -1714,6 +1733,38 @@ class Controller:
             self.event("RUN_FAILED", f"{label} run ended without success ({kind}: {text or 'no result'}; "
                                      f"log {self.repo.rel(run.log)})")
             return run
+
+    def usage_probe_step(self) -> int:
+        """Seconds between two looks at a closed usage limit (0 = sleep through it)."""
+        return int(self.cfg.get("usageProbeMinutes") or 0) * 60
+
+    def wait_for_usage(self, delay: float, model: str) -> bool:
+        """Sleep out a usage limit, asking every usageProbeMinutes with a one-word request on the same model whether it
+        opened already: extra usage was bought, the limit was lifted, or the printed reset was wrong (runs slept up to
+        12 h and had to be restarted by hand). A refused request costs nothing. The wall clock counts too: a computer
+        that slept does not add its sleep to the wait. False = a stop was requested."""
+        step, end, left = self.usage_probe_step(), now() + delay, float(delay)
+        while left > 0:
+            nap = min(left, step) if step else left
+            if not self.sleep(nap):
+                return False
+            left = min(left - nap, end - now())
+            if left <= 0:
+                break
+            probe = self.run_claude_once("Reply with the single word OK. Use no tools.", model, "low", "usage-probe", 180, 300)
+            try:
+                probe.log.unlink()
+            except OSError:
+                pass
+            if probe.stopped:
+                return False
+            if not probe.failed:
+                self.event("LIMIT_OPEN", f"the usage limit opened {int(left // 60)} min before its reset -- going on")
+                return True
+            sooner = limit_reset_delay(probe.reset_at, probe.result_text) if failure_kind(probe) == "usage" else -1
+            if sooner > 0:
+                left = min(left, sooner)
+        return True
 
     def run_claude_once(self, prompt: str, model: str, effort: str, label: str, inactivity_s: int, hard_s: int) -> ClaudeRun:
         self.repo.logs.mkdir(parents=True, exist_ok=True)
@@ -1770,7 +1821,7 @@ class Controller:
                             except (TypeError, ValueError):
                                 pass
                     elif t == "assistant" and not obj.get("parent_tool_use_id"):
-                        for c in (obj.get("message") or {}).get("content") or []:
+                        for c in content_blocks(obj):
                             if c.get("type") == "text" and c.get("text"):
                                 run.texts.append(c["text"])
                     shown = render_stream_line(obj)
@@ -2115,6 +2166,50 @@ def set_console_title(title: str) -> None:
         pass
 
 
+# Environment overrides the regression tests use (fake claude / loop, no waits, no notices). A real run never
+# has them: a window the launcher opens never inherits them, and doctor / start / run warn when they are set.
+TEST_OVERRIDES = ("CAMPAIGN_CLAUDE_CMD", "CAMPAIGN_SIMPLE_CLAUDE_CMD", "CAMPAIGN_LOOP_CMD", "CAMPAIGN_SLEEP_SCALE",
+                  "CAMPAIGN_NO_NOTIFY", "CAMPAIGN_TEST_CRASH_AFTER")
+SCRUB_ENV = TEST_OVERRIDES + ("CAMPAIGN_NO_TERMINAL", "CAMPAIGN_RUN_ID", "CAMPAIGN_STATE_DIR", "CAMPAIGN_SCRIPTS_DIR",
+                              "FAKE_SCENARIO")
+
+
+def test_overrides(env=None) -> list:
+    """The test overrides set in `env` (default: this process): sessions, waits or notices are not real."""
+    env = os.environ if env is None else env
+    return [k for k in TEST_OVERRIDES if str(env.get(k) or "").strip()
+            and not (k == "CAMPAIGN_SLEEP_SCALE" and str(env.get(k)).strip() in ("1", "1.0"))]
+
+
+def test_override_warning(env=None) -> str:
+    keys = test_overrides(env)
+    if not keys:
+        return ""
+    return (f"test override(s) in the environment: {', '.join(keys)} -- sessions, usage-limit waits or notices "
+            "are not the real ones (a shell or Terminal.app opened by a test keeps them): unset them or open a "
+            "fresh terminal")
+
+
+def terminal_launch(root: Path, args: list) -> bool:
+    """macOS: run `args` in a new Terminal window. Never from a process that carries test overrides (the test
+    gets a background process instead), osascript runs with a scrubbed environment (a Terminal.app it starts
+    inherits nothing of the caller's), and the command unsets every override (an already polluted Terminal.app
+    cannot hand a fake claude, no waits or no notices to a real run)."""
+    if not IS_MAC or not shutil.which("osascript") or os.environ.get("CAMPAIGN_NO_TERMINAL") == "1" \
+            or test_overrides():
+        return False
+    cmd = ("cd " + shlex.quote(str(root)) + " && env " + " ".join(f"-u {k}" for k in SCRUB_ENV) + " "
+           + " ".join(shlex.quote(a) for a in args))
+    script = 'on run argv\n tell application "Terminal" to do script (item 1 of argv)\nend run\n'
+    env = {k: v for k, v in os.environ.items() if k not in SCRUB_ENV and not k.startswith("CAMPAIGN_")}
+    try:
+        r = subprocess.run(["osascript", "-", cmd], input=script, text=True, capture_output=True, timeout=60,
+                           env=env)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def launch_detached(repo: Repo) -> tuple:
     """Start `campaign.py run` outside this process tree: its own console window (Windows), a Terminal
     window (macOS), or a detached background process with a log (Linux / fallback). (pid|None, how)."""
@@ -2131,15 +2226,8 @@ def launch_detached(repo: Repo) -> tuple:
                 return p.pid, "its own console window"
             except OSError:
                 continue
-    elif IS_MAC and shutil.which("osascript") and os.environ.get("CAMPAIGN_NO_TERMINAL") != "1":
-        cmd = "cd " + shlex.quote(str(repo.root)) + " && " + " ".join(shlex.quote(a) for a in args)
-        script = 'on run argv\n tell application "Terminal" to do script (item 1 of argv)\nend run\n'
-        try:
-            r = subprocess.run(["osascript", "-", cmd], input=script, text=True, capture_output=True, timeout=60)
-            if r.returncode == 0:
-                return None, "a new Terminal window"
-        except (OSError, subprocess.SubprocessError):
-            pass
+    elif terminal_launch(repo.root, args):
+        return None, "a new Terminal window"
     out_path = repo.logs / f"controller-{stamp()}.log"
     with open(out_path, "ab") as out:
         p = subprocess.Popen(args, cwd=str(repo.root), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
@@ -2183,6 +2271,8 @@ def cmd_start(repo: Repo, ns) -> int:
         (repo.state_dir / "stop.json").unlink()
     except OSError:
         pass
+    if test_override_warning():
+        print(f"campaign: WARNING: {test_override_warning()}")
     pid, how = launch_detached(repo)
     deadline = time.monotonic() + (60 if IS_MAC else 30)
     lease = None
@@ -2475,6 +2565,8 @@ def doctor_checks(repo: Repo, cfg: dict, quick: bool = False) -> list:
         add("FAIL", f"Python {sys.version.split()[0]} is too old (3.9+ needed)")
     if not (repo.root / ".git").exists() and not repo.git_out("rev-parse", "--git-dir"):
         add("FAIL", f"{repo.root} is not a git repository")
+    if test_override_warning():
+        add("WARN", test_override_warning())
     for name in ("backlog-ops.py", "planning-audit.py"):
         if not (repo.scripts / name).exists():
             add("FAIL", f".claude/scripts/{name} is missing -- update the agent system with /update-ai")

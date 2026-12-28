@@ -11,9 +11,7 @@ This template ships the chrome and the button prefabs; you supply the buttons' l
 
 > ⚠️ **The chrome is NOT inherited here.** `screen_template.prefab` — the base every feature screen is a
 > variant of — has exactly three children (`background_button`, `popup_template`, `full_screen_template`)
-> and **no cheat menu**. You must instantiate `CheatMenu.prefab` into the feature prefab yourself. (If you have seen a
-> project where `ButtonCheatMenu` came for free from a `FeatureTemplate`/`PackageTemplate`, that is a
-> different codebase — those prefabs do not exist in this template.)
+> and **no cheat menu**. You must instantiate `CheatMenu.prefab` into the feature prefab yourself.
 
 **Everything this skill names ships in the template. Verify before you trust a path** — `Glob` the
 prefab or `unity_asset_*` it. If something is missing, say so rather than improvising a substitute.

@@ -333,6 +333,17 @@ class Numbers(unittest.TestCase):
         self.assertEqual(L.numbers_in(["1500", "30%"], "grants 1,500 gems and 30 % more"), [])
         self.assertEqual(L.numbers_in(["50"], "costs 500 gold"), ["50"])
 
+    def test_decision_numbers_contradict_only_the_same_unit(self):
+        c = L.contradicting_numbers
+        self.assertEqual(c("regen 99 hp per second - faster", "the wall regains 10 hp per second"), ["99 hp"])
+        self.assertEqual(c("cap 20 per call", "capped at 10 per call"), ["20 max"])
+        self.assertEqual(c("2 waves of 30 seconds", "each wave lasts 45 s"), ["30 s"])
+        # values for what the req leaves open (another unit) or agreeing ones are the Decision's to set
+        self.assertEqual(c("sim at 30 Hz; 64 px = 1 tile; caps 60 units", "fixed 30 Hz step; caps 60 player units, "
+                           "40 buildings"), [])
+        self.assertEqual(c("regen 10 hp per second, 2 s delay", "the wall regains 10 hp per second"), [])
+        self.assertEqual(c("UI at 1080x2400, stage 1-4", "stage 1-10 unlocks the shop"), [])
+
 
 class Dedupe(Tmp):
     def bible(self, line):
@@ -607,6 +618,60 @@ class LedgerValidation(Tmp):
                       cfg=cfg_with(**{"plan.decisions": "ask"}))
         self.assertTrue(any("forbidden group" in x for x in e), e)
 
+    def test_decisions_inside_notes_get_their_own_id(self):
+        # earlier plans put Decisions mid-note: each becomes a note of its own with a fresh id
+        notes = ["Game data: CSVs in Data/CsvConfig, read through GameDb (Load<T>(Dir.X)). Decision: maps = "
+                 "MapGenerator saved as MapLayout assets.",
+                 "Decision D03: portrait only; UI at 1080x2400. Decision: info card + confirm = one popup "
+                 "(info, Start). Decision: chest contents roll locally at grant.",
+                 "Decision D07: local-first account - no anonymous auth",
+                 "Source of truth: the bible (§23 detail decisions); Decisions: none here"]
+        out = cs.number_decisions(notes, reserved={"D07", "D08"})
+        self.assertEqual(len(out), 7, out)
+        self.assertEqual(out[0], "Game data: CSVs in Data/CsvConfig, read through GameDb (Load<T>(Dir.X)).")
+        ids = [(L.parse_decision(n) or {}).get("id") for n in out]
+        self.assertEqual(ids, [None, "D01", "D03", "D02", "D04", "D07", None])
+        self.assertTrue(out[3].startswith("Decision D02: info card"))
+        self.assertEqual(cs.number_decisions(out, reserved={"D07", "D08"}), out)
+        self.assertFalse(any(L.mid_note_decision(n) for n in out))
+        # a rejected id is never given again, even once its note has left the plan
+        cfg = cfg_with(**{"ledger.rejectedDeviations": ["D01", "D02"]})
+        kept, _ = L.apply_owner_decisions(self.led, cfg, out)
+        self.assertEqual(sorted(L.decision_ids(kept)), ["D03", "D04", "D07"])
+        again = cs.number_decisions(kept + ["Decision: new start gold 300"], L.reserved_decision_ids(self.led, cfg))
+        self.assertEqual(L.parse_decision(again[-1])["id"], "D05")
+
+    def test_decision_ids_never_reused_and_one_per_note(self):
+        c = self.claims[0]
+        plan = {"notes": [f"Decision D03: portrait only [resolves: {c['tag']}]"]}
+        cfg = cfg_with(**{"ledger.rejectedDeviations": ["D01"]})
+        self.led["decisions"] = ["D01", "D02", "D03"]
+        base = {"tasks": [self.task()], "resolutions": {}}
+        ok = dict(base, notes=plan["notes"] + [f"Decision D04: start gold 500 - open [resolves: {c['tag']}]"])
+        self.assertEqual(cs.validate_batch(ok, plan, [], 20, False, self.led, cfg, 1, None), [])
+        bad = dict(base, notes=plan["notes"] + [f"Decision D01: start gold 500 - open [resolves: {c['tag']}]"])
+        e = cs.validate_batch(bad, plan, [], 20, False, self.led, cfg, 1, None)
+        self.assertTrue(any("never reused: take D04" in x for x in e), e)
+        mid = dict(base, notes=[f"Wall notes. Decision D04: regen later [resolves: {c['tag']}]"] + plan["notes"])
+        e = cs.validate_batch(mid, plan, [], 20, False, self.led, cfg, 1, None)
+        self.assertTrue(any("one Decision per note" in x for x in e), e)
+
+    def test_earlier_plans_keep_their_notes(self):
+        # an earlier version kept more / longer notes: the planner adds labels without having to drop or cut them
+        c = self.claims[0]
+        old = [f"shared note {i}" for i in range(44)] + ["Decision D01: " + "long value " * 40]
+        plan = {"notes": old}
+        cfg = cfg_with(**{"plan.maxNotes": 40})
+        new = old[:-1] + [old[-1] + f" [resolves: {c['tag']}]"]
+        data = {"notes": new, "tasks": [self.task()], "resolutions": {}}
+        self.assertEqual(cs.validate_batch(data, plan, [], 20, False, self.led, cfg, 1, None), [])
+        e = cs.validate_batch(dict(data, notes=new + ["one more"]), plan, [], 20, False, self.led, cfg, 1, None)
+        self.assertTrue(any("keep at most 45" in x for x in e), e)
+        e = cs.validate_batch(dict(data, notes=new[:-1] + ["Decision D01: " + "other value " * 40 +
+                                                           f"[resolves: {c['tag']}]"]),
+                              plan, [], 20, False, self.led, cfg, 1, None)
+        self.assertTrue(any("at most 400 characters" in x for x in e), e)
+
     def test_replace_needs_unreachable(self):
         t = self.task(goal="Replace the template GloryPass with the Royal Pass screen and its 40 tiers.")
         e = self.errs({"notes": [], "tasks": [t]})
@@ -678,6 +743,31 @@ class LedgerValidation(Tmp):
         self.assertTrue(L.is_stubborn(led["reqs"]["q1"], 4))
         self.assertFalse(L.is_stubborn(led["reqs"]["q1"], 0))
         self.assertFalse(L.is_stubborn(led["reqs"]["q2"], 4))
+
+    def test_an_owner_gate_is_a_quote_of_an_open_req_and_frees_the_slice(self):
+        g, c = self.claims[2], self.claims[1]
+        c["rounds_in_slice"] = g["rounds_in_slice"] = 5
+        gate = {"reqs": [g["tag"]], "quote": g["text"][:60], "ask": "Play the prototype and say whether it is fun."}
+        data = {"notes": [], "tasks": [], "resolutions": {}}
+        tags = [g["tag"], c["tag"]]
+        self.assertTrue(self.errs(data, slice_tags=tags))
+        self.assertEqual(self.errs(dict(data, owner_gate=gate), slice_tags=tags), [])
+        for bad, why in (({"quote": "the owner has to approve everything first"}, "verbatim"), ({"reqs": ["Rffffffff"]}, "not a req"),
+                         ({"reqs": []}, "owner_gate.reqs"), ({"ask": "ok?"}, "owner_gate.ask")):
+            e = self.errs(dict(data, owner_gate=dict(gate, **bad)), slice_tags=tags)
+            self.assertTrue(any(why in x for x in e), (bad, e))
+            self.assertTrue(any("still not covered" in x for x in e), e)  # an invalid gate frees nothing
+        e = self.errs(dict(data, tasks=[self.task(reqs=[g])], owner_gate=gate), slice_tags=tags)
+        self.assertTrue(any("waits for the owner" in x for x in e), e)
+        g["status"] = "verified"  # the owner passed it: it cannot be raised again
+        e = self.errs(dict(data, owner_gate=gate), slice_tags=tags)
+        self.assertTrue(any("behind us" in x for x in e), e)
+
+    def test_the_gate_survives_a_new_extract(self):
+        g = self.claims[2]
+        self.led["owner_gate"] = {"reqs": [g["tag"]], "quote": g["text"], "ask": "play it", "round": 1}
+        again = L.merge(self.led, self.extract(), self.cfg)
+        self.assertEqual(L.gate_waiting(again)["reqs"], [g["tag"]])
 
     def test_prompt_and_validator_share_the_ceilings(self):
         cfg = cfg_with(**{"plan.maxCriteria": 10, "plan.maxNotes": 30, "plan.maxReqWeightPerTask": 9})
@@ -791,6 +881,82 @@ class ExecutorReport(Tmp):
         notes = "need localize: wall_title = Wall / Tường; need art: wall icon\nneed model: tower"
         self.assertEqual(cs.followups_of({"notes": notes}, "T001"),
                          ["need localize: wall_title = Wall / Tường", "need art: wall icon", "need model: tower"])
+
+
+class WorkLeftOut(Tmp):
+    """deferral_check on sentences sessions really wrote: 20 of 31 rejections were missing work, 11 were not."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / "A.cs").write_text("line1\n", encoding="utf-8")
+        self.repo = cs.Repo(self.root)
+        self.task = {"id": "T054", "covers": ["R9d7fa1b8", "R0000000a"], "covers_data": [], "screen": "Splash/SplashScreen"}
+        self.led = {"reqs": {t: {"tag": t, "text": x} for t, x in (
+            ("R9d7fa1b8", "Shop price scales with price_per_item"), ("R0000000a", "Tickets refill at reset"))}}
+        cs.save_tasks(self.repo, [self.task,
+                                  {"id": "T057", "status": "pending", "depends_on": ["T054"], "screen": "Events/EventsScreen"},
+                                  {"id": "T060", "status": "pending", "screen": "Profile/ProfileScreen"},
+                                  {"id": "T010", "status": "done", "screen": "Shop/ShopScreen"}])
+
+    def gates(self, text, claims=(), partial=(), asked=False):
+        res = {"summary": "built", "notes": text, "out_of_scope": list(claims), "requirements": {
+            t: {"state": "partial" if t in partial else "done", "evidence": "A.cs:1"} for t in self.task["covers"]}}
+        _, probs = cs.requirement_report(self.repo, dict(self.task, **({"deferral_asked": True} if asked else {})), res,
+                                         self.led, [])
+        return [p[1] for p in probs if p[0] == "DEFERRAL_UNDECLARED"]
+
+    def claim(self, item, owner="none", why="no req of this task asks for it"):
+        return {"item": item, "owner": owner, "why": why}
+
+    def test_another_tasks_work_is_no_deferral(self):
+        for text in ("There is no Events hub screen yet (Events/EventsScreen is a later task): Open() is the entry it calls.",
+                     "The avatar tap opens SCR_ACHIEVEMENTS (SCR_PROFILE not built yet).", "The hub is not wired yet, T057 does it."):
+            self.assertEqual(self.gates(text), [], text)
+
+    def test_missing_work_is_still_rejected(self):
+        for text in ("Swipe to close and the win haptic not built.", "Loading state not built.",
+                     "SCR_SHOP not wired yet.",                                        # T010 is done: nobody else builds it
+                     "The SplashScreen fade is not built yet.", "EventsScreenHelper is not wired yet."):
+            self.assertEqual(len(self.gates(text)), 1, text)
+        self.assertEqual(self.gates("Swipe to close not built.", partial=["R0000000a"]), [])  # the report declares it
+
+    def test_a_declared_item_covers_its_sentence_only(self):
+        c = self.claim("Combo bonus counter", why="outside this task's reqs")
+        self.assertEqual(self.gates("Combo 'bonus x1.5' counter was not built.", [c]), [])
+        left = self.gates("Combo 'bonus x1.5' counter was not built. Swipe to close not built.", [c])
+        self.assertEqual(len(left), 1)
+        self.assertNotIn("Combo", left[0])
+        self.assertEqual(self.gates("", [self.claim("Events hub screen", "T057", "its own task")]), [])
+
+    def test_own_work_cannot_be_declared_away(self):
+        for c, part in ((self.claim("weekly recalibration of price_per_item"), "`price_per_item` of [R9d7fa1b8]"),
+                        (self.claim("ticket refill", why="R0000000a comes later"), "[R0000000a]"),
+                        (self.claim("shop entry", "T010"), "T010 is done"),
+                        (self.claim("x", "T054"), "not another task"), (self.claim("x", "T999"), "not another task"),
+                        (self.claim("hub", owner=""), "`owner`"), ("just text", "`owner`")):
+            got = self.gates("", [c])
+            self.assertEqual(len(got), 1, c)
+            self.assertIn(part, got[0])
+
+    def test_asked_once_then_left_to_conformance(self):
+        text = "Swipe to close not built."
+        self.assertEqual(self.gates(text, asked=True), [])
+        rep = {t: ("built", "A.cs:1", "") for t in self.task["covers"]}
+        doubt = cs.deferral_doubts(self.repo, self.task, cs.load_tasks(self.repo), {"notes": text}, rep, self.led)
+        self.assertIn("Swipe to close", doubt)
+        q = dict(self.led["reqs"]["R0000000a"], kind="rule", file="GDD/a.md", field="f", pos=1, priority="core", weight=1,
+                 source="entry", entry="x", status="built", p20_cause=f'the session that built it wrote: "{doubt}"')
+        q["class"] = L.BUILD
+        shutil.copytree(SCRIPTS.parent / "skills" / "campaign-simple", self.root / ".claude" / "skills" / "campaign-simple")
+        prompt = cs.build_conform_prompt(self.repo, cs.DEFAULTS, [q], "incremental", self.root / "o.json", self.led, [], None)
+        self.assertIn("Swipe to close", prompt)
+
+    def test_odd_results_never_crash(self):
+        for bad in (None, "x", 3, [None, 3, {}, {"item": None}]):
+            self.assertIsInstance(cs.scope_claims({"out_of_scope": bad}), list)
+        rep = {"R0000000a": ("built", "A.cs:1", "")}
+        task = dict(self.task, mockup={"spec": "missing.json"})
+        self.assertEqual(cs.deferral_check(self.repo, task, [], {"notes": None}, rep, None), ([], []))
 
 
 class DecideLedger(Tmp):
@@ -982,7 +1148,7 @@ class Report(Tmp):
 FAKE = r'''
 import json, os, re, sys
 from pathlib import Path
-prompt = sys.stdin.read()
+prompt = sys.stdin.buffer.read().decode("utf-8")  # the controller writes UTF-8 (Windows: not the locale)
 root = Path.cwd()
 scn_path = Path(os.environ["FAKE_SCENARIO"])
 scn = json.loads(scn_path.read_text(encoding="utf-8"))
@@ -1149,7 +1315,8 @@ class EndToEnd(unittest.TestCase):
         write_gdd(self.root, [e], bible="# Bible\n\n## 2. Wall\n\n- Claim 0: the wall regains 10 hp per second "
                                         "while the prep timer runs\n")
         shutil.rmtree(self.root / "GDD" / "data")
-        (self.root / ".gitignore").write_text("logs/\n", encoding="utf-8")
+        # what a real project ignores (DefaultSetup/.gitignore): logs + the bytecode campaign-simple.py leaves on import
+        (self.root / ".gitignore").write_text("logs/\n/.claude/scripts/__pycache__/\n", encoding="utf-8")
         self.fake = self.tmp / "fake.py"
         self.fake.write_text(FAKE, encoding="utf-8")
         self.scn = self.tmp / "scenario.json"
@@ -1266,8 +1433,21 @@ class EndToEndRecovery(EndToEnd):
         self.assertIn("RETRY", h)
         self.assertEqual(L.outcome(self.ledger())[0], L.OUTCOME_DONE)
 
+    def test_a_task_that_never_works_ends_as_an_owner_item_not_stuck(self):
+        self.scn.write_text(json.dumps({"exec_block_always": True}), encoding="utf-8")
+        (self.root / "owner-notes.txt").write_text("mine", encoding="utf-8")
+        self.run_cs("run")
+        h = self.history()
+        for kind in ("PARKED", "HEAL", "SUPERSEDED", "SET_ASIDE", "DONE"):
+            self.assertIn(kind, h)
+        self.assertEqual(L.outcome(self.ledger())[0], L.OUTCOME_OWNER)
+        self.assertEqual(git(self.root, "status", "--porcelain").stdout.strip(), "?? owner-notes.txt")
+
     def test_parked_task_keeps_files_dirty_before_it(self):
         self.scn.write_text(json.dumps({"exec_block_always": True}), encoding="utf-8")
+        cfg_path = self.root / ".claude" / "project" / "campaign-simple.json"
+        cfg_path.write_text(json.dumps(dict(json.loads(cfg_path.read_text(encoding="utf-8")), heal={"enabled": False})),
+                            encoding="utf-8")
         (self.root / "owner-notes.txt").write_text("mine", encoding="utf-8")
         self.run_cs("run", expect=3)
         self.assertTrue((self.root / "owner-notes.txt").exists())
@@ -1465,7 +1645,7 @@ class EzgController(Tmp):
         self.assertEqual(cs.BASE_TEMPLATES, ("screen_template",))
         for name in ("plan.md", "execute.md", "conform.md", "mockup.md"):
             body = (SCRIPTS.parent / "skills" / "campaign-simple" / "prompts" / name).read_text(encoding="utf-8")
-            for bad in ("bf-img", "image-generation", "FeatureTemplate", "PackageTemplate", "EnumBase.Scenes",
+            for bad in ("image-generation", "FeatureTemplate", "PackageTemplate", "EnumBase.Scenes",
                         "CampaignSimple: T", "1080×1920", "hub §8"):
                 self.assertNotIn(bad, body, name)
 

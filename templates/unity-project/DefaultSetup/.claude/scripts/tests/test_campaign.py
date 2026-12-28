@@ -20,7 +20,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 SCRIPTS = REPO / ".claude" / "scripts"
@@ -34,6 +35,9 @@ def load_campaign():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+campaign = load_campaign()
 
 
 def temp_repo(test) -> Path:
@@ -242,6 +246,7 @@ class UsageLimitTests(unittest.TestCase):
                            ('{"type":"result","result":"You\'ve hit your weekly limit \u00b7 resets Dec 9, 3am"}', "usage"),
                            ('{"type":"result","result":"You\'ve hit your limit \u00b7 resets 7pm"}', "usage"),
                            ('{"type":"result","result":"You\'ve hit your session limit - resets 7:40pm"}', "usage"),
+                           ('{"terminal_reason":"api_error","api_error":"usage_limit_reached","result":"x"}', "usage"),
                            ('{"type":"result","terminal_reason":"api_error","result":"Connection closed mid-response"}', "transient"),
                            ('{"type":"result","result":"API Error: Overloaded"}', "transient"),
                            ('{"type":"result","result":"the test hit your breakpoint; the limit is 5"}', "unknown")):
@@ -264,6 +269,112 @@ class UsageLimitTests(unittest.TestCase):
                               ("Session limit reached", True), ("Connection closed mid-response", False)):
                 r = subprocess.run(["bash", "-c", 'printf %s "$1" | grep -Eiq "$2"', "_", text, pattern])
                 self.assertEqual(r.returncode == 0, hit, text)
+
+
+class UsageWait(unittest.TestCase):
+    """Controller.wait_for_usage: a closed limit is looked at every usageProbeMinutes (a run slept 12 h past it)."""
+
+    def wait(self, delay, probes=(), minutes=30, stop_at=None, clock_jump=0):
+        probes, naps, events, models = list(probes), [], [], []
+        clock = [1_000_000.0]
+        with tempfile.TemporaryDirectory() as d:
+            class Ctl:
+                cfg = {"usageProbeMinutes": minutes}
+                usage_probe_step = campaign.Controller.usage_probe_step
+
+                def sleep(self, s, *_):
+                    naps.append(int(s))
+                    clock[0] += s + clock_jump
+                    return stop_at is None or len(naps) < stop_at
+
+                def run_claude_once(self, prompt, model, effort, label, *_):
+                    models.append((model, effort, label))
+                    run = campaign.ClaudeRun(Path(d) / "probe.jsonl")
+                    run.log.write_text("x", encoding="utf-8")
+                    kind = probes.pop(0) if probes else "closed"
+                    if kind == "stopped":
+                        run.stopped = True
+                    elif kind == "open":
+                        run.result = {"subtype": "success", "result": "OK"}
+                    else:
+                        text = "Overloaded" if kind == "blip" else "You've hit your usage limit"
+                        run.result = {"subtype": "error_during_execution", "is_error": True, "result": text}
+                        run.result_line = json.dumps(run.result)
+                        run.reset_at = clock[0] + kind if isinstance(kind, int) else 0
+                    return run
+
+                def event(self, kind, msg, *_):
+                    events.append(kind)
+            with mock.patch.object(campaign, "now", lambda: clock[0]):
+                ok = campaign.Controller.wait_for_usage(Ctl(), delay, "opus")
+            self.assertEqual(list(Path(d).iterdir()), [])  # a probe leaves no session log behind
+        return ok, naps, events, models
+
+    def test_goes_on_as_soon_as_the_limit_opens(self):
+        ok, naps, events, models = self.wait(43200, ["closed", "blip", "open"])
+        self.assertEqual((ok, naps, events), (True, [1800] * 3, ["LIMIT_OPEN"]))
+        self.assertEqual(models[0], ("opus", "low", "usage-probe"))
+
+    def test_waits_to_the_reset_while_it_stays_closed(self):
+        self.assertEqual(self.wait(4000)[:3], (True, [1800, 1800, 400], []))
+        self.assertEqual(self.wait(1500), (True, [1500], [], []))       # shorter than one step: no probe
+        self.assertEqual(self.wait(9000, minutes=0), (True, [9000], [], []))
+
+    def test_an_earlier_reset_in_the_answer_shortens_the_wait(self):
+        self.assertEqual(self.wait(43200, [600])[1], [1800, 720])       # 10 min + the 2 min slack
+
+    def test_a_stop_ends_it_and_a_sleeping_computer_does_not_stretch_it(self):
+        self.assertEqual(self.wait(9000, stop_at=2)[:2], (False, [1800, 1800]))
+        self.assertFalse(self.wait(9000, ["stopped"])[0])
+        self.assertEqual(self.wait(9000, clock_jump=8000)[1], [1800])
+
+
+class TerminalLaunch(unittest.TestCase):
+    """A Terminal.app started by the launcher keeps the caller's environment for every later window: a test's
+    fake claude, no waits and no notices must never reach it (a real run was lost to that)."""
+
+    def setUp(self):
+        self.calls = []
+        self.saved = (campaign.IS_MAC, campaign.shutil.which, campaign.subprocess.run, dict(os.environ))
+        campaign.IS_MAC = True
+        campaign.shutil.which = lambda name: "/usr/bin/" + name
+        campaign.subprocess.run = lambda args, **kw: (self.calls.append((args, kw)),
+                                                      subprocess.CompletedProcess(args, 0))[1]
+        for k in list(os.environ):
+            if k.startswith("CAMPAIGN_") or k == "FAKE_SCENARIO":
+                del os.environ[k]
+
+    def tearDown(self):
+        campaign.IS_MAC, campaign.shutil.which, campaign.subprocess.run, env = self.saved
+        os.environ.clear()
+        os.environ.update(env)
+
+    def test_never_from_a_process_with_test_overrides(self):
+        for key, value in (("CAMPAIGN_SIMPLE_CLAUDE_CMD", "[\"fake.py\"]"), ("CAMPAIGN_SLEEP_SCALE", "0"),
+                           ("CAMPAIGN_NO_NOTIFY", "1"), ("CAMPAIGN_NO_TERMINAL", "1")):
+            os.environ[key] = value
+            self.assertFalse(campaign.terminal_launch(Path("/p"), ["py", "run"]), key)
+            del os.environ[key]
+        self.assertEqual(self.calls, [])
+        os.environ["CAMPAIGN_SLEEP_SCALE"] = "1"
+        self.assertEqual(campaign.test_overrides(), [])
+
+    def test_scrubbed_environment_and_command(self):
+        os.environ["CAMPAIGN_STATE_DIR"] = "/x"   # not an override, still never handed on
+        # a macOS path on every host: Path("/p q") is "\p q" on Windows
+        self.assertTrue(campaign.terminal_launch(PurePosixPath("/p q"), ["py", "run"]))
+        (args, kw), = self.calls
+        self.assertEqual(args[:2], ["osascript", "-"])
+        self.assertFalse([k for k in kw["env"] if k.startswith("CAMPAIGN_")])
+        for k in campaign.SCRUB_ENV:
+            self.assertIn(f"-u {k} ", args[2])
+        self.assertTrue(args[2].startswith("cd '/p q' && env -u "), args[2])
+        self.assertTrue(args[2].endswith(" py run"), args[2])
+
+    def test_warning_names_the_overrides(self):
+        self.assertEqual(campaign.test_override_warning(), "")
+        os.environ["CAMPAIGN_SIMPLE_CLAUDE_CMD"] = "fake"
+        self.assertIn("CAMPAIGN_SIMPLE_CLAUDE_CMD", campaign.test_override_warning())
 
 
 class ConfigAndPromptTests(unittest.TestCase):
@@ -290,6 +401,7 @@ class ConfigAndPromptTests(unittest.TestCase):
         self.assertIn(".claude/scripts/planning-audit.py <batchTS> --coverage TechSpec/Game-Coverage.md "
                       "--owner-delegated", prompt)
         self.assertIn("CAMPAIGN_PLAN_RESULT:", prompt)
+        self.assertIn("keeps the `[POLISH]` criterion", prompt)
 
 
 if __name__ == "__main__":

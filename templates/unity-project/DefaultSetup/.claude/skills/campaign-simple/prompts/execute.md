@@ -41,6 +41,11 @@ checks the evidence in your session log and commits — you never commit.
   to look like one. The controller checks the saved prefab against the spec. Without a mockup: build from
   the goal, criteria and GDD requirements, `.claude/docs/ArtStyle.md` and the UI kit — still kit templates on
   a `screen_template` Variant, never raw look-alikes.
+- new-ui with a **Polish** block in TASK: the designer pass (Phase D) belongs to the build, an approved mockup
+  included — it fixes the layout, not the feel. Skipping or reverting it is allowed for the reasons that doc
+  gives; then say so in `notes` (`designer-pass: skipped (<reason>)`).
+- new-ui with a **Cheats [CHEAT]** block in TASK: build it as part of the screen (skill `feature-cheat`) — the
+  controller checks the `Cheat_<Name>` methods, the buttons that call them and the `CheatMenu` that holds them.
 - New art or audio only when the task asks. Art: rule `art-style`; draw it in code (Pillow, as skill
   `create-vfx` does) or reuse project sprites — never an AI image tool; anything that needs a painter or
   an image model → `need art: <what>` in `notes`. 3D model: rule `model-library` needs the `ezg-3d` MCP,
@@ -82,9 +87,16 @@ checks the evidence in your session log and commits — you never commit.
      its status is `succeeded` or `failed` (a `unity_testing_run_tests` answer that already says `succeeded`
      / `failed` is the finished run: no poll needed). Then the same with `{"mode": "PlayMode"}` (the boot smoke
      `CampaignBootSmokeTests` runs there). One run at a time.
+   - Never pin a stand-in that a later task replaces ("no model yet", an empty list, a "coming soon" button):
+     test what this task's reqs state, not what is still missing.
    - A failure → fix the CODE, compile (step 3), rerun both modes. A failing test of an earlier task
-     (`T0xx_*`) means your change broke what it built: fix your change, never that test — unless TASK
-     says this task updates it. Never edit or delete `CampaignBootSmokeTests.cs`; it catches exceptions
+     (`T0xx_*`) means your change broke what it built: fix your change, never that test. Two exceptions: TASK
+     says this task updates it, or **the text of one of this task's own `[R…]` reqs replaces exactly what the
+     test pins** (another value, or a stand-in this task swaps for the real thing). Then change only those
+     asserts (take out a test only when what it checks no longer exists; never delete the file, never
+     `[Ignore]` / `[Explicit]` / `Assert.Ignore`) and report it: `"updated_tests": {"T0xx": "[R…] <the GDD
+     text that sets the new value>"}`. That is not a reason to answer `blocked`.
+     Never edit or delete `CampaignBootSmokeTests.cs`; it catches exceptions
      from project code while the first scene boots. A test needs an assembly the test asmdefs lack →
      add the reference to `{{TESTS_DIR}}/<Mode>/CampaignTests.<Mode>.asmdef`.
    - Tests that already fail without your change (code you did not touch) → status `blocked`, reason
@@ -108,7 +120,7 @@ checks the evidence in your session log and commits — you never commit.
 Your final message ends with exactly one line (single-line JSON):
 
 ```
-CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "files": ["..."], "nochange": false, "notes": "", "requirements": {"R1a2b3c4d": {"state": "done", "evidence": "Assets/_Project/Features/X/XService.cs:42", "why": ""}}, "param_map": {}, "followups": []}
+CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "files": ["..."], "nochange": false, "notes": "", "requirements": {"R1a2b3c4d": {"state": "done", "evidence": "Assets/_Project/Features/X/XService.cs:42", "why": ""}}, "out_of_scope": [], "updated_tests": {}, "param_map": {}, "followups": []}
 ```
 
 - `status`: `done` · `blocked` (`reason` says why; `baseline` when the project does not compile
@@ -126,10 +138,18 @@ CAMPAIGN_SIMPLE_RESULT: {"status": "done", "reason": "", "summary": "...", "file
   this run can build for the req is built, and what is left needs a tool or a person no session here has — an
   image model, a 3D model, the localization sheet, a store id: `need` = one `need art|model|localize|owner|audio|sfx:
   <what>` line; the req becomes an owner item that waits for that follow-up and is NOT planned again — use it
-  instead of `partial` when a later session could do no better, never for work you can do). Never call work `done` that your summary
-  calls a placeholder, stub or "later": report it `partial` / `deferred` — the controller rejects a result
-  that defers work in its summary while every req says done, and a req reported done without a real
-  `path:line` counts as partial.
+  instead of `partial` when a later session could do no better, never for work you can do). Never call work `done`
+  that your summary calls a placeholder, stub or "later": report it `partial` / `deferred`. A req reported done
+  without a real `path:line` counts as partial.
+- `out_of_scope`: everything you noticed is not there and that NO req or criterion of this task
+  asks for: `{"item": "Events hub screen", "owner": "T057", "why": "its own new-ui task"}` (`owner`: the task id,
+  or `none`). The controller checks it against this task's reqs: your own work never goes
+  here. It rejects a summary / notes that say something is "not built / wired / for now / later" while every
+  req says done and `out_of_scope` does not name it.
+<!-- tests -->
+- `updated_tests`: `{}` unless step 4 made you change asserts of an earlier task; the reason starts with the
+  `[R…]` tag of THIS task whose text sets the new value.
+<!-- /tests -->
 - `param_map` (optional): `{"R…": "<the symbol / CSV column / asset field>"}` when a GDD param key is
   spelled differently in the code.
 - `followups` (optional): work only a human can finish (`need art: <what>`, `need owner: <a store id to

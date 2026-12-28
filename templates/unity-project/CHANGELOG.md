@@ -4,6 +4,59 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-28
+
+**Changed** — `/campaign-simple` 1.4.0: task kẹt tự xử lý, dùng lại mockup đã duyệt, cheat + polish nằm trong bản build
+- **Self-heal (`heal.*`)**: thiếu bằng chứng compile / test trong log thì controller tự compile + chạy cả bộ test qua bridge
+  Unity rồi mới kết luận; task park được chạy lại từ phần đã làm (tối đa `heal.maxRounds` = 2 lần), rồi lên kế hoạch lại; yêu
+  cầu partial 4 lần để riêng cho owner và run đi tiếp; nhiều task park liên tiếp → chờ 1–6 giờ giữa các lần thử. Gate không nới.
+  **Khác bản trước:** run không còn dừng `stuck` ở các ca này mà có thể kết thúc `DONE_WITH_OWNER_ITEMS` — phần "set aside"
+  trong `GDD-Coverage.md` là phần **chưa làm**. Giữ cách cũ: `config set heal.enabled=false`.
+- **Effort theo tier**: XS/S `medium`, M / L và mọi lần thử lại `high` (`execute.smallEffort` / `mediumEffort` / `largeEffort`;
+  file config còn `execute.effort` thì giá trị đó vẫn áp cho cả ba). Phiên conformance `medium → high`.
+- **Mockup có sẵn (`mockup.source=auto`)**: màn đã có mockup **được duyệt** trong `TechSpec/Mockups/<Feature>/<Screen>` được dùng
+  lại nguyên bản, không tốn phiên vẽ. Mockup chưa duyệt / bị sửa sau khi duyệt không bao giờ bị vẽ đè: `doctor` chỉ ra lệnh duyệt,
+  màn đó build không mockup cho tới khi duyệt.
+- **Cheat (`cheats.enabled`)**: planner chọn 0–5 cheat cho mỗi màn `new-ui`; gate `CHEAT_MISSING` kiểm method `Cheat_*`, nút gọi nó
+  và instance `CheatMenu` (thứ ẩn cheat khỏi người chơi). Tự tắt khi project không có feature GameCheat.
+- **Polish (`polish.enabled`)**: prompt build mang designer pass (Phase D) + mở màn không khựng (PolishRules §13). `POLISH_MISSING`
+  chỉ hỏi một lần mỗi task, không hỏi ở lần thử cuối, không làm park task.
+- **Cổng của GDD chỉ owner quyết** (`owner_gate`, ví dụ "chơi thử prototype rồi mới làm tiếp") → `waiting-owner`, không tốn phiên;
+  trả lời bằng `gate pass|reject --note "…"`.
+- `out_of_scope` / `updated_tests` trong kết quả phiên build: việc của task khác không còn bị tính là làm thiếu, test cũ pin giá trị
+  mà GDD của task này thay được sửa có lý do. Decision trong notes mỗi cái một id, không dùng lại id đã bị từ chối.
+
+**Added**
+- `campaign-simple.py watchdog install|status|remove` (macOS, launchd): dựng lại controller khi máy khởi động lại hoặc process chết;
+  không đụng run đã `stop`, đang `stuck` hay chờ owner. Không tự cài.
+- `usageProbeMinutes` (30, cả `/campaign`): lúc chờ usage limit, cứ 30 phút hỏi thử một lần xem limit đã mở sớm chưa.
+- Test `test_campaign_simple_controller.py`.
+
+**Fixed**
+- `unity-ram-guard.sh` trên macOS đo footprint (cột Memory của Activity Monitor) thay cho `ps rss`: rss bỏ sót trang đã nén, Editor
+  giữ 48 GB chỉ hiện 3 GB nên guard không bao giờ chạy. **Ngưỡng vẫn 10 GB** — máy Mac sẽ thấy guard restart Editor thường hơn;
+  nâng bằng `BACKLOG_UNITY_RAM_LIMIT_GB`. Linux và Windows không đổi.
+- **Mất việc của task**: park chỉ revert file đã lưu được vào ref (trước đây `git add` lỗi, ví dụ thiếu git-lfs, là mất trắng); ref
+  park chỉ chứa file của task, không kéo theo file dở dang của dev; một file biến mất trước lúc commit không còn làm task báo
+  `done` mà thiếu commit; scene tạm `InitTestScene*` của Test Runner không lọt vào commit; push treo sau commit không làm sập
+  controller; phiên conformance chỉ đọc không còn xoá commit / file dev sửa trong lúc nó chạy.
+- git hỏng vì máy (`index.lock`, đầy đĩa, git hook mất), lúc stage cho gate hay lúc commit, được thử lại, không tính vào số lần thử
+  của task.
+- Biến môi trường của test (`CAMPAIGN_*_CMD`, `CAMPAIGN_SLEEP_SCALE`…) không còn lọt vào cửa sổ Terminal mà launcher mở.
+- Lệnh shell chỉ nhắc tên file `.cs` (heredoc JSON, `git show`, `grep`) không còn bị tính là sửa code sau lần compile cuối.
+
+- `git pull` hay commit của dev trong lúc một phiên đang chạy không còn bị gộp vào commit của task.
+- Editor chết trong mọi phiên của cùng một task (code của task làm treo Editor) → tính lần thử rồi park, không restart mãi;
+  hai task liền nhau đều vậy → `stuck` (lỗi máy, không phải lỗi task).
+- `blocked: baseline`: controller tạm cất file của task, tự chạy cả bộ test rồi trả lại; chỉ nhận khi project thật sự đỏ mà không có
+  phần việc của task.
+
+**Project đang chạy:** nếu run 1.3.1 đang chạy thì `campaign-simple.py stop`, chờ nó dừng hẳn, `/update-ai`, **commit bản cập nhật**
+rồi mới `start` (phiên conformance của 1.3.1 trả mọi file đổi trong lúc nó chạy về HEAD, gồm cả `.claude/`). Ledger, task và config
+1.3.1 dùng tiếp được, run đang `stuck` chạy tiếp bằng `/campaign-simple`; việc đã park từ 1.3.1 không tự chép lại vì ref cũ lẫn file
+của dev: phiên sửa tự port từ ref. Cập nhật `campaign.py`, `campaign-simple.py`, `campaign_simple_ledger.py` và
+`skills/campaign-simple` cùng lúc.
+
 ## 2026-12-11
 
 **Changed** — Soát license base: bỏ shader trích xuất từ bản build, bỏ media demo của Facebook SDK, thêm `THIRD_PARTY_NOTICES.md`
@@ -66,7 +119,7 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 ## 2026-12-02
 
-**Changed** — Project mới nhẹ hơn ~425 MB (837 → ~412 MB file git track được, chưa tính `Library/`), làm giống template BF
+**Changed** — Project mới nhẹ hơn ~425 MB (837 → ~412 MB file git track được, chưa tính `Library/`)
 - **Firebase desktop (`Assets/Firebase/Plugins/x86_64`, 324 MB)** chỉ phục vụ Play mode trong Editor và build desktop,
   điện thoại không nạp. `build_unity_template.logic.sh` (`archive_firebase_desktop_plugins`, chạy ngay sau
   `apply_remove_paths`, trước lần mở Unity đầu tiên) nén nó thành `ThirdPartyArchive/FirebaseDesktop_x86_64.zip`

@@ -15,12 +15,13 @@
 # Limit: env BACKLOG_UNITY_RAM_LIMIT_GB, in GB (1 GB = 1024^3 bytes), decimals allowed ("12", "8.5", "8,5",
 # "12GB"). Unset or empty = 10. 0 = guard off. Anything else = a warning and 10.
 #
-# Measured: RESIDENT memory (ps rss) of the main Editor - the Unity binary without -batchmode whose
-# -projectPath is this repo (physical path, as restart-unity.sh resolves it) - plus the Editor's own processes
-# under it: every descendant whose executable lives in the Editor's install folder (this project's
-# AssetImportWorkers, shader compilers...). Anything else under it (an IDE, another project's Unity) is neither
-# counted nor walked into. ps has no portable private-bytes column; resident memory can only under-count (macOS
-# compresses idle pages), so this twin restarts later, never sooner, than the Windows one.
+# Measured: memory of the main Editor - the Unity binary without -batchmode whose -projectPath is this repo
+# (physical path, as restart-unity.sh resolves it) - plus the Editor's own processes under it: every descendant
+# whose executable lives in the Editor's install folder (this project's AssetImportWorkers, shader compilers...).
+# Anything else under it (an IDE, another project's Unity) is neither counted nor walked into.
+# macOS: physical footprint (top MEM = Activity Monitor "Memory": resident + compressed pages), the counterpart
+# of the Windows twin's private bytes. ps rss leaves the compressed pages out - an Editor holding 48 GB showed
+# 3 GB rss and was never restarted. Linux: ps rss (it can only under-count).
 #
 # restart-unity.sh kills every Unity process of this project and its children, so the guard does not restart when:
 #   - this script itself (the backlog loop) runs inside that process tree - the kill would take the loop down;
@@ -122,7 +123,7 @@ if [ "$CONFIG_ONLY" -eq 1 ]; then
   if [ "$LIMIT_OFF" -eq 1 ]; then
     say "off ($ENV_NAME=0) - the Editor is never restarted for its memory"
   else
-    say "limit $LIMIT_TEXT - before each task, restart this project's Unity Editor (/restart-unity) when its own processes hold at least that much resident memory"
+    say "limit $LIMIT_TEXT - before each task, restart this project's Unity Editor (/restart-unity) when its own processes hold at least that much memory"
   fi
   exit 0
 fi
@@ -265,7 +266,37 @@ CASE_INSENSITIVE=0
 # case-sensitively elsewhere only ever sees fewer Editors than it does, never more.
 [ "$OS" = "Darwin" ] && CASE_INSENSITIVE=1
 
-ps_table() { ps -axo pid=,ppid=,rss=,etime=,command= 2>/dev/null; }
+# macOS: the rss column is replaced by the process's physical footprint from top (max of the two), so
+# compressed pages count. top missing or unreadable = plain rss.
+FOOTPRINT_AWK='
+function kb_of(v,   u, x) {
+  sub(/[+-]+$/, "", v)
+  u = toupper(substr(v, length(v))); x = substr(v, 1, length(v) - 1) + 0
+  if (u == "B") return x / 1024
+  if (u == "K") return x
+  if (u == "M") return x * 1024
+  if (u == "G") return x * 1048576
+  if (u == "T") return x * 1073741824
+  return -1
+}
+part == 1 {  # not FNR == NR: an empty top answer would swallow the ps rows
+  if (!hdr) { if ($1 == "PID" && $2 == "MEM") hdr = 1; next }
+  if ($1 ~ /^[0-9]+$/ && NF >= 2) { k = kb_of($2); if (k >= 0) mem[$1 + 0] = k }
+  next
+}
+{
+  p = $1 + 0; kb = $3 + 0
+  if ((p in mem) && mem[p] > kb) kb = mem[p]
+  if (match($0, /^ *[0-9]+ +[0-9]+ +[0-9]+ +/)) printf "%s %s %.0f %s\n", $1, $2, kb, substr($0, RLENGTH + 1)
+  else print
+}'
+ps_table() {
+  if [ "$OS" = "Darwin" ]; then
+    awk "$FOOTPRINT_AWK" part=1 <(top -l 1 -s 0 -stats pid,mem 2>/dev/null) part=2 <(ps -axo pid=,ppid=,rss=,etime=,command= 2>/dev/null)
+  else
+    ps -axo pid=,ppid=,rss=,etime=,command= 2>/dev/null
+  fi
+}
 run_measure() {  # <mode> [<pids for mode=who>]
   ps_table | awk -v root="$REPO_ROOT" -v ci="$CASE_INSENSITIVE" -v self="$$" -v now="$(date +%s)" -v mode="$1" \
     -v want="${2:-}" "$MEASURE_AWK"
@@ -290,7 +321,7 @@ if [ -z "${MAINS:-}" ]; then
   exit 0
 fi
 TOTAL_KB="$(awk -v a="$EDITOR_KB" -v b="$CHILD_KB" 'BEGIN { printf "%.0f", a + b }')"
-USAGE="Unity Editor (pid $(printf '%s' "$MAINS" | sed 's/,/, /g')) holds $(kb_to_gb "$TOTAL_KB") GB resident memory (Editor $(kb_to_gb "$EDITOR_KB") GB + $CHILD_COUNT of its own child process(es) $(kb_to_gb "$CHILD_KB") GB); limit $LIMIT_TEXT"
+USAGE="Unity Editor (pid $(printf '%s' "$MAINS" | sed 's/,/, /g')) holds $(kb_to_gb "$TOTAL_KB") GB memory (Editor $(kb_to_gb "$EDITOR_KB") GB + $CHILD_COUNT of its own child process(es) $(kb_to_gb "$CHILD_KB") GB); limit $LIMIT_TEXT"
 if awk -v t="$TOTAL_KB" -v g="$LIMIT_GB" 'BEGIN { exit !(t < g * 1048576) }'; then
   say "$USAGE - OK, no restart"
   exit 0
