@@ -70,6 +70,26 @@ const ROLE_WORDS = [
 
 const ABBREVIATIONS = { pnl: "Panel", dlg: "Popup", pop: "Popup", pu: "Popup", lst: "List", scrl: "List", scr: "List", cnt: "Counter", prg: "Bar", prog: "Bar", tmr: "Timer", bdg: "Badge", ttl: "Title", tgl: "Toggle", sld: "Slider", ic: "Icon", img: null, lbl: null, txt: null, bg: null };
 
+// Màn người chơi ngồi xem (quy chuẩn 12.1): tên prefab / screen → kịch bản. Chỉ là gợi ý, không phải lỗi.
+const CEREMONY_WORDS = [
+  ["Mở rương", "UIMotionChestCeremony", /\b(chest|loot ?box|gift ?box|mystery ?box|ruong)\b/],
+  ["Gacha", "UIMotionGachaCeremony", /\b(gacha|summon|recruit|card ?draw|pack ?open(ing)?)\b/],
+  ["Lên cấp", "UIMotionLevelUpCeremony", /\b(level ?up|rank ?up|len ?cap)\b/],
+  ["Mở khoá", "UIMotionUnlockCeremony", /\b(unlock(ed)?|mo ?khoa)\b/],
+  ["Ghép, nâng cấp", "UIMotionMergeCeremony", /\b(merge|fusion|evolve|evolution|ascend|upgrade ?success)\b/],
+  ["Thắng, thua", "UIMotionResultCeremony", /\b(win|lose|victory|defeat|result|game ?over|(level|stage) ?(complete|clear|fail(ed)?))\b/],
+  ["Quà mỗi ngày", "UIMotionDailyCeremony", /\b(daily ?(reward|gift|bonus|login)|check ?in|attendance|login ?(reward|bonus))\b/],
+  ["Vòng quay", "UIMotionWheelCeremony", /\b(wheel|roulette|spin|vong ?quay)\b/],
+  ["Mua gói", "UIMotionPurchaseCeremony", /\b(purchase ?(success|complete|done|reward)|purchased|buy ?success)\b/],
+  ["Nhận thưởng", "UIMotionClaimCeremony", /\b(claim|(reward|resource)s? ?(popup|panel|screen|window|dialog|received?|get|obtain(ed)?)|items? ?(received?|obtain(ed)?)|(get|receive|obtain) ?(reward|item|resource)s?|congrat(s|ulations?)?|nhan ?(thuong|qua))\b/],
+];
+
+function ceremonyOf(name) {
+  const words = tokenize(name).join(" ");
+  const hit = CEREMONY_WORDS.find(([, , re]) => re.test(words));
+  return hit ? { situation: hit[0], component: hit[1] } : null;
+}
+
 function guessRoleFromName(className) {
   const tokens = tokenize(className);
   for (const [role, words] of ROLE_WORDS) {
@@ -176,6 +196,7 @@ export function survey(opts) {
     lists: { pools: [], spawnedPrefabTokens: [] },
     naming: {},
     folders: {},
+    ceremonies: { built: [], candidates: [] },
     traps: [],
     notes: [],
   };
@@ -383,6 +404,7 @@ export function survey(opts) {
     if (!third) folders.set(top, (folders.get(top) || 0) + 1);
     if (!third) for (const seg of new Set(r.split("/").slice(1, -1))) segmentCounts.set(seg, (segmentCounts.get(seg) || 0) + 1);
     const h = hierarchy(text);
+    let ceremony = null;
     for (const pi of h.prefabInstances) nestedCount.set(pi.sourceGuid, (nestedCount.get(pi.sourceGuid) || 0) + 1);
     for (const o of h.objects.values()) {
       const classes = [];
@@ -390,7 +412,8 @@ export function survey(opts) {
         if (c.classId !== CLASS.MonoBehaviour || !c.script) continue;
         const s = c.script.guid ? guidToScript.get(c.script.guid) : null;
         if (s) classes.push(s.name);
-        else if (c.script.guid) unknownDll.set(c.script.guid, (unknownDll.get(c.script.guid) || 0) + 1);
+        if (s && /^UIMotion\w+Ceremony$/.test(s.name)) ceremony = s.name;
+        if (!s && c.script.guid) unknownDll.set(c.script.guid, (unknownDll.get(c.script.guid) || 0) + 1);
         for (const g of c.guids) if (prefabByGuid.has(g)) spawnRefs.set(g, (spawnRefs.get(g) || 0) + 1);
       }
       if (third) continue;
@@ -413,6 +436,19 @@ export function survey(opts) {
       const hit = matchKeyword(o.name, keywordTable);
       if (hit) roleByKeyword.set(hit.role, (roleByKeyword.get(hit.role) || 0) + 1);
       else for (const t of new Set(tokens)) if (t.length >= 2 && !/^\d+$/.test(t)) unmatchedTokens.set(t, (unmatchedTokens.get(t) || 0) + 1);
+    }
+    // Màn diễn: đã có component, hoặc tên gợi ý mà là cả màn (gốc kéo giãn kín / tên màn), không phải ô trong list
+    if (third) continue;
+    const prefabName = path.posix.basename(r, ".prefab");
+    if (ceremony) out.ceremonies.built.push({ prefab: r, component: ceremony });
+    else {
+      const rootObject = [...h.objects.values()].find((o) => !o.parent);
+      const rootRect = rootObject?.rect;
+      const full = !!rootRect?.anchorMin && !!rootRect?.anchorMax && rootRect.anchorMin.x <= 0.001 && rootRect.anchorMin.y <= 0.001 && rootRect.anchorMax.x >= 0.999 && rootRect.anchorMax.y >= 0.999;
+      const words = tokenize(prefabName);
+      const screenName = words.some((t) => ["popup", "screen", "panel", "dialog", "window", "page", "canvas", "ui", "overlay"].includes(t));
+      const guess = (full || screenName) && (screenName || !words.some((t) => itemWords.includes(t))) ? ceremonyOf(prefabName) : null;
+      if (guess) out.ceremonies.candidates.push({ prefab: r, ...guess });
     }
   }
   // Scene: object UI (có RectTransform) — con trực tiếp của Canvas gốc tính như gốc screen.

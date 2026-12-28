@@ -17,6 +17,23 @@ namespace MyGame.Audio // TODO: namespace của project
         {
             // request.Key = key trong RoleMap hoặc "ui.<role>.<event>" (vd "ui.button.click"); request.Volume, request.Intensity
             // (0..1) dùng nếu audio manager nhận âm lượng.
+
+            // Màn diễn (rương, gacha, lên cấp…) bắn role None, key "ui.ceremony.<mốc>": xét trước khi rẽ theo role.
+            if (request.Key != null && request.Key.StartsWith("ui.ceremony."))
+            {
+                switch (request.Key)
+                {
+                    case "ui.ceremony.land": Play("TODO: vật nặng chạm sàn"); break;
+                    case "ui.ceremony.knock": Play("TODO: nắp giằng / khoá giằng"); break;
+                    case "ui.ceremony.burst": Play("TODO: bật tung"); break;
+                    case "ui.ceremony.reveal": Play("TODO: lộ món đồ (request.Intensity theo độ hiếm)"); break;
+                    case "ui.ceremony.tick": Play("TODO: kim gõ nan"); break;
+                    case "ui.ceremony.star": Play("TODO: sao đóng xuống"); break;
+                }
+
+                return;
+            }
+
             switch (request.Event)
             {
                 case UIMotionEvent.Click:

@@ -1,11 +1,15 @@
 # Quy chuẩn UI Motion
 
-Phiên bản 0.8 · 2026-12-25 · Khớp module `UIMotionDefaults.Version` = 0.8.2.
+Phiên bản 0.9 · 2026-12-28 · Khớp module `UIMotionDefaults.Version` = 0.9.1.
 Áp dụng cho UI uGUI trong Unity (prefab, scene), ghép tay hay sinh bằng tool; mọi cơ chế chạy phía Unity. Dùng được cho mọi
 project: quy chuẩn và module chỉ chứa luật chung, điều riêng của từng project nằm trong file riêng của project đó (mục 2.4).
 
 Người đọc: người ghép UI, tech art giữ 3 asset kiểm soát, dev. Mục nào có chữ **[DEV]** là việc của dev, còn lại thao tác
 trong Unity. Bắt đầu nhanh: `README.md`. Claude làm việc này qua skill `ui-motion` (folder `Skill~/ui-motion` của module).
+
+**Đổi so với 0.8** (màn diễn và VFX UI): màn người chơi ngồi xem (rương, gacha, lên cấp, mở khoá, ghép, kết quả, quà ngày, vòng
+quay, mua gói, nhận thưởng) có kịch bản sẵn, dựng khung bằng menu, tool tự bỏ qua, gate **M-14** soát ráp thiếu (mục 12); hiệu ứng hạt và ánh
+sáng cho UI hằng ngày, bật có chủ đích (mục 13).
 
 **Đổi so với 0.7** (rút từ một game đã dựng xong UI meta trên module): list cuộn tái dùng ô tự bỏ qua cả nhánh (mục 3.4);
 List chọn được thứ tự hiện — thứ tự con / lan từ tâm / thứ tự đọc (mục 4); CTA "thở" do module chạy, nhấn vẫn co (mục 4);
@@ -30,7 +34,8 @@ Lịch sử các bản trước: `CHANGELOG.md`.
 
 ## 0. Năm nguyên tắc gốc
 
-1. **Motion đi theo ROLE, không đi theo screen.** Một object là Button thì có motion của Button, ở screen nào cũng vậy.
+1. **Motion đi theo ROLE, không đi theo screen.** Một object là Button thì có motion của Button, ở screen nào cũng
+   vậy. Ngoại lệ duy nhất: màn người chơi ngồi xem (mở rương, gacha, lên cấp…) đi theo kịch bản, mục 12.
 2. **Có UI là có motion.** Tool gắn component, không phải người. Ba điểm gắn: Quét và gắn, lúc save prefab, lúc chạy game.
 3. **Một chỗ kiểm soát.** Ba asset Profile, RoleMap, Settings. Không mở từng screen để chỉnh cảm giác.
 4. **Không phá cái đang chạy.** Component tự có motion (screen controller, nút, list animator của project khai trong file luật
@@ -52,11 +57,12 @@ Lịch sử các bản trước: `CHANGELOG.md`.
 | Profile | Asset 5 trục cảm giác sinh ra mọi thời lượng, ease, biên độ. Profile mặc định: **Team**. |
 | Settings | Asset bật tắt cơ chế, phạm vi tự gắn, folder quét, gate, reduce motion, âm thanh. |
 | AutoBind | Lưới an toàn lúc chạy: tự gắn motion cho object chưa có (không lưu prefab). |
-| Gate | Rule M-1 … M-13 kiểm thiếu motion và pivot lệch. Chạy ở cửa sổ Kiểm tra, lúc build, CLI. |
+| Gate | Rule M-1 … M-14 kiểm thiếu motion, pivot lệch, màn diễn ráp thiếu. Chạy ở cửa sổ Kiểm tra, lúc build, CLI. |
 | Prefab hỏng | Prefab có script mất, script không còn class, prefab lồng / gốc variant mất. Unity không cho lưu nên tool không gắn được. |
 | Nợ | Vi phạm được chấp nhận có lý do, gate bỏ qua. |
 | File luật riêng | `ProjectSettings/UIMotionProject.json`: điều chỉ đúng cho một project (class tự có motion, keyword, folder quét, sink sfx). Mục 2.4. |
 | Ghi chú của project | `ProjectSettings/UIMotionProject.md`: audio manager, chỗ đóng screen, bẫy môi trường, quyết định của project. |
+| Màn diễn | Màn chạy theo kịch bản, một component (`UIMotionCeremony`) điều khiển mọi khối. Mục 12. |
 | Feedback hub | `UIMotionFeedback`: kênh sự kiện motion (show, press, click…) để sfx / haptic bám vào. |
 
 ---
@@ -276,7 +282,8 @@ chạy trên chính object đó lúc hiện / ẩn / bấm): ghi sai là object 
 | 28 | ScreenFx | shake / flash toàn màn | UIMotionScreenFx (gắn tay, gọi từ code / OnClick) |
 | 29 | InputField | ô nhập | UIMotionInputField |
 
-Chuỗi nhiều element (mở rương, lên cấp, mua thành công, báo lỗi) không phải role: `UIMotionRecipes`, gọi từ code **[DEV]**.
+Chuỗi nhiều element (mở rương, lên cấp, mua thành công, báo lỗi) không phải role. Cả một màn: **màn diễn**
+(mục 12). Khối nhỏ trong screen đang mở: `UIMotionRecipes`, gọi từ code **[DEV]**.
 Scene **Role Sandbox**, trang Bảng role, có một ô demo cho từng dòng bảng trên.
 
 ### 3.2 Thứ tự suy role
@@ -349,6 +356,7 @@ Role đúng chưa đủ: binder còn xét chỗ đứng của object. Các luậ
 | Backdrop chỉ gắn khi cha là screen / lớp phủ | Nền tối trang trí giữa screen không phải nền dim |
 | List chỉ gắn khi có ScrollRect / LayoutGroup và không nằm trong item | Tránh list lồng trong item |
 | **List cuộn tái dùng ô** (EnhancedScroller, LoopScrollRect, LoopListView2, LoopGridView, RecyclableScrollRect…; class riêng của project khai luật Component bật `skipChildren`): role None, không gắn List, bỏ qua cả nhánh dưới — class plugin quen thuộc nhận bằng code, không cần dòng RoleMap | Ô được dời sang dòng khác mỗi lần nạp / cuộn: List trên Content thấy con đổi chỗ nên trượt ô cũ sang chỗ mới (~0.5 s diễn lỗi mỗi lần mở bảng); motion gắn vào ô thì chạy lại trên dòng khác |
+| **Màn diễn** (`UIMotionCeremony`) và khối của nó (thẻ, dòng chỉ số, ô ngày, lớp hiệu ứng): role None, bỏ qua cả nhánh, kể cả khi gốc có role gắn tay; chỉ nút thật bên trong được gắn nhấn. Nhận bằng code, không cần dòng RoleMap | Kịch bản đặt vị trí, scale, alpha của khối mỗi khung: motion gắn thêm sẽ giành nhau |
 | Counter chờ 0,25 s sau khi bật; không gắn trong badge | Screen nạp số lúc mở không bị đếm từ 0; số trên chấm đỏ do Badge lo |
 | Icon chỉ gắn khi sprite trống trong prefab hoặc tên có avatar; **lúc chạy** (AutoBind) chỉ theo tên | Icon tĩnh vẽ sẵn không bao giờ đổi ảnh; lúc chạy sprite trống hay không tuỳ code đã điền chưa, mỗi lần chơi gắn một khác |
 | Popup / tooltip nhúng **lúc chạy** chỉ nhận theo nền dim riêng, không theo "đang tắt" | Đang tắt hay bật tuỳ lúc AutoBind quét |
@@ -477,6 +485,7 @@ thở alpha); thanh cuộn luôn hiện rõ; ScreenFx không loé (chống chói
   0.04 s chỉ kêu một lần.
 - **Project có audio manager** **[DEV]**: class implement `IUIMotionSfxSink` (constructor rỗng), chọn trong Settings; hoặc gán
   `UIMotionFeedback.Sink` lúc boot. Haptic / analytics: nghe `UIMotionFeedback.Emitted`.
+- Màn diễn bắn key riêng `ui.ceremony.<mốc>` (mục 12.3, luật 8).
 - Sfx riêng cho một object: danh sách Sfx riêng trên component đó, thắng RoleMap.
 - **Cẩn thận tiếng kép**: project mà code đã tự phát tiếng nút (vd component nút của project tự gọi audio manager) thì đừng
   gán clip trùng vai trò trong RoleMap, hoặc tắt tiếng cũ. Mẫu sink: `Docs/Samples/UIMotionSfxSink.cs.txt` (chép vào code
@@ -600,12 +609,13 @@ module trong project game): thêm cuối `UIRole`, một dòng RoleMap, một lu
 | M-5 | Toggle / Tab / Card / Dropdown có motion | có UIMotionToggle / UIMotionTabs (trên thanh tab) / UIMotionCard / UIMotionDropdown; tab lẻ là nút: UIMotionButton | có |
 | M-6 | Label số (ngoài list) có Counter | có UIMotionCounter | có |
 | M-7 | Sfx của role đã gán clip | mọi sự kiện sfx trong RoleMap có clip (khi dùng player kèm sẵn; có sink riêng thì bỏ qua) | không |
-| M-8 | Không loop trong item của list | không UIMotionPlayer pulse / float, UITextMotion / Title lặp, Spinner, Decoration, Icon loop, nút bật Thở lúc nghỉ dưới list | không |
+| M-8 | Không loop trong item của list | không UIMotionPlayer pulse / float, UITextMotion / Title lặp, Spinner, Decoration, Icon loop, nút bật Thở lúc nghỉ, `UIMotionFx` tự quét sáng dưới list (viền sáng thì được) | không |
 | M-9 | Role None có lý do | UIMotionRole = None có ghi lý do | không |
 | M-10 | Không object bấm được mà chưa rõ role | resolver ra được role | không |
 | M-11 | Ẩn đã route | lúc chạy: UIMotionPanel không bị SetActive(false) thẳng (Console) | không |
 | M-12 | Slider / badge / timer / icon / ô nhập / loading / scrollbar / tiêu đề / trang trí có motion | có component tương ứng (mục 3.1), chỉ trong phạm vi đang bật | có |
 | M-13 | Object co / nảy / xoay có pivot cân tâm (hoặc cạnh bám) | tâm `(0.5, 0.5)`, hoặc giữa cạnh đang bám khít mép thanh / khung cha (tab, dock); `Spinner` luôn `(0.5, 0.5)` (mục 3.5) | có |
+| M-14 | Màn diễn ráp đủ khối | có nền tối nhận chạm nằm dưới màn, đủ lớp hiệu ứng, đủ khối bắt buộc (mục 12.2), không component motion / Animator trên khối kịch bản điều khiển, nút không gắn thẳng lên `Actions` | không |
 
 Chỉ object nằm trong **phạm vi tự gắn** (mục 2.3) mới bị coi là thiếu. Vi phạm nằm trong **prefab hỏng** ghi thêm "prefab hỏng
 (…): sửa prefab trước" và không sửa bằng nút Gắn được. Sửa prefab, hoặc ghi nợ kèm lý do.
@@ -685,3 +695,207 @@ rule, lý do, người, ngày. Gate trừ nợ trước khi chấm. Nợ quá 30
 - [ ] Có kịch bản chung sống với code game: game đổi giá trị sau lúc gắn, game tween cùng target, tắt giữa chừng
 - [ ] Có mục trong CHANGELOG
 - [ ] Không thêm class / tên / số của một project cụ thể vào code hay bảng mặc định: thứ đó vào file luật riêng của project
+
+---
+
+## 12. Màn diễn theo kịch bản
+
+Có những màn người chơi **ngồi xem**: mở rương, gacha, lên cấp, kết quả trận. Motion theo role ở đây ra một loạt khối cùng nảy
+vào, không có chờ đợi, không có cao trào. Những màn này dùng **màn diễn** (`UIMotionCeremony`): một kịch bản có nhịp, một đồng
+hồ điều khiển mọi khối, hiệu ứng, tiếng.
+
+### 12.1 Chọn kịch bản
+
+Gặp một trong các tình huống dưới đây thì **lấy luôn kịch bản của dòng đó, không hỏi người dùng ý tưởng**. Nói một câu kịch bản
+đang dùng, dựng khung, quay GIF gửi duyệt.
+
+| Tình huống | Kịch bản | Component | Gọi |
+|---|---|---|---|
+| **Nhận thưởng**: nhận nhiệm vụ, thư, mốc, treo máy, đổi quà, kết quả gộp ("Chúc mừng nhận được") | Dải băng bung: vệt sáng xé ngang màn, mở thành dải băng **tràn hai mép**, vật trang trí và tiêu đề nhô khỏi mép băng, quà bật ra từng ô; chạm thì băng khép, tài nguyên bay về ví | `UIMotionClaimCeremony` | `Play(rewards, onClosed)`; `Leaving` + `SlotOf(i)` cho tài nguyên bay |
+| Mở rương, hộp quà, túi mù một món | Rương không giữ nổi: rơi vào, phồng và nắp bật hé rồi sập lại, khe nắp hé màu độ hiếm, khựng, bật tung, bóng đen món đồ bay lên rồi sáng mặt, tên đập xuống | `UIMotionChestCeremony` | `Play(reward, onClosed)` |
+| Gacha, quay thẻ, mở nhiều món | Thẻ úp chia ra lưới, lật từ thường tới hiếm, thẻ huyền thoại bay ra giữa màn diễn trọn rồi về chỗ | `UIMotionGachaCeremony` | `Play(rewards, onClosed)`; một món thì chỉ thẻ giữa màn |
+| Lên cấp người chơi, lên hạng, qua chương | Tràn thanh: thanh dâng đầy, số cũ bị ép nhỏ, sáng quét từ đáy lên đỉnh, số mới đập xuống | `UIMotionLevelUpCeremony` | `Play(from, to, fromProgress, toProgress, rewards, onClosed)` |
+| Mở khoá nhân vật, tính năng, khu vực | Bẻ khoá: khoá giằng từng cú, càng bật văng, món sáng mặt | `UIMotionUnlockCeremony` | `Play(item, onClosed)` |
+| Ghép, tiến hoá, nâng cấp đồ | Hút nhau: lùi lấy đà, lao vào tâm, biến trong ánh sáng, món mới hiện, chỉ số cũ sang mới | `UIMotionMergeCeremony` | `Play(sources, result, stats, onClosed)` |
+| Kết quả trận | Thắng: sao đóng từng cái, cái sau nặng hơn, điểm chạy, quà vào hàng. Thua: cùng thứ tự, tiêu đề sụp, lạnh và im | `UIMotionResultCeremony` | `Play(win, stars, score, rewards, onClosed)`; `score` âm = ẩn dòng điểm |
+| Quà mỗi ngày, điểm danh, thẻ tháng | Đóng dấu hôm nay: chỉ ô hôm nay nhô lên, quà bật ra rồi về, dấu đập xuống, ô mai sáng nhẹ | `UIMotionDailyCeremony` | `Play(days, today, onClosed)`; `today` đếm từ 0 |
+| Vòng quay may mắn | Lấy đà ngược, quay, chậm dần, kim gõ từng nan, nan trúng sáng, quà bay ra | `UIMotionWheelCeremony` | `Play(slices, index, onClosed)` |
+| Mua gói thành công | Giao tận tay: gói rơi và mở ngay, món bay ra, món quý nhất cuối, dấu Đã nhận | `UIMotionPurchaseCeremony` | `Play(packName, items, onClosed)` |
+
+Ranh giới với hai cách khác:
+
+- **Nhận thưởng không làm thành popup hộp.** Không khung nền bo góc giữa màn, không header, không nút X, không cú phóng to của role
+  Popup. Người chơi chỉ cần đọc "được gì" trong một giây rồi chơi tiếp: dải băng tràn ngang, màn đang chơi vẫn thấy mờ phía sau, chạm
+  đâu cũng đóng. Gate M-14 báo khi băng bị thu lại thành hộp.
+- **Popup thật** thì theo role (Panel + List + `UIMotionFlyTo`): có việc phải chọn hoặc đọc kỹ (chọn 1 trong 3 quà, xem thư, xác nhận).
+- **Một, hai tài nguyên lặt vặt** ngay trên màn đang mở (nhặt xu, thu hoạch): không mở màn nào, `UIMotionFlyTo` bay thẳng về ví.
+- **`UIMotionRecipes`** (mở rương, lên cấp, mua thành công kiểu một dòng): chỉ cho khối nhỏ nằm trong một screen đang mở, hoặc
+  project chưa có art cho cả màn. Đã dựng cả một màn thì dùng màn diễn.
+
+### 12.2 Dựng
+
+1. Đã có popup cũ cho màn này: dựng khung mới làm gốc riêng, chuyển hình và chữ sang rồi **bỏ hẳn khối cũ** (nền tối, rương, tên),
+   không để hai nền tối. Popup kế thừa class tự phóng to lúc mở thì ghi đè cho màn này chỉ bật object, không thì cú phóng to chạy
+   chồng lên màn diễn.
+2. Chọn Canvas hoặc screen phủ kín màn, menu **GameObject/UI Motion/Màn diễn/…**. Khung ra đủ khối, đúng thứ tự vẽ, đã nối
+   field. Từ code editor: `UIMotionCeremonyScaffold.Create(UIMotionCeremonyKind.Gacha, parent, art)`; `art` map tên hình ra
+   sprite, gán font, gắn component vùng an toàn của project.
+3. Thay hình và chữ bằng đồ của game. Giữ thứ tự con, giữ khối `Visual`; bỏ khối không dùng thì để trống field đó (gate M-14 nói
+   khối nào bắt buộc). Khối `SafeArea` gắn component vùng an toàn của project; nền tối và hiệu ứng vẫn tràn màn.
+4. Tạo **UI Motion/Ceremony Config** nếu muốn đổi nhịp, màu độ hiếm, prefab hiệu ứng, tiếng; gán vào field Config. Trống thì chạy
+   số mặc định. Một game một config.
+5. Tắt object. `Play` tự bật, đóng thì tự tắt (field **Hide On Close**; tắt field này thì game phải tự ẩn màn, không thì nền tối
+   chặn hết cú chạm).
+6. **[DEV]** Gọi:
+
+```csharp
+inventory.Add(reward); save.Flush();                       // cộng và lưu TRƯỚC, màn diễn chỉ để xem
+chestCeremony.Play(new UIMotionReward(icon, "Tên món", UIMotionTier.Legendary, true, 1), () => OpenNextScreen());
+```
+
+Khung mỗi màn (con theo thứ tự vẽ). Mọi màn đều có: `Dim` (nền tối, nhận chạm), `FxBack`, … , `FxFront`, `SafeArea/Hint`.
+
+| Màn | Khối riêng | Bắt buộc |
+|---|---|---|
+| Nhận thưởng | `Board` (neo ngang kín màn, cao tự tính theo số hàng) gồm `Crest` (sau băng), `Band` (`Foot` dải tối dưới băng, `Bg`, `Pattern`), `FxSlots`, `Slots` (ô vuông, kịch bản tự xếp và căn giữa), `Title` (neo mép trên), `Hint` (trên `Foot`) | Board, Band, Title, ô quà |
+| Rương | `Shadow`; `Chest` (tâm xoay ở đáy) gồm `LidOpen`, `Interior`, `FxInside`, `Body`, `LidClosed`, `Seam`; `Item`; `NewBadge`; `Name` | Chest, hai nắp, Seam, Item |
+| Gacha | `DealFrom`; `Cards` (thẻ, mỗi thẻ `Visual` gồm `Back`, `Face`); `HeroDim`; `FxHero`; `HeroCard`; `Name`; `SafeArea/BtnSkip` | HeroCard; từ hai lượt: thẻ lưới, DealFrom, BtnSkip |
+| Lên cấp | `Emblem` gồm `Core` (Mask, chứa `FxInside`), `Frame`, `Number`; `ExpBar`; `Title`; `Rewards` | Emblem, Number |
+| Mở khoá | `Item`; `Seam`; `Lock` gồm `Shackle` (tâm xoay ở chân trái), `Body`; `NewBadge`; `Name` | Item, Lock, Body, Shackle, Seam |
+| Ghép | `Sources` (thẻ, kịch bản tự xếp vòng); `Result`; `Name`; `Stat1…` | Sources, Result |
+| Kết quả | `Stars` (ô trống trước, sao sáng sau); `TitleWin`; `TitleLose`; `Score`; `Rewards`; `SafeArea/Actions` | hai tiêu đề |
+| Quà ngày | `Panel` chứa các ô (`Visual` gồm nền, `Content`, `Ring`, `Stamp`); `Hero` | ô, Hero |
+| Vòng quay | `Board` gồm `Wheel` (nan 0 ở đỉnh, đếm theo chiều kim đồng hồ), `Shade`, `Hub`, `Pointer`; `HeroDim`; `FxHero`; `Hero`; `Name` | Wheel, icon từng nan, Hero |
+| Mua gói | `Package` (tâm xoay ở đáy) gồm `Inside`, `Mouth`, `Body`, `Lid`, `Receipt`; `Items`; `Name` | Package, Mouth, Items |
+
+Hình cần có (cỡ theo canvas 1080, xuất gấp đôi nếu cần nét). Các lớp cùng một vật xuất **cùng khung, cùng cỡ** để chồng khít:
+
+| Màn | Hình | Cỡ khung |
+|---|---|---|
+| Nhận thưởng | `claim_band` (9 mảnh theo chiều dọc, kéo ngang), `claim_pattern` (hoạ tiết lặp, mép trong suốt), `claim_crest` (linh vật, rương…), `cell`, `cell_ring` | băng 64 × 240, viền 48; ô lặp 160 × 160; trang trí 340 × 398, 140 đáy bị băng che; ô quà 184 × 184 |
+| Rương | `chest_body`, `chest_lid` (nắp đóng), `chest_lid_open` (nắp mở), `chest_interior` (lòng rương); `shadow` | 640 × 640, bản lề nắp ở 53 % chiều cao tính từ đáy; bóng 660 × 120 |
+| Gacha, thẻ thưởng | `card_back`, `card_frame` (trắng xám, nhuộm theo độ hiếm), `card_inner` | thẻ lưới 232 × 323, thẻ lớn 560 × 779, một bộ hình dùng chung |
+| Lên cấp | `level_core` (cũng là mặt nạ), `level_frame`; `bar_bg`, `bar_fill`; `ribbon` | 560 × 560; thanh 744 × 72; dải 860 × 210 |
+| Mở khoá | `lock_body`, `lock_shackle` | 364 × 448 |
+| Kết quả | `star_slot`, `star_full`; `ribbon`, `ribbon_gray`; `panel` | sao 280 × 280 |
+| Quà ngày | `popup`, `cell`, `cell_ring`, `tick` | 9 mảnh; dấu 120 × 120 |
+| Vòng quay | `wheel_disc`, `wheel_rim`, `wheel_shade`, `wheel_hub`, `wheel_pointer` | 940 × 940, tâm 200, kim 138 × 184 |
+| Mua gói | `pack_body`, `pack_inside`, `pack_lid`, `stamp` | 600 × 525, dấu 420 × 170 |
+
+- Game có hơn ba bậc độ hiếm thì gộp: các bậc hay ra → Thường, bậc giữa → Hiếm, bậc cao nhất → Huyền thoại. Màu đổi trong config.
+- Nhận thưởng: tối đa 5 ô một hàng, 1–3 món thì ô to hơn, khung sẵn 10 ô. Hơn 10 loại thì gộp loại trùng, còn dư thì dùng gacha hoặc
+  popup có cuộn. Băng tươi, ô quà có viền đậm để không chìm. Muốn có nút xác nhận hoặc nhân đôi thì thêm khối `Actions` (nút gọi
+  `Leave()`), lúc đó chạm nền không đóng nữa.
+- Rương ra nhiều món: rương diễn món quý nhất, `onClosed` mở màn nhận thưởng liệt kê đủ món. Muốn xem từng món thì dùng gacha
+  nhiều lượt với chỗ chia thẻ đặt ở miệng rương.
+
+### 12.3 Luật
+
+1. **Kết quả có trước, màn diễn chỉ kể lại.** Game quay, cộng, lưu xong mới gọi `Play`. `onClosed` chỉ để chuyển màn: màn bị tắt
+   giữa chừng thì `onClosed` không chạy, phần thưởng để ở đó là mất. Không dàn cảnh "suýt trúng".
+2. **Luôn bỏ qua được.** Chạm một lần tới cao trào (món sáng mặt, sao cuối, vòng dừng), chạm lần nữa tới cảnh cuối, cảnh cuối
+   chạm là đóng; màn có khối `Actions` (kết quả) thì đóng bằng nút. Bỏ qua không được làm mất thông tin: cảnh cuối phải đủ món, đủ số. Nhận thưởng, quà ngày, mua gói: chạm một lần tới cảnh
+   cuối. Gacha nhiều lượt: chạm = món kế, nút Bỏ qua = thẻ huyền thoại kế.
+3. **Hiếm hơn thì chờ lâu hơn, sáng hơn.** Đồ thường đi thẳng, đồ hiếm mới có nhịp giằng và hé màu: chính nhịp thêm đó báo trước là
+   đồ quý. Món quý nhất luôn ra cuối.
+4. **Màn gặp nhiều thì nhẹ.** Thứ tự lượng hiệu ứng (Fx Amount trong config), không màn nào được vượt màn đứng sau nó:
+
+   | Nhận thưởng | Quà ngày | Mua gói | Ghép, lên cấp | Vòng quay | Mở khoá | Kết quả | Rương, gacha huyền thoại |
+   |---|---|---|---|---|---|---|---|
+   | 0.3 | 0.35 | 0.5 | 0.6 | 0.7 | 0.8 | 0.85 | 1 |
+
+5. **Thua không nổ.** Không loé, không pháo giấy, không rung; sáng lạnh, ít, chậm. Nút chơi lại lên ngay.
+6. **Một khối, một chủ.** Kịch bản đặt vị trí, scale, alpha của các khối mỗi khung. Không gắn Panel, List, Counter, Animator hay
+   tween lên khối đó. Gate M-14 bắt component; tween viết trong code thì gate không thấy, phải tự soát. Tool và AutoBind tự bỏ qua cả nhánh màn diễn, chỉ gắn phản hồi nhấn cho nút thật; không cần
+   `UIMotionRole`. Nút cuối màn nằm trong khối `Actions`, không gắn thẳng Button lên `Actions`.
+7. **Tên và nút đứng yên sau khi hiện.** Không cho chữ thở, trôi, xoay tia sau tiêu đề hay sau món đồ.
+8. **Tiếng theo mốc**: mỗi mốc bắn key `ui.ceremony.<mốc>` (`land`, `charge`, `knock`, `hint`, `burst`, `reveal`, `name`, `stamp`,
+   `settle`, `flip`, `tick`, `star`, `count`, `item`) qua `UIMotionFeedback`. Có sink riêng thì map key; dùng player kèm sẵn thì
+   gán clip ở mục Tiếng theo mốc của config. Sự kiện mang role None: sink rẽ theo role phải xét key này trước. Mốc bị bỏ qua thì
+   không kêu.
+9. **Giảm chuyển động**: bỏ hết phần chờ. Rương, mở khoá, vòng quay vào thẳng lúc lộ quà; màn khác vào thẳng cảnh cuối. Không loé,
+   không rung, không prefab hạt.
+
+### 12.4 Màn chưa có trong bảng
+
+Màn khác cần diễn (nhận danh hiệu, tổng kết mùa, mở bản đồ mới…): **tự viết kịch bản theo năm nhịp**, đề xuất một bản kèm lý do,
+không đưa ba bản cho người dùng chọn.
+
+| Nhịp | Phần thời gian | Làm gì | Câu phải trả lời được |
+|---|---|---|---|
+| Vào | 15 % | vật chính vào chỗ, nền tối, thứ khác lùi lại | Mắt nhìn vào đâu? |
+| Nén | 25–45 % | lực tích lại ở **chính vật chính**: phồng, run, bị giữ lại; hé một phần đáp án (màu độ hiếm, bóng đen) | Cái gì đang muốn bung ra? |
+| Bùng | 10 % | khựng một nhịp rồi bật, loé ngắn, hạt toả từ đúng chỗ bật | Lực thoát ra ở đâu? |
+| Lộ | 20 % | thứ người chơi chờ hiện rõ, tên đập xuống | Được cái gì? |
+| Nghỉ | còn lại | mọi thứ đứng yên, chỉ sáng nhẹ; quà phụ, nút, lời nhắc chạm | Làm gì tiếp? |
+
+- Lấy hình ảnh lực từ **đúng việc đang xảy ra**: rương thì nắp không giữ nổi, khoá thì giằng, thanh thì tràn. Không dùng lại một
+  kiểu nổ cho mọi màn.
+- Tổng dài: nhận thưởng ≤ 1,2 s; gặp mỗi ngày hoặc lặp nhiều ≤ 2 s; hiếm gặp ≤ 4 s; vòng quay 5 s; gacha mười lượt tới 9 s
+  vì mỗi món là một nhịp riêng, chạm đi nhanh được.
+- Nhịp ra (tuỳ chọn): ghi đè `OutroSeconds`, đọc `LeaveProgress` trong `Evaluate`. Đóng bằng `Leave()` thì diễn nhịp ra, `Close()` thì
+  đóng ngay.
+- Dựng: class con của `UIMotionCeremony`, viết `Evaluate(t)` là hàm của thời điểm (không tween, không coroutine, không cộng dồn
+  theo khung), `NextStop` trả điểm dừng khi chạm, `CollectProblems` khai khối bắt buộc. Mẫu ngắn nhất: `UIMotionUnlockCeremony`.
+- Test tối thiểu: bỏ qua ra đúng hình như chạy hết; đóng giữa chừng trả tư thế nghỉ; giảm chuyển động đứng yên; ngân sách hình.
+
+---
+
+## 13. VFX trên UI
+
+### 13.1 Bật chỗ nào
+
+Hiệu ứng hạt và ánh sáng **tắt hết theo mặc định**, bật có chủ đích. Tool không tự gắn.
+
+| Muốn | Dùng |
+|---|---|
+| Nút chính mời bấm | `UIMotionFx` trên nút: **Tự quét sáng** 3 s, **Burst On Click** |
+| Ô đồ đang trang bị, thẻ đang chọn | `UIMotionFx` → `SetGlow(true)`: viền sáng thở rất nhẹ |
+| Vừa nâng cấp, vừa đổi đồ tại chỗ | `UIMotionFx` → `Rise()` / `Burst()` |
+| Coin, gem bay về ví | `UIMotionFlyTo` bật **Glitter**: vệt sáng theo đồng, loé ở ví |
+| Thanh kinh nghiệm, năng lượng đang chạy | `UIMotionSlider` bật **Tip Spark**: tia ở đầu thanh lúc chạy |
+| Cả một màn diễn | mục 12 |
+
+### 13.2 Luật
+
+1. **Một màn chỉ một khối tự quét sáng**, là nút chính. Không trong item của list (gate M-8). Viền sáng thì được: ô đang trang bị
+   nằm trong lưới là đúng chỗ.
+2. **Hiệu ứng đi theo sự kiện**: bấm, nhận, đầy, lên cấp. Không có sự kiện thì không có hạt, trừ quét sáng nút chính và viền sáng.
+3. **Màu lấy từ chính khối hoặc phần thưởng**, sáng hơn một bậc. Không đem một màu vàng cho mọi thứ.
+4. **Không che chữ và số.** Hạt đi ra ngoài khối; loé chỉ có trong màn diễn, tắt hẳn trong 0,3 s trước khi tên hiện.
+5. **Không tia xoay sau tiêu đề, món đồ.** Sáng toả đứng yên hoặc đập một nhịp rồi tắt.
+6. **Thứ tự lớp**: nền tối, hiệu ứng sau, vật chính, tên và số, hiệu ứng trước, nút và lời nhắc.
+7. **Giảm chuyển động**: chỉ còn viền sáng đứng yên.
+
+### 13.3 Ngân sách
+
+- Hiệu ứng của module vẽ bằng `UIMotionFxCanvas`: một lớp = một mesh, một atlas, một draw call, không ParticleSystem, không cấp phát
+  sau khung đầu. Lớp không có gì để vẽ thì không tốn draw call.
+- Mỗi màn thường ≤ 140 hình cùng lúc, màn diễn huyền thoại ≤ 220. Đọc `QuadCount` để soát.
+- Hiệu ứng phủ rộng (sáng toả, loé) tối đa hai lớp chồng nhau: máy yếu tốn ở diện tích vẽ, không ở số hạt.
+
+### 13.4 Thay bằng prefab hiệu ứng của game
+
+Config của màn diễn có bảng **prefab hiệu ứng**: chỗ × từ độ hiếm nào. Có prefab thì thay phần module vẽ ở chỗ đó, không thì giữ
+nguyên. Chỗ nào từng màn đọc:
+
+| Màn | Dust | Charge | Leak | Burst | Rays | Sparkle | Confetti |
+|---|---|---|---|---|---|---|---|
+| Rương | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Gacha (thẻ giữa màn) | | ✔ | | ✔ | ✔ | ✔ | ✔ |
+| Lên cấp | | | | ✔ | | ✔ | |
+| Mở khoá | | | | ✔ | ✔ | ✔ | ✔ |
+| Ghép | | | | ✔ | | ✔ | |
+| Kết quả (thắng) | | | | | | ✔ | ✔ khi đủ sao |
+| Quà ngày | | | | ✔ | | | |
+| Vòng quay | | | | ✔ | ✔ | ✔ | |
+| Mua gói | ✔ | | | ✔ | | ✔ | |
+| Nhận thưởng | | | | ✔ | | ✔ | ✔ |
+
+- Prefab phải vẽ được trong Canvas (UIParticle, Image, shader UI): ParticleSystem trần không hiện trên canvas Overlay. Làm prefab
+  theo quy chuẩn VFX của team nếu project có; module này chỉ bật tắt nó đúng nhịp.
+- Prefab được sinh một lần lúc `Play`, bật khi tới nhịp, tắt khi hết nhịp hoặc đóng màn. Đặt chạy lại từ đầu khi bật
+  (Play On Awake), không tự huỷ.
+- Giảm chuyển động thì module không bật prefab.
+- Gốc prefab đặt vào tâm khối của nhịp đó; thiết kế theo canvas 1080.
+- Pháo giấy chỉ chạy ở độ hiếm bật cờ Confetti trong config, kể cả khi đã gán prefab.

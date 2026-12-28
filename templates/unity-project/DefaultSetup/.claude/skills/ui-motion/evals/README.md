@@ -1,6 +1,6 @@
 # Evals của skill ui-motion
 
-11 câu thử chạy trên project Unity GIẢ `FixtureGame` do `scripts/tests/make_fixture.mjs` dựng (class PopupBase, ClickScale,
+12 câu thử chạy trên project Unity GIẢ `FixtureGame` do `scripts/tests/make_fixture.mjs` dựng (class PopupBase, ClickScale,
 ListStagger, TapArea, NewBadge, UIManager, AudioHub…). Không câu nào dùng dữ liệu của project thật; câu 11 và grader
 `khong_dung_project_khac` bắt lỗi trả lời bằng trí nhớ về project khác.
 

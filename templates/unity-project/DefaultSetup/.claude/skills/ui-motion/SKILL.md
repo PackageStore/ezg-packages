@@ -1,6 +1,6 @@
 ---
 name: ui-motion
-description: Motion, sfx và feedback cho UI Unity (uGUI) theo role bằng module UI Motion (UIMotion) và quy chuẩn đi kèm module, dùng cho bất kỳ project nào. Dùng khi làm, hỏi hoặc duyệt motion / sfx / feedback của screen, popup, nút, list, toggle, tab, card, dropdown, slider, sheet, toast, tooltip, counter, badge, timer, thanh HP; role UIRole, Profile và theme (Casual / Funny / Serious, cảm giác cả game), RoleMap, Settings, jump in / out, đóng screen, SetActiveAnimated, gate M-1 … M-13, nợ gate; khảo sát project để sinh luật riêng (UIMotionProject.json), đưa module vào project chưa có hoặc nâng bản cũ, quét và gắn motion cho prefab, kể cả khi user không nhắc tới quy chuẩn. English triggers: "add UI motion", "button press feedback", "popup open / close animation", "UI juice", "UI sfx", "retrofit UI motion into an old project". Không dùng cho animation nhân vật, quái, prop trong thế giới game.
+description: "Motion, VFX UI, sfx và màn diễn theo kịch bản cho UI Unity (uGUI) bằng module UI Motion và quy chuẩn đi kèm, dùng cho mọi project. Dùng khi làm, hỏi, duyệt motion / hiệu ứng / sfx của screen, popup, nút, list, toggle, tab, card, slider, sheet, toast, tooltip, counter, badge, timer; màn cần diễn như mở rương, gacha, lên cấp, mở khoá, ghép / nâng cấp, thắng / thua, quà mỗi ngày, vòng quay, mua gói, nhận thưởng (tự đề xuất kịch bản, không hỏi ý tưởng); quét sáng nút, viền sáng, coin bay; UIRole, Profile, theme Casual / Funny / Serious, RoleMap, Settings, đóng screen, gate M-1 … M-14; khảo sát project, đưa module vào hoặc nâng bản, quét và gắn prefab, kể cả khi user không nhắc quy chuẩn. Triggers: 'add UI motion', 'button feedback', 'popup animation', 'UI juice', 'UI VFX', 'chest opening', 'gacha reveal', 'level up screen', 'victory screen', 'retrofit UI motion'. Không dùng cho animation nhân vật, quái, VFX trong thế giới game."
 argument-hint: [việc cần làm] [prefab / screen]
 ---
 
@@ -81,6 +81,11 @@ In: Unity, module UI Motion (đường dẫn, bản), quy chuẩn, asset của p
   tween tay cho từng screen khi module đã có role / component cho việc đó.
 - **Không sửa folder module trong project game**: module thay nguyên folder khi nâng bản, sửa tay là mất. Cần module làm
   khác thì sửa ở nguồn module (repo phát triển module), tăng bản, rồi cài lại.
+- **Màn người chơi ngồi xem** (mở rương, gacha, lên cấp, mở khoá, ghép, kết quả trận, quà ngày, vòng quay, mua gói, nhận
+  thưởng, và màn tương tự): làm theo `reference/ceremony.md`. Tự chọn một kịch bản trong quy chuẩn 12.1 (không có thì viết theo năm nhịp ở 12.4), nói một
+  câu, dựng, gửi GIF. **Không hỏi người dùng ý tưởng, không đưa nhiều phương án để họ chọn.**
+- Hiệu ứng ánh sáng / hạt trên UI thường (nút chính quét sáng, viền ô đang trang bị, tia khi nhận, coin có vệt sáng): quy chuẩn mục
+  13; bật có chủ đích, một màn một khối tự quét sáng, không trong item của list.
 - Game art khối / pixel muốn popup / screen hiện có viền vỡ ô vuông thay vì chỉ mờ dần: component tuỳ chọn `UIMotionPixelEdge`
   trên khung (quy chuẩn mục 4, đoạn "Viền ô vuông"). Cell theo lưới art của chính game, Edge theo lời user; ghi khung nào có và
   hai số đó vào `UIMotionProject.md`, không ghi vào skill / module.
@@ -110,6 +115,7 @@ In: Unity, module UI Motion (đường dẫn, bản), quy chuẩn, asset của p
 
 ## 5. Kiểm trước khi trả lời xong
 
+- Màn diễn: chạy hết bảng kiểm mục 5 của `reference/ceremony.md`.
 - Gắn / sửa motion cho prefab, screen: soát rule gate liên quan; chạy được thì chạy gate (Tools/UI Motion/Kiểm tra (gate),
   hoặc batch `UIMotionLint.RunCli` / `UIMotionBatch.ScanReportBatch` trên bản chép — `reference/unity-batch.md`).
 - Quay GIF để duyệt motion trong Editor: tween chạy theo giờ thật, cách quay cho đúng nhịp — `reference/unity-batch.md`, mục

@@ -14,7 +14,7 @@ export function runSelftest(ctx) {
   const bare = makeFixture(path.join(dir, "bare"), null);
   const s0 = survey({ root: bare });
   check("không module → module = null", s0.module === null);
-  check("đếm prefab UI của project (bỏ ThirdParty và pack có Readme)", s0.counts.ownUiPrefabs === 6 && s0.counts.uiPrefabs === 8, `${s0.counts.ownUiPrefabs}/${s0.counts.uiPrefabs}`);
+  check("đếm prefab UI của project (bỏ ThirdParty và pack có Readme)", s0.counts.ownUiPrefabs === 7 && s0.counts.uiPrefabs === 9, `${s0.counts.ownUiPrefabs}/${s0.counts.uiPrefabs}`);
   check("nhận pack mua về qua Readme", (s0.folders.packRoots || []).includes("Assets/VendorKit/UIKit"), JSON.stringify(s0.folders.packRoots));
   check("nhận DOTween từ DLL + Modules", s0.packages.dotween === true && s0.packages.dotweenModules === true && !s0.traps.some((t) => /dotween/.test(t.kind)));
   const own = Object.fromEntries(s0.candidates.ownMotion.map((c) => [c.shortName, c]));
@@ -30,6 +30,7 @@ export function runSelftest(ctx) {
   check("tiếng kép: ClickScale tự phát tiếng", s0.audio.doubleSoundRisk.some((d) => /ClickScale/.test(d.file)));
   check("UI manager có stack", s0.screens.managers.some((m) => /UIManager/.test(m.file)), JSON.stringify(s0.screens.managers));
   check("đếm SetActive(false) (UIManager ×2, PopupBase ×1)", s0.screens.setActiveFalseTotal === 3, String(s0.screens.setActiveFalseTotal));
+  check("màn nên diễn: ChestOpenPopup, không lẫn RewardView / ShopPopup", s0.ceremonies.candidates.length === 1 && s0.ceremonies.candidates[0].component === "UIMotionChestCeremony" && /ChestOpenPopup/.test(s0.ceremonies.candidates[0].prefab), JSON.stringify(s0.ceremonies));
   check("bẫy FPS", s0.traps.some((t) => t.kind === "fps-cap"));
   check("prefab item *View được spawn → gợi ý từ view", s0.lists.itemPrefabWords.suggestAdd.some((x) => x.word === "view"), JSON.stringify(s0.lists.itemPrefabWords));
   check("prefab khuôn lồng 2 lần → gợi ý template (đã có)", !s0.lists.templatePrefabWords.suggestAdd.some((x) => x.word === "template"));

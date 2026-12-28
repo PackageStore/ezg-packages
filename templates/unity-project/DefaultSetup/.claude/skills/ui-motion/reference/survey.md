@@ -65,6 +65,12 @@ biết project hay tắt thẳng tới đâu.
 - "Từ hay gặp chưa khớp keyword": thói quen đặt tên của project. Viết tắt nhận ra được (pnl, dlg, tmr…) được đề xuất; từ khác
   chỉ để tham khảo, đừng thêm keyword cho tên đồ vật của game.
 
+## Màn diễn
+
+Đoán theo tên prefab cả màn (gốc kéo giãn kín, hoặc tên có popup / screen / panel…): chest, gacha, level up, unlock, merge, win /
+lose / result, daily reward, wheel, purchase success… mà chưa gắn component màn diễn của module. Chỉ là gợi ý: mở prefab xem có
+đúng là màn người chơi ngồi xem không (ShopPopup bán rương thì không phải). Cách làm: `reference/ceremony.md`.
+
 ## Bẫy môi trường
 
 - `fps-cap`: game đặt `Application.targetFrameRate` → test Play mode chờ `Time.frameCount` đổi, không tin một lần yield null.

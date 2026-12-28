@@ -27,6 +27,8 @@ Mọi component của module bắn sự kiện qua `UIMotionFeedback` (quy chu�
 
    Key dạng `ui.<role>.<event>` (chữ thường) có trong `request.Key`: audio manager nhận key chuỗi thì truyền thẳng key, hoặc
    ghi Key riêng trên dòng RoleMap.
+   **Màn diễn** (quy chuẩn 12) bắn role `None` với key `ui.ceremony.<mốc>`: sink rẽ theo role phải xét key này trước (mẫu đã có).
+   Tối thiểu map `land`, `knock`, `burst`, `reveal`; vòng quay thêm `tick`, kết quả trận thêm `star`.
 4. Chọn class: Settings > Sink sfx, hoặc `"settings": { "sfxSinkType": "<namespace>.<Class>" }` trong
    `UIMotionProject.json` rồi áp luật riêng. Có sink riêng thì gate M-7 (clip trong RoleMap) bỏ qua.
 5. Haptic / analytics: nghe `UIMotionFeedback.Emitted`, không cần sink.

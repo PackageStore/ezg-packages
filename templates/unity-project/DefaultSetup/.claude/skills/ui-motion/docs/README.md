@@ -69,6 +69,15 @@ Có trong project phát triển module: **Tools/UI Motion/Dựng scene Role Sand
 
 Lúc chạy, `UIMotionAutoBind` tự gắn cho screen nào chưa được quét (không lưu vào prefab) — lưới an toàn.
 
+## Màn diễn: rương, gacha, lên cấp, kết quả…
+
+Chọn Canvas, menu **GameObject/UI Motion/Màn diễn/…** (mở rương, gacha, lên cấp, mở khoá, ghép, thắng thua, quà mỗi ngày, vòng
+quay, mua gói, nhận thưởng). Khung ra đủ khối, đã nối field: thay hình và chữ, tắt object, dev gọi `Play(…)`. Kịch bản, chỗ dừng khi chạm,
+khối bắt buộc: quy chuẩn mục 12. Đổi nhịp, màu độ hiếm, prefab hiệu ứng, tiếng: asset **UI Motion/Ceremony Config**. Thiếu khối
+thì gate M-14 báo.
+
+Hiệu ứng cho UI hằng ngày (nút chính quét sáng, viền ô đang trang bị, coin có vệt sáng, thanh có tia): quy chuẩn mục 13.
+
 ## Ba việc tay, không cần chuyên môn
 
 | Tình huống | Làm gì |
@@ -88,7 +97,9 @@ UIMotionFeedback.Sink = new MyAudioSink();                             // audio 
 
 UIMotionScreenFx.Main.Hit();                                           // rung + loé đỏ toàn màn
 coinTarget.GetComponent<UIMotionFlyTo>().FlyFrom(chestRect);           // coin bay về đích, OnArrive mỗi đồng
-UIMotionRecipes.OpenChest(chest, rewards, coinFly);                    // rung → bung → item pop → coin bay
+chestCeremony.Play(reward, onClosed);                                  // cả màn mở rương theo kịch bản (cộng thưởng TRƯỚC)
+UIMotionRecipes.OpenChest(chest, rewards, coinFly);                    // khối rương nhỏ trong screen đang mở
+fx.Shine(); fx.Burst(); fx.SetGlow(true);                              // UIMotionFx: quét sáng, tia bung, viền sáng
 inputField.GetComponent<UIMotionInputField>().ShowError();             // nhập sai: rung + đỏ
 navBar.GetComponent<UIMotionTabs>().Select(i);                         // game đổi tab: indicator trượt tới tab i
 ```

@@ -2,6 +2,43 @@
 
 Phiên bản ghi ở `UIMotionDefaults.Version`, hiện trên Inspector của UIMotionSettings.
 
+## 0.9.1 — 2026-12-28
+
+Màn nhận thưởng. Trước đây quy chuẩn xếp nó vào popup thường nên lần nào dựng cũng ra một hộp giữa màn.
+
+**Nâng từ 0.9.0**: chép đè folder module. Màn diễn đã dựng không đổi hình.
+
+- **`UIMotionClaimCeremony`** (menu Màn diễn/Nhận thưởng): dải băng tràn hai mép đè lên màn đang chơi, tiêu đề và vật trang trí nhô
+  khỏi mép băng, quà bật từng ô, xong trong khoảng một giây; tự chia hàng và căn giữa theo số món.
+- Màn diễn có **nhịp ra**: `Leave()` (chạm cảnh cuối, nút cuối màn), sự kiện `Leaving` để tài nguyên bay về ví từ `SlotOf(i)`.
+  `Close()` vẫn đóng ngay. Màn không khai `OutroSeconds` thì hai hàm như nhau.
+- Quy chuẩn 12.1: nhận thưởng không làm thành popup hộp; ranh giới với popup thật và với tài nguyên lặt vặt. Gate M-14 báo khi băng
+  không tràn hai mép.
+
+## 0.9.0 — 2026-12-28
+
+Màn diễn theo kịch bản và VFX UI. Motion theo role lo tốt nút, popup, list, nhưng các màn người chơi ngồi xem (rương, gacha, lên
+cấp…) mỗi lần đều phải nghĩ kịch bản từ đầu, và module gần như chỉ có chuyển động, thiếu ánh sáng và hạt.
+
+**Nâng từ 0.8.2**: chép đè folder module. Không cần cập nhật RoleMap. Màn đang chạy không đổi: mọi hiệu ứng mới tắt mặc định, gate
+M-14 chỉ xét object có component màn diễn.
+
+- **Chín màn diễn** (`Ceremony/`): `UIMotionChestCeremony`, `UIMotionGachaCeremony`, `UIMotionLevelUpCeremony`,
+  `UIMotionUnlockCeremony`, `UIMotionMergeCeremony`, `UIMotionResultCeremony`, `UIMotionDailyCeremony`, `UIMotionWheelCeremony`,
+  `UIMotionPurchaseCeremony`. Hình là hàm của thời điểm: chạm để bỏ qua luôn ra đúng cảnh, đóng giữa chừng trả tư thế nghỉ, giảm
+  chuyển động đứng ở cảnh cuối. Số nhịp, màu độ hiếm, prefab hiệu ứng, tiếng theo mốc nằm trong `UIMotionCeremonyConfig`.
+- **Dựng khung bằng menu** GameObject/UI Motion/Màn diễn, hoặc `UIMotionCeremonyScaffold.Create`: đủ khối, đúng thứ tự vẽ, đã nối.
+- **`UIMotionFxCanvas`**: hạt và ánh sáng UI vẽ bằng một mesh, một atlas, một draw call mỗi lớp; không ParticleSystem.
+- **`UIMotionFx`** cho khối UI thường: quét sáng, tia bung, vệt đi lên, viền sáng. `UIMotionFlyTo` thêm **Glitter**,
+  `UIMotionSlider` thêm **Tip Spark**.
+- Tool, AutoBind, gate bỏ qua cả nhánh màn diễn (`IUIMotionScripted`, nhận bằng code nên RoleMap cũ vẫn đúng), chỉ gắn nhấn cho
+  nút thật bên trong.
+- Gate mới **M-14** (màn diễn ráp thiếu khối, người chơi kẹt, motion khác giành khối); M-8 tính cả `UIMotionFx` tự quét sáng.
+- Mẫu sink có nhánh cho key màn diễn.
+- Quy chuẩn mục 12 (kịch bản, cách dựng, năm nhịp cho màn chưa có) và mục 13 (VFX UI). Skill `ui-motion`: `reference/ceremony.md`,
+  khảo sát liệt kê màn nên diễn mà chưa có màn diễn.
+- Test EditMode `UIMotionCeremonyTests`, `UIMotionCeremonyScaffoldTests`.
+
 ## 0.8.2 — 2026-12-25
 
 Pivot khi co / nảy / xoay (`M-13`). Screen ghép tay hoặc sinh bằng code hay đặt `pivot` góc `(0, 1)`, `(0, 0)` hoặc cạnh trái

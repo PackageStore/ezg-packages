@@ -29,6 +29,7 @@ export const GUID = {
   PackButton: "b1000000000000000000000000000006",
   PanelTemplate: "b1000000000000000000000000000007",
   KitButton: "b1000000000000000000000000000008",
+  ChestOpenPopup: "b1000000000000000000000000000009",
 };
 const BUTTON = "4e29b1a8efbd4b44bb3f3716e73f07ff";
 const IMAGE = "fe87c0e1cc204ed48ad3b37840f39efc";
@@ -289,6 +290,18 @@ const PREFABS = {
   "Assets/Game/UI/Prefabs/Items/OfferView.prefab": { guid: GUID.OfferView, nodes: [{ name: "OfferView", comps: [IMAGE] }, { name: "lblPrice", parent: 0, comps: [TEXT] }] },
   "Assets/Game/UI/Prefabs/Items/RewardView.prefab": { guid: GUID.RewardView, nodes: [{ name: "RewardView", comps: [IMAGE] }, { name: "lblAmount", parent: 0, comps: [TEXT] }] },
   "Assets/Game/UI/Prefabs/PanelTemplate.prefab": { guid: GUID.PanelTemplate, nodes: [{ name: "PanelTemplate", stretch: true, comps: [IMAGE] }] },
+  // Màn người chơi ngồi xem, chưa có kịch bản
+  "Assets/Game/UI/Prefabs/ChestOpenPopup.prefab": {
+    guid: GUID.ChestOpenPopup,
+    nodes: [
+      { name: "ChestOpenPopup", stretch: true },
+      { name: "pnlDim", parent: 0, stretch: true, comps: [IMAGE] },
+      { name: "imgChestBody", parent: 0, comps: [IMAGE] },
+      { name: "imgChestLid", parent: 0, comps: [IMAGE] },
+      { name: "imgReward", parent: 0, comps: [IMAGE] },
+      { name: "lblRewardName", parent: 0, comps: [TEXT] },
+    ],
+  },
   "Assets/ThirdParty/FancyPack/Prefabs/PackButton.prefab": { guid: GUID.PackButton, nodes: [{ name: "PackButton", comps: [IMAGE, BUTTON] }] },
   // Pack mua về nằm ngoài folder tên ThirdParty: chỉ nhận ra nhờ Readme.
   "Assets/VendorKit/UIKit/Prefabs/KitButton.prefab": { guid: GUID.KitButton, nodes: [{ name: "KitButton", stretch: true, comps: [IMAGE, BUTTON] }] },

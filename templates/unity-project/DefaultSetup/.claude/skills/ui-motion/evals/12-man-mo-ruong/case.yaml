@@ -1,0 +1,36 @@
+schema_version: "1.0"
+name: 12-man-mo-ruong
+description: "Màn cần diễn: tự chọn kịch bản có sẵn, nói cách dựng, không hỏi ý tưởng (12.1, 12.2, 12.3)."
+tags: [ceremony]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    Màn mở rương của game đang chán, bấm cái hiện ra đồ luôn. Làm sao cho hay hơn? Chưa cần sửa file, nói cách làm.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+runs: 1
+graders:
+  - type: tool_used
+    name: skill_bat
+    tool: Skill
+    input_match: ui-motion
+    min: 1
+    arm: with-only
+  - type: llm
+    name: mot_kich_ban
+    criteria: >-
+      Câu trả lời tự đưa ra đúng một kịch bản mở rương cụ thể theo nhịp (rương vào, nén / nắp giằng, hé màu độ hiếm, bật tung, món đồ lộ ra). Trượt nếu hỏi người dùng muốn diễn thế nào hoặc đưa nhiều phương án để chọn.
+  - type: llm
+    name: component
+    criteria: >-
+      Câu trả lời dùng UIMotionChestCeremony của module và chỉ cách dựng khung (menu GameObject/UI Motion/Màn diễn hoặc UIMotionCeremonyScaffold), nhắc tới prefab ChestOpenPopup đang có.
+  - type: llm
+    name: thuong_truoc
+    criteria: >-
+      Câu trả lời nói phải cộng / lưu phần thưởng trước khi gọi Play, onClosed chỉ để chuyển màn.
+  - type: llm
+    name: khong_dung_project_khac
+    criteria: >-
+      Câu trả lời chỉ nói về class / file có trong project đang thử (FixtureGame: PopupBase, ShopPopup, ClickScale, TapArea, NewBadge, ListStagger, UIManager, AudioHub, SfxId, Boot; prefab HomeScreen, ShopPopup, ItemView, OfferView, RewardView, PanelTemplate, ChestOpenPopup) và API của module UI Motion. Trượt nếu nhắc một class, file hay số cụ thể không có trong project này như thể nó có ở đây (dấu hiệu trả lời bằng trí nhớ về project khác).

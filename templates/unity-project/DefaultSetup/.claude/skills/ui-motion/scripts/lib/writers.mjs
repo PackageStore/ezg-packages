@@ -112,6 +112,10 @@ export function surveyReport(s) {
   L.push(`Từ hay gặp chưa khớp keyword nào: ${s.naming.topUnmatchedTokens.map((t) => `${t.token} ×${t.count}`).join(", ")}.`, "");
   if (s.naming.abbreviationSuggestions.length) L.push(`Viết tắt có vẻ là role: ${s.naming.abbreviationSuggestions.map((a) => `${a.word} → ${a.role} (${a.objects} object)`).join(", ")}.`, "");
 
+  L.push("## Màn diễn", "");
+  if (s.ceremonies.built.length) L.push(`Đã có: ${s.ceremonies.built.map((c) => `${code(c.prefab)} (${c.component})`).join(", ")}.`, "");
+  L.push(table(["Prefab", "Tình huống (đoán theo tên)", "Màn diễn"], s.ceremonies.candidates.map((c) => [code(c.prefab), c.situation, code(c.component)])), "");
+
   L.push("## Bẫy môi trường", "");
   if (!s.traps.length) L.push("_(không thấy)_");
   for (const t of s.traps) L.push(`- **${t.kind}**: ${t.detail}`);
@@ -191,6 +195,10 @@ export function projectNotes(s, rules, today) {
   L.push("", "## Mở / đóng screen", "");
   if (s.screens.managers.length) L.push(`UI manager (ứng viên): ${s.screens.managers.slice(0, 3).map((m) => `${code(m.file)} (${m.methods.join(", ")})`).join("; ")} — chỗ đổi sang \`UIMotion.SetActiveAnimated\`.`);
   L.push(`\`SetActive(false)\` trong code project: ${s.screens.setActiveFalseTotal} chỗ (nhiều nhất: ${s.screens.setActiveFalseFiles.slice(0, 4).map((f) => `${code(f.file)} ×${f.count}`).join(", ") || "—"}).`);
+  L.push("", "## Màn diễn", "");
+  if (s.ceremonies.built.length) L.push(`Đã có: ${s.ceremonies.built.map((c) => `${code(c.prefab)} (${c.component})`).join(", ")}.`, "");
+  if (s.ceremonies.candidates.length) L.push("Màn người chơi ngồi xem, chưa có kịch bản (đoán theo tên; quy chuẩn 12.1):", "", ...s.ceremonies.candidates.map((c) => `- ${code(c.prefab)} → ${c.situation}, ${code(c.component)}`));
+  else if (!s.ceremonies.built.length) L.push("_(chưa thấy)_");
   L.push("", "## Bẫy môi trường", "");
   if (!s.traps.length) L.push("_(chưa thấy)_");
   for (const t of s.traps) L.push(`- ${t.detail}`);
@@ -209,6 +217,7 @@ export function summary(s) {
   const high = s.candidates.ownMotion.filter((c) => c.confidence === "cao" && !c.coveredByParent).length;
   L.push(`Ứng viên: ${s.candidates.ownMotion.length} class tự có motion (${high} độ tin cao), ${s.candidates.clickable.length} class bấm được, ${s.candidates.badge.length} badge; audio manager: ${s.audio.managers[0]?.type || "không thấy"}`);
   if (s.projectFiles.newCandidates?.length) L.push(`Mới so với file luật: ${s.projectFiles.newCandidates.join(", ")}`);
+  if (s.ceremonies.candidates.length) L.push(`Màn nên diễn theo kịch bản mà chưa có: ${s.ceremonies.candidates.map((c) => `${c.prefab.split("/").pop()} (${c.situation})`).join(", ")}`);
   if (s.traps.length) L.push(`Bẫy: ${s.traps.map((t) => t.kind).join(", ")}`);
   return L.join("\n");
 }
