@@ -2,6 +2,16 @@
 
 Phiên bản ghi ở `UIMotionDefaults.Version`, hiện trên Inspector của UIMotionSettings.
 
+## 0.9.2 — 2026-12-28
+
+Khung nhận thưởng theo thang chữ chung.
+
+**Nâng từ 0.9.1**: chép đè folder module. Màn nhận thưởng đã dựng bằng 0.9.1 giữ cỡ chữ cũ; muốn dải tối tự ẩn khi có nút thì gán
+`Board/Band/Foot` vào ô **Foot** của component.
+
+- Khung `UIMotionClaimCeremony` dựng bằng menu: tiêu đề 80 (trước 96), lời nhắc 40 (trước 44).
+- Màn có khối `Actions` thì dải tối dưới băng tự ẩn, không để lại một dải trống.
+
 ## 0.9.1 — 2026-12-28
 
 Màn nhận thưởng. Trước đây quy chuẩn xếp nó vào popup thường nên lần nào dựng cũng ra một hộp giữa màn.

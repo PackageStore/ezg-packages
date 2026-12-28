@@ -1,6 +1,6 @@
 # Quy chuẩn UI Motion
 
-Phiên bản 0.9 · 2026-12-28 · Khớp module `UIMotionDefaults.Version` = 0.9.1.
+Phiên bản 0.9 · 2026-12-28 · Khớp module `UIMotionDefaults.Version` = 0.9.2.
 Áp dụng cho UI uGUI trong Unity (prefab, scene), ghép tay hay sinh bằng tool; mọi cơ chế chạy phía Unity. Dùng được cho mọi
 project: quy chuẩn và module chỉ chứa luật chung, điều riêng của từng project nằm trong file riêng của project đó (mục 2.4).
 
@@ -784,8 +784,8 @@ Hình cần có (cỡ theo canvas 1080, xuất gấp đôi nếu cần nét). C�
 
 - Game có hơn ba bậc độ hiếm thì gộp: các bậc hay ra → Thường, bậc giữa → Hiếm, bậc cao nhất → Huyền thoại. Màu đổi trong config.
 - Nhận thưởng: tối đa 5 ô một hàng, 1–3 món thì ô to hơn, khung sẵn 10 ô. Hơn 10 loại thì gộp loại trùng, còn dư thì dùng gacha hoặc
-  popup có cuộn. Băng tươi, ô quà có viền đậm để không chìm. Muốn có nút xác nhận hoặc nhân đôi thì thêm khối `Actions` (nút gọi
-  `Leave()`), lúc đó chạm nền không đóng nữa.
+  popup có cuộn. Băng tươi, ô quà có viền đậm để không chìm. Muốn có nút xác nhận hoặc nhân đôi thì thêm khối `Actions` vào
+  `Board`, cách mép dưới băng 40 (nút gọi `Leave()`): lời nhắc và dải tối `Foot` tự ẩn, chạm nền không đóng nữa.
 - Rương ra nhiều món: rương diễn món quý nhất, `onClosed` mở màn nhận thưởng liệt kê đủ món. Muốn xem từng món thì dùng gacha
   nhiều lượt với chỗ chia thẻ đặt ở miệng rương.
 
