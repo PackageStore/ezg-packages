@@ -77,6 +77,7 @@ class Defaults(unittest.TestCase):
         self.assertEqual((d["mockup"]["model"], d["mockup"]["effort"]), ("opus", "high"))
         self.assertEqual((d["conformance"]["model"], d["conformance"]["effort"]), ("opus", "high"))
         self.assertTrue(d["leanContext"])
+        self.assertEqual((d["tests"]["perTask"], d["tests"]["playPerTask"], d["tests"]["fullEvery"]), ("own", 5, 10))
         self.assertEqual(cs.validate_config(cs.DEFAULTS), [])
 
     def test_task_route_by_tier_and_attempt(self):
@@ -540,6 +541,79 @@ class TestEvidence(unittest.TestCase):
         self.assertEqual(cs.compile_evidence(log.save())[0], "missing")
 
 
+class AffectedEvidence(unittest.TestCase):
+    """Tests proved by filtered runs of the classes the task has to run; flaky tests; what is left to run."""
+    A, B = "CampaignTests.T001_APlayTests", "CampaignTests.T002_BPlayTests"
+    E = "CampaignTests.T002_RuleTests"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def base(self):
+        return StreamLog(self.tmp.name).edit().compile().run("EditMode", "e1").job("e1")
+
+    def play(self, log, job, names, **kw):
+        return log.run("PlayMode", job, testNames=names).job(job, mode="PlayMode", **kw)
+
+    def ev(self, log, play=None):
+        return cs.suite_evidence(log.save(), True, None, play if play is None else {"EditMode": [self.E], "PlayMode": play})
+
+    def test_filtered_runs_prove_only_the_classes_they_cover(self):
+        ev = self.ev(self.play(self.base(), "p1", [self.A]), [self.A, self.B])
+        self.assertEqual((ev["status"], ev["gaps"]), ("missing", {"PlayMode": [self.B]}))
+        both = self.play(self.play(self.base(), "p1", [self.A]), "p2", [self.B], total=4)
+        ev = self.ev(both, [self.A, self.B])
+        self.assertEqual((ev["status"], ev["gaps"], ev["full"]), ("ok", {}, False))
+        self.assertEqual(ev["summary"], "EditMode 3/3 · PlayMode 7/7 (own)")
+        self.assertEqual(self.ev(both)["gaps"], {"PlayMode": None})  # the whole suite is asked: a filter never passes
+
+    def test_an_unfiltered_run_always_proves_playmode(self):
+        ev = self.ev(self.base().run("PlayMode", "p1").job("p1", mode="PlayMode"), [self.A])
+        self.assertEqual((ev["status"], ev["full"]), ("ok", True))
+
+    def test_editmode_is_proved_by_its_own_classes_or_needs_none(self):
+        log = StreamLog(self.tmp.name).edit().compile().run("EditMode", "e1", testNames=[self.E]).job("e1")
+        ev = self.ev(self.play(log, "p1", [self.A]), [self.A])
+        self.assertEqual((ev["status"], ev["full"], ev["summary"]), ("ok", False, "EditMode 3/3 (own) · PlayMode 3/3 (own)"))
+        only = self.play(StreamLog(self.tmp.name).edit().compile(), "p1", [self.A]).save()
+        self.assertEqual(cs.suite_evidence(only, True, None, {"EditMode": [], "PlayMode": [self.A]})["status"], "ok")
+        self.assertEqual(cs.suite_evidence(only, True, None, {"EditMode": [self.E], "PlayMode": [self.A]})["gaps"],
+                         {"EditMode": [self.E]})
+
+    def test_an_edit_after_the_filtered_run_or_an_empty_run_proves_nothing(self):
+        self.assertEqual(self.ev(self.play(self.base(), "p1", [self.A]).edit().compile(), [self.A])["gaps"],
+                         {"EditMode": [self.E], "PlayMode": [self.A]})
+        self.assertEqual(self.ev(self.play(self.base(), "p1", [self.A], total=0), [self.A])["status"], "missing")
+
+    def test_a_failed_test_that_passes_alone_later_is_flaky(self):
+        def red():
+            return self.base().run("PlayMode", "p1").job("p1", "failed", total=9, failed=1, mode="PlayMode",
+                                                         failures=["T001_APlayTests.Opens"])
+        self.assertEqual(self.ev(red())["status"], "failed")
+        ev = self.ev(self.play(red(), "p2", [self.A + ".Opens"], total=1))
+        self.assertEqual((ev["status"], ev["flaky"]), ("ok", [self.A + ".Opens"]))
+        self.assertIn("1 flaky", ev["summary"])
+        self.assertEqual(self.ev(self.play(red(), "p2", [self.A + ".Closes"], total=1))["status"], "failed")
+        still = self.play(red(), "p2", [self.A + ".Opens"], status="failed", total=1, failed=1,
+                          failures=["T001_APlayTests.Opens"])
+        self.assertEqual(self.ev(still)["status"], "failed")
+
+    def test_failures_the_job_does_not_name_are_never_flaky(self):
+        log = self.base().run("PlayMode", "p1").job("p1", "failed", total=9, failed=2, mode="PlayMode",
+                                                    failures=["T001_APlayTests.Opens"])
+        self.assertEqual(self.ev(self.play(log, "p2", [self.A], total=3))["status"], "failed")
+
+    def test_filters_join_with_and(self):
+        f = cs._filter_covers
+        self.assertTrue(f({"testNames": ["CampaignTests"]}, self.A))
+        self.assertFalse(f({"testNames": ["CampaignTests.T001"]}, self.A))
+        self.assertTrue(f({"groupNames": ["T001"]}, self.A))
+        self.assertFalse(f({"testNames": [self.A], "groupNames": ["T002"]}, self.A))
+        self.assertFalse(f({"testNames": [self.A], "categories": ["x"]}, self.A))
+        self.assertFalse(f({"groupNames": ["("]}, self.A))
+
+
 class RefusedCall(unittest.TestCase):
     """`system / permission_denied` carries `message` as text; every log reader must take it."""
 
@@ -804,7 +878,7 @@ class Prompts(unittest.TestCase):
         for on in (True, False):
             for name in ("plan.md", "execute.md"):
                 text = cs.template(repo, name, on, PY="python3", KNOWLEDGE="-", TESTS_DIR="Assets/_Project/Tests",
-                                   BATCH="20", SPEC_MAX="8", MAX_NOTES="40", MAX_CRITERIA="12", MAX_CONTEXT="8",
+                                   BATCH="20", SPEC_MAX="8", PLAY_MAX="5", MAX_NOTES="40", MAX_CRITERIA="12", MAX_CONTEXT="8",
                                    MAX_WEIGHT="12", DECISIONS="owner-delegated", MAX_ROUNDS="2")
                 self.assertNotIn("<!--", text)
                 self.assertNotIn("{{", text)
@@ -1717,6 +1791,7 @@ class SelfHeal(unittest.TestCase):
     # -- one whole execute() turn, the session faked ----------------------------------------------------------------
     TAG = "R8dccfccf"
     TESTS = "Assets/_Project/Tests/EditMode"
+    PLAY, EDIT = "Assets/_Project/Tests/PlayMode", "Assets/_Project/Tests/EditMode"
 
     def attempt(self, result, write=None, log=None, during=None):
         """execute("T002") with a session that writes `write` ({path: text or None}) and ends with `result`."""
@@ -1844,15 +1919,220 @@ class SelfHeal(unittest.TestCase):
         res = self.plan_two()
         self.c.cfg["heal"]["verify"] = True
         checks = []
-        self.c.verify_in_editor = lambda: checks.append(1) or ("failed", "EditMode: 1 of 3 test(s) failed", "EditMode 2/3")
+        self.c.verify_in_editor = lambda *_: checks.append(1) or ("failed", "EditMode: 1 of 3 test(s) failed", "EditMode 2/3")
         old = StreamLog(self.root / ".git").compile(ts="2026-12-01T10:00:00.000Z").green()
         self.attempt(res, {"Assets/A.cs": "model\n"}, old)  # the file on disk is newer than that check
         self.assertEqual(checks, [1])
         self.assertIn("test gate", self.status("T002")["last_error"])
-        self.c.verify_in_editor = lambda: ("unavailable", "", "")
+        self.c.verify_in_editor = lambda *_: ("unavailable", "", "")
         self.attempt(res, None, old)
         self.assertEqual(self.status("T002")["status"], "done")  # nobody could check: warned, not rejected
         self.assertEqual(len(self.said("COMPILE_MTIME_WARN")), 1)
+
+    def suites(self):
+        def cls(name, body, n=3):
+            tests = "".join(f"        [UnityTest]\n        public IEnumerator T{i}() {{ {body} }}\n" for i in range(n))
+            return (f"namespace CampaignTests\n{{\n    /// <summary>a class of tests</summary>\n    public class {name}\n    {{\n"
+                    f"        private sealed class Fake {{ }}\n{tests}    }}\n}}\n")
+        self.write("Assets/_Project/Features/Shop/ShopController.cs", "public class ShopController { }\n")
+        self.write("Assets/_Project/Features/Shop/ShopRail.cs", "public class ShopRail { ShopController c; }\n")
+        self.write("Assets/_Project/Features/Gear/GearController.cs", "public class GearController { }\n")
+        self.write(f"{self.PLAY}/CampaignBootSmokeTests.cs", cls("CampaignBootSmokeTests", "", 1))
+        for n, name, body in ((1, "Shop", "ShopController x;"), (3, "Rail", "ShopRail x;"), (4, "Gear", "GearController x;")):
+            self.write(f"{self.PLAY}/T00{n}_{name}PlayTests.cs", cls(f"T00{n}_{name}PlayTests", body))
+        self.write(f"{self.EDIT}/T001_PriceTests.cs", cls("T001_PriceTests", ""))
+        self.write(f"{self.EDIT}/T002_RuleTests.cs", cls("T002_RuleTests", "", 2))
+
+    def names(self, changed, **t):
+        got = cs.own_tests(self.repo, self.c.cfg, dict(task("T002"), **t), changed)
+        return got if got is None else tuple([x.split(".")[1].split("_")[0] for x in got[m]] for m in ("EditMode", "PlayMode"))
+
+    def test_a_task_runs_its_own_tests_and_the_boot_smoke(self):
+        self.suites()
+        smoke, shop = "CampaignBootSmokeTests", "Assets/_Project/Features/Shop/ShopController.cs"
+        self.assertEqual(cs.test_classes(self.repo, "PlayMode")["CampaignTests.T001_ShopPlayTests"]["tests"], 3)
+        self.assertEqual(self.names([shop]), (["T002"], [smoke]))  # nobody guesses which older tests the change reaches
+        self.assertEqual(self.names([shop], id="T009"), ([], [smoke]))
+        self.assertEqual(self.names([f"{self.PLAY}/T004_GearPlayTests.cs", f"{self.EDIT}/T001_PriceTests.cs"]),
+                         (["T001", "T002"], [smoke, "T004"]))
+        self.assertEqual(self.names([shop], id="T009", must_run={"EditMode": ["CampaignTests.T001_PriceTests"], "PlayMode": ["CampaignTests.T003_RailPlayTests"]}),
+                         (["T001"], [smoke, "T003"]))
+        self.assertEqual(self.names([f"{self.PLAY}/CampaignTests.PlayMode.asmdef"]), (["T002"], [smoke]))
+        self.c.cfg["tests"]["perTask"] = "full"
+        self.assertIsNone(self.names([shop]))
+
+    def test_classes_whose_tests_live_in_a_base_class_are_found(self):
+        self.write(f"{self.EDIT}/T005_BaseTests.cs", "namespace CampaignTests\n{\n    public abstract class T005_Base\n    {\n"
+                   "        [TestCaseSource(nameof(Rows))]\n        public void A(int x) { }\n    }\n"
+                   "    public sealed class T005_OneTests : T005_Base { }\n    public static class T005_Rows { }\n}\n")
+        self.assertEqual(list(cs.test_classes(self.repo, "EditMode")), ["CampaignTests.T005_OneTests"])
+
+    def test_own_runs_pass_the_gate_and_count_towards_the_whole_suite(self):
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        shop = {"Assets/_Project/Features/Shop/ShopController.cs": "public class ShopController { int a; }\n"}
+        res["requirements"][self.TAG]["evidence"] = "Assets/_Project/Features/Shop/ShopController.cs:1"
+        log = StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=["CampaignTests.T002_RuleTests"]).job(
+            "e1", total=2).run("PlayMode", "p1", testNames=["CampaignTests.CampaignBootSmokeTests"]).job(
+            "p1", total=1, mode="PlayMode")
+        self.attempt(res, shop, log)
+        self.assertEqual((self.status("T002")["status"], self.c.state.get("since_full")), ("done", 1))
+        self.assertEqual(self.status("T002")["tests_result"], "EditMode 2/2 (own) · PlayMode 1/1 (own)")
+
+    def test_only_the_missing_part_is_run_by_the_controller(self):
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        self.c.cfg["heal"]["verify"] = True
+        res["requirements"][self.TAG]["evidence"] = "Assets/_Project/Features/Shop/ShopController.cs:1"
+        asked = []
+        self.c.verify_in_editor = lambda need=None, *a: asked.append(need) or ("ok", "", "EditMode 2/2")
+        log = StreamLog(self.root / ".git").compile().run(
+            "PlayMode", "p1", testNames=["CampaignTests.CampaignBootSmokeTests"]).job("p1", total=1, mode="PlayMode")
+        self.attempt(res, {"Assets/_Project/Features/Shop/ShopController.cs": "public class ShopController { int a; }\n"}, log)
+        self.assertEqual(asked, [{"EditMode": ["CampaignTests.T002_RuleTests"]}])
+        self.assertEqual(self.status("T002")["status"], "done")
+
+    def test_the_whole_suite_is_due_by_count_and_before_a_round_ends(self):
+        due, todo = self.c.suite_due, task("T009")
+        self.assertFalse(due("PLAN", None))
+        self.c.state.set(since_full=1)
+        self.assertFalse(due("EXECUTE", dict(todo, status="pending")))
+        for kind in ("CONFORM", "PLAN", "DONE", "OWNER"):
+            self.assertTrue(due(kind, None))
+        self.assertFalse(due("STUCK", None))
+        self.c.state.set(since_full=9)
+        self.assertFalse(due("EXECUTE", dict(todo, status="pending")))
+        self.c.state.set(since_full=10)
+        self.assertTrue(due("EXECUTE", dict(todo, status="pending")))
+        self.assertFalse(due("EXECUTE", dict(todo, status="running")))
+        self.assertFalse(due("EXECUTE", dict(todo, status="pending", regression=True)))
+        self.c.tests_on = False
+        self.assertFalse(due("PLAN", None))
+
+    def suite_says(self, verdict, failed=(), detail=""):
+        def run(*_a):
+            self.c.last_failed, self.c.last_flaky = list(failed), []
+            return verdict, detail, "PlayMode"
+        self.c.verify_in_editor = run
+
+    def test_a_red_suite_puts_a_regression_task_first_and_a_green_one_resets(self):
+        self.suites()
+        self.commit("CampaignSimple: T010 x")
+        self.c.state.set(since_full=5, suite_green="abc123")
+        cs.save_tasks(self.repo, [dict(task("T008"), status="done"), dict(task("T009"), status="pending")])
+        self.suite_says("failed", ["CampaignTests.T004_GearPlayTests.T1"], "PlayMode: 1 of 10 failed")
+        self.assertIsNone(self.c.regress(cs.load_tasks(self.repo), {"rounds": 3}))
+        ts = cs.load_tasks(self.repo)
+        self.assertEqual([t["id"] for t in ts], ["T008", "T011", "T009"])
+        t = ts[1]
+        self.assertEqual((t["must_run"], t["round"], t["regression"]), ({"PlayMode": ["CampaignTests.T004_GearPlayTests"]}, 3, True))
+        self.assertEqual(cs.decide(ts, None)[1]["id"], "T011")
+        self.assertIn("abc123..HEAD", t["goal"])
+        self.assertIn("Regression task", "\n".join(cs.heal_lines(t)))
+        self.assertTrue(self.c.suite_due("PLAN", None))  # the round cannot end before it is green
+        self.suite_says("ok")
+        self.c.regress(ts, {"rounds": 3})
+        self.assertEqual((self.c.state.get("since_full"), self.c.state.get("suite_tried")), (0, {}))
+
+    def test_a_suite_that_stays_red_ends_with_the_owner_not_in_a_loop(self):
+        self.suites()
+        self.commit("base2")
+        self.ledger()
+        cs.save_tasks(self.repo, [])
+        self.suite_says("failed", ["CampaignTests.T004_GearPlayTests.T1"], "red")
+        for _ in range(4):
+            self.c.state.set(since_full=1)
+            self.assertIsNone(self.c.regress(cs.load_tasks(self.repo), {"rounds": 1}))
+        self.assertEqual(len(cs.load_tasks(self.repo)), 3)
+        self.assertIn("still fails", cs.load_ledger(self.repo)["followups"][0]["text"])
+        self.assertEqual(self.c.state.get("since_full"), 0)
+        self.c.state.set(since_full=1)
+        self.c.regress(cs.load_tasks(self.repo), {"rounds": 1})  # known: no new task
+        self.assertEqual((len(cs.load_tasks(self.repo)), self.c.state.get("since_full")), (3, 0))
+
+    def test_a_suite_that_cannot_run_is_never_taken_for_green(self):
+        self.c.editor_recovery = lambda n: None
+        self.suite_says("unavailable")
+        self.c.state.set(since_full=2)
+        with mock.patch.object(cs.Bridge, "find", return_value=object()):  # it answers, yet no suite ends
+            self.assertEqual([self.c.regress([], None) for _ in range(3)], [None, None, cs.EXIT_STUCK])
+        waits = []
+        self.c.wait_for_editor = lambda n: waits.append(n) or True
+        with mock.patch.object(cs.Bridge, "find", return_value=None):  # it is gone: waited for once, then one more try
+            self.assertEqual([self.c.regress([], None) for _ in range(4)], [None, None, None, cs.EXIT_STUCK])
+        self.assertEqual((waits, self.c.state.get("since_full")), ([4], 2))
+
+    def test_the_controller_reruns_only_the_failed_tests(self):
+        calls = []
+
+        class Fake:
+            stays = False
+
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/get-job":
+                    return {"jobId": "old", "status": "succeeded"}
+                if route == "testing/run-tests":
+                    calls.append((body["mode"], body.get("testNames")))
+                    red = body["mode"] == "PlayMode" and (self.stays or not body.get("testNames"))
+                    n = 1 if body.get("testNames") else 9
+                    return {"jobId": f"j{len(calls)}", "status": "failed" if red else "succeeded",
+                            "progress": {"failuresSoFar": [{"fullName": "CampaignTests.X.A"}] if red else []},
+                            "summary": {"total": n, "passed": n - int(red), "failed": int(red)}}
+                return {}
+        fake = Fake()
+        with mock.patch.object(cs.Bridge, "find", return_value=fake), mock.patch.object(cs.time, "sleep"):
+            got = self.c.verify_in_editor()
+            self.assertEqual(got[0], "ok")
+            self.assertIn("PlayMode 9/9 · 1 flaky", got[2])
+            self.assertEqual(calls, [("EditMode", None), ("PlayMode", None), ("PlayMode", ["CampaignTests.X.A"])])
+            fake.stays = True
+            self.assertEqual(self.c.verify_in_editor()[0], "failed")
+            self.assertEqual(self.c.last_failed, ["CampaignTests.X.A"])
+            calls.clear()
+            self.assertEqual(self.c.verify_in_editor({})[0], "ok")
+            self.assertEqual(calls, [])
+
+    def test_a_suite_left_by_a_stopped_session_restarts_the_editor(self):
+        for status, cmd, times in (("running", ["restart"], 1), ("running", None, 0), ("succeeded", ["restart"], 0)):
+            bridge = mock.Mock(call=mock.Mock(return_value={"jobId": "a", "status": status}))
+            with mock.patch.object(cs.Bridge, "find", return_value=bridge), mock.patch.object(cs.time, "sleep"), \
+                    mock.patch.object(cs, "restart_unity_cmd", return_value=cmd), \
+                    mock.patch.object(cs.subprocess, "run") as run:
+                self.c.drop_orphan_suite()  # None: the project has no restart script
+            self.assertEqual(run.call_count, times, (status, cmd))
+
+    def test_check_names_source_problems_before_any_suite(self):
+        self.plan_two()
+        self.suites()
+        self.commit("suites")
+        cs.save_tasks(self.repo, [dict(self.status("T002"), status="running", pre_dirty={}, tests=[
+            {"call": "Shop.Price(1)", "expect": "63"}])])
+        self.write("Assets/_Project/Features/Shop/ShopController.cs", "public class ShopController { int a; }\n")
+
+        def check():
+            out = io.StringIO()
+            with mock.patch.object(cs, "tests_active", return_value=True), contextlib.redirect_stdout(out), \
+                    mock.patch.object(cs, "preflight", return_value=(True, "")):
+                return cs.cmd_check(self.repo, argparse.Namespace()), out.getvalue()
+        code, text = check()
+        self.assertEqual(code, 1)
+        self.assertIn("no test file of this task", text)
+        self.assertNotIn("RUN ", text)
+        self.write(f"{self.TESTS}/T002_ShopTests.cs", "Assert.AreEqual(63, Shop.Price(1));")
+        code, text = check()
+        self.assertEqual(code, 0, text)
+        self.assertIn('RUN  unity_testing_run_tests {"mode": "EditMode", "testNames": ["CampaignTests.T002_RuleTests"]}', text)
+        self.assertIn('"testNames": ["CampaignTests.CampaignBootSmokeTests"]', text)
+        self.assertNotIn("NOTE", text)
+        self.write(f"{self.PLAY}/T002_ShopPlayTests.cs", "namespace CampaignTests\n{\n    public class T002_ShopPlayTests\n    {\n"
+                   + "        [UnityTest]\n        public IEnumerator A() { }\n" * 6 + "    }\n}\n")
+        code, text = check()
+        self.assertEqual(code, 0)  # a note, never a rejection
+        self.assertIn("NOTE 6 PlayMode tests in this task, 5 are enough", text)
 
     def test_parks_in_a_row_wait_before_the_next_heal(self):
         waits = []
@@ -1862,6 +2142,27 @@ class SelfHeal(unittest.TestCase):
             self.c.state.set(parks_in_a_row=row)
             self.assertTrue(self.c.heal_stuck("parked: T001"))
         self.assertEqual(waits, [3600, 21600])
+
+    def test_a_start_leaves_the_leftovers_of_a_park_to_their_task(self):
+        self.write("Assets/Mới/Held.cs", "task\n")
+        held = cs.dirty_snapshot(self.repo)
+        with mock.patch.multiple(
+                cs, config_or_exit=lambda repo: (self.c.cfg, 0), doctor_checks=lambda *a, **k: [],
+                refresh_ledger=lambda *a, **k: ({"reqs": {}}, [], [], []), needs_adopt=lambda *a: False,
+                decide=lambda *a: ("STUCK", None, "parked: T001"), launch_detached=lambda repo: (2 ** 22 + 1, "a test")):
+            for relaunch, rounds, dev, code, want in (
+                    (False, 2, False, cs.EXIT_ERROR, ("parked", 0)), (True, 2, False, cs.EXIT_ERROR, ("parked", 2)),
+                    (False, 0, False, cs.EXIT_ERROR, ("pending", 2)), (False, 2, True, cs.EXIT_CONFIG, ("parked", 2))):
+                self.c.cfg["heal"]["maxRounds"] = rounds
+                cs.save_tasks(self.repo, [dict(task("T001"), status="parked", heals=2, attempts=2, parked_left=held)])
+                if dev:
+                    self.write("Assets/Dev.cs", "dev\n")
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    got = cs.cmd_start(self.repo, argparse.Namespace(force=False, relaunch=relaunch))
+                self.assertEqual((got, self.status("T001")["status"], self.status("T001")["heals"]), (code, *want), err.getvalue())
+                self.assertEqual("Dev.cs" in err.getvalue(), dev)
+                self.assertNotIn("Held", err.getvalue())
 
     def test_a_start_by_hand_clears_the_parks_in_a_row(self):
         """The owner fixed the cause and starts again: no hour of waiting; a watchdog relaunch keeps the count."""
@@ -1946,6 +2247,45 @@ class SelfHeal(unittest.TestCase):
         self.git("reset", "-q", "--hard")
         self.assertEqual(cs.restore_parked(self.repo, ref, {}), (1, []))
 
+    def test_what_was_never_ported_is_not_forgotten_by_the_next_round(self):
+        self.write("Assets/B.cs", "task v1\n")
+        self.write("Assets/New.cs", "n\n")
+        t = dict(task("T001"), status="parked", last_error="gate")
+        t["parked_ref"] = self.c.park("T001", "a", {}, t)
+        one = self.git("rev-parse", t["parked_ref"])
+        self.write("Assets/B.cs", "a later task\n")
+        self.commit("later")
+        cs.save_tasks(self.repo, [t])
+        self.c.unpark("T001")
+        t = self.status("T001")
+        self.assertEqual((t["port"], t["port_old"], t["restored"]), (["Assets/B.cs"], {}, 1))
+        for ported, want in ((False, {"Assets/B.cs": one}), (True, {})):  # round 2 leaves B.cs alone, round 3 ports it
+            if ported:
+                self.write("Assets/B.cs", "a later task + task v1\n")
+            t["parked_ref"] = self.c.park("T001", "b", t["pre_dirty"], t)
+            cs.save_tasks(self.repo, [dict(t, status="parked")])
+            self.c.unpark("T001")
+            t = self.status("T001")
+            self.assertEqual((t["port"], t["port_old"]), ([], want))
+            self.assertEqual(f"git show {one[:10]}:Assets/B.cs" in "\n".join(cs.heal_lines(t)), not ported)
+        self.assertEqual(self.git("show", f"{one[:10]}:Assets/B.cs"), "task v1")
+
+    def test_a_round_that_changes_nothing_keeps_the_save_of_the_round_before(self):
+        self.plan_two()
+        self.c.cfg["execute"]["maxAttempts"] = 1
+        blocked = {"status": "blocked", "reason": "x"}
+        self.attempt(blocked, {"Assets/A.cs": "work\n"})
+        ref = self.status("T002")["parked_ref"]
+        self.write("Assets/A.cs", "a later task\n")
+        self.commit("later")
+        self.c.unpark("T002")
+        self.assertEqual(self.status("T002")["port"], ["Assets/A.cs"])
+        self.attempt(blocked)  # nothing in the tree to save
+        two = self.status("T002")
+        self.assertEqual((two["status"], two["parked_ref"]), ("parked", ref))
+        self.c.unpark("T002")
+        self.assertEqual((self.status("T002")["port"], self.git("show", f"{ref}:Assets/A.cs")), (["Assets/A.cs"], "work"))
+
     def test_the_devs_own_files_never_come_back_with_a_parked_task(self):
         self.write("Assets/A.cs", "dev work\n")
         self.write("secret.txt", "private\n")
@@ -2017,15 +2357,15 @@ class SelfHeal(unittest.TestCase):
         res = self.plan_two()
         self.c.cfg["push"] = True
         self.git("remote", "add", "origin", "https://example.invalid/x.git")
-        real = subprocess.run
-
-        def run(cmd, *a, **k):
-            if cmd[:2] == ["git", "push"]:
-                self.assertEqual(k["env"]["GIT_TERMINAL_PROMPT"], "0")
-                raise subprocess.TimeoutExpired(cmd, 1)
-            return real(cmd, *a, **k)
-        with mock.patch.object(cs.subprocess, "run", run):
-            self.attempt(res, {"Assets/A.cs": "model\n"})
+        real = self.repo.git
+        hang = self.root / ".git" / "hang.sh"
+        hang.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
+        hang.chmod(0o755)
+        self.git("remote", "set-url", "origin", "ssh://x.invalid/r.git")
+        self.git("config", "core.sshCommand", str(hang))
+        self.repo.git = lambda *a, **k: real(*a, **(dict(k, timeout=1) if a[0] == "push" else k))
+        self.attempt(res, {"Assets/A.cs": "model\n"})
+        self.assertIn("PUSH FAILED", self.c.push())
         self.assertEqual(self.status("T002")["status"], "done")
         self.assertTrue(cs.COMMIT_ENV_RE.search("git commit timed out after 1800s"))
 
@@ -2047,14 +2387,23 @@ class SelfHeal(unittest.TestCase):
                 {"type": "tool_use", "name": n, "input": i}]}}) + "\n" for n, i in uses), encoding="utf-8")
         said(("Read", {"file_path": "Assets/Dev.cs"}), ("Edit", {"file_path": str(self.root / "Assets/A.cs")}),
              ("Bash", {"command": "echo x > Assets/Probe.cs"}))
-        self.c.undo_readonly(log, pre, head)
+        self.c.undo_readonly(log, pre, [head, self.c.head_now()[1]])
         self.assertEqual(self.repo.head(), dev)
         self.assertEqual(sorted(cs.dirty_snapshot(self.repo)), [".claude/scripts/x.py", "Assets/Dev.cs", "Assets/Old.cs"])
         ref = self.git("for-each-ref", "--format=%(refname)", "refs/campaign-simple/stray/")
         self.assertEqual(self.git("show", f"{ref}:Assets/Probe.cs"), "the session")
-        said(("Bash", {"command": "git add -A && git commit -m x"}))
-        self.c.undo_readonly(log, cs.dirty_snapshot(self.repo), head)  # it committed itself: the commit is undone
-        self.assertEqual(self.repo.head(), head)
+        said(("Bash", {"command": "git add -A && git commit -m 'by the session'"}))
+        self.c.undo_readonly(log, cs.dirty_snapshot(self.repo), [head, self.c.head_now()[1]])  # refused: the dev's commit is not its own
+        self.assertEqual(self.repo.head(), dev)
+        pre = cs.dirty_snapshot(self.repo)
+        self.write("Assets/Late.cs", "the session\n")
+        self.git("add", "Assets/Late.cs")
+        self.by_session("commit", "-qm", "by the session", "--", "Assets/Late.cs")
+        self.write("Assets/Old.cs", "dirty before + the session\n")
+        said(("Bash", {"command": "echo x > Assets/Late.cs; echo x >> Assets/Old.cs; git commit -m 'by the session'"}))
+        self.c.undo_readonly(log, pre, [dev, self.c.head_now()[1]])
+        self.assertEqual((self.repo.head(), (self.root / "Assets/Late.cs").exists()), (dev, False))
+        self.assertEqual((self.root / "Assets/Old.cs").read_text(), "dirty before + the session\n")  # the dev's work is in it
 
     def test_what_counts_as_a_change_or_a_commit_of_the_session(self):
         path = "Assets/_Project/A.cs"
@@ -2073,13 +2422,294 @@ class SelfHeal(unittest.TestCase):
             self.assertFalse(cs.session_wrote(sh(c), path), c)
         self.assertFalse(cs.session_wrote([("Write", {"file_path": "/repo/logs/o.json", "content": path}),
                                            ("Edit", {"file_path": f"/repo/Other{path}"})], path))
-        for c in ("git commit -m x", "git add -A && git commit -qm \"a b\"", "git -C /repo -c user.name=x commit -m y", "FOO=1 git commit",
-                  "bash -lc \"git commit -m x\"", "cd a\ngit cherry-pick abc", "if x; then git commit -m y; fi", "{ git commit; }",
-                  "timeout 60 git commit -m x", "env A=1 git commit", "/usr/bin/git commit -m x", "bash .claude/scripts/git_push.sh"):
-            self.assertTrue(cs.session_committed(sh(c)), c)
-        for c in ("git log --oneline -5", "git show HEAD | grep \"git commit\"", "echo '; git commit'", "git log --grep=commit",
-                  "git diff commit -- a", "git commit-graph write", "git status"):
-            self.assertFalse(cs.session_committed(sh(c)), c)
+
+    @unittest.skipIf(os.name == "nt", "a POSIX filter")
+    def test_a_git_that_times_out_leaves_no_lock_file(self):
+        self.write(".git/info/attributes", "*.png filter=slow\n")
+        self.git("config", "filter.slow.clean", "sleep 20; cat")
+        self.write("Assets/p.png", "x\n")
+        r = self.repo.git("add", "-A", "--", "Assets/p.png", timeout=1)
+        self.assertEqual((r.returncode, (self.root / ".git/index.lock").exists()), (124, False))
+        self.assertTrue(cs.COMMIT_ENV_RE.search(r.stderr))
+
+    @unittest.skipIf(os.name == "nt", "a POSIX hook")
+    def test_a_commit_that_failed_is_not_taken_for_the_devs(self):
+        """HEAD moves while the hooks run (a pull): git refuses our commit, the new HEAD is not ours."""
+        res, waits, hooks = self.plan_two(), [], self.root / ".git" / "hk"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_text("#!/bin/sh\n[ -e .git/once ] && exit 0\ntouch .git/once\nunset GIT_INDEX_FILE\n"
+                                          "git update-ref HEAD $(git commit-tree HEAD^{tree} -p HEAD -m 'team pull')\n", encoding="utf-8")
+        (hooks / "pre-commit").chmod(0o755)
+        self.git("config", "core.hooksPath", str(hooks))
+        self.c.sleep = lambda s, *a: waits.append(s) or True
+        self.attempt(res, {"Assets/A.cs": "model\n"})
+        self.assertEqual((self.status("T002")["status"], self.status("T002")["attempts"], waits), ("done", 1, [30]))
+        self.assertEqual(self.git("log", "-2", "--format=%s").split("\n")[1], "team pull")
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD"), "Assets/A.cs")
+        (hooks / "pre-commit").unlink()
+        (hooks / "post-commit").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        self.write("Assets/A.cs", "model 2\n")
+        sha, _, err = self.c.commit_task(dict(task("T003"), pre_dirty={}))
+        self.assertEqual((bool(sha), err), (True, ""))
+
+    def test_a_merge_of_the_dev_is_waited_for_never_swallowed(self):
+        res, waits = self.plan_two(), []
+        br = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        self.git("checkout", "-q", "-b", "up")
+        self.write("Assets/B.cs", "theirs\n")
+        self.write("Assets/Team.cs", "team\n")
+        self.commit("team")
+        self.git("checkout", "-q", br)
+        self.write("Assets/B.cs", "ours\n")
+        self.commit("ours")
+        merge = lambda: subprocess.run(["git", "merge", "up"], cwd=self.root, capture_output=True)
+
+        def sleep(s, *a):
+            waits.append(s)
+            if len(waits) == 2:
+                self.write("Assets/B.cs", "both\n")
+                self.git("add", "Assets/B.cs", "Assets/Team.cs")
+                self.git("commit", "-qm", "merged by the dev")
+            return True
+        self.c.sleep = sleep
+        self.attempt(res, {"Assets/A.cs": "model\n"}, during=merge)
+        self.assertEqual((self.status("T002")["status"], waits), ("done", [30, 60]))
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD"), "Assets/A.cs")
+        self.assertEqual(self.git("log", "-1", "--format=%s", "HEAD^"), "merged by the dev")
+        self.git("reset", "-q", "--hard", "HEAD~2")
+        merge()
+        errors = []
+        self.assertEqual((cs.stage_paths(self.repo, ["Assets/A.cs"], errors), len(errors)), ([], 1))
+        cs.unstage(self.repo)
+        self.assertTrue((self.root / ".git/MERGE_HEAD").exists() and cs.COMMIT_ENV_RE.search(errors[0]))
+
+    def test_a_merge_the_session_left_open_does_not_stop_the_run(self):
+        res = self.plan_two()
+        self.c.sleep = lambda *a: self.fail("waited for nobody")
+        log = lambda out: StreamLog(self.root / ".git").call("Bash", {"command": "git -C . cherry-pick abc"}, out).compile().green()
+        open_ = {"Assets/A.cs": "model\n", ".git/CHERRY_PICK_HEAD": self.repo.head() + "\n"}
+        self.attempt(res, open_, log=log("CONFLICT (content): Merge conflict in x"))
+        self.assertEqual(self.status("T002")["status"], "done")
+        cs.save_tasks(self.repo, [dict(t, status="running") if t["id"] == "T002" else t for t in cs.load_tasks(self.repo)])
+        waits = []
+        self.c.sleep = lambda s, *a: waits.append(s) or len(waits) < 3
+        self.attempt(res, open_, log=log("ok"))  # its own went well: the open one is the dev's
+        self.assertEqual((len(waits), (self.root / ".git/CHERRY_PICK_HEAD").exists()), (3, True))
+        self.c.sleep = lambda s, *a: waits.append(s) or True
+        self.assertEqual(self.attempt(res, during=lambda: self.fail("a session was paid for")), cs.EXIT_STUCK)
+        self.assertEqual(len(waits), 3 + cs.COMMIT_ENV_TRIES)
+        cs.save_tasks(self.repo, [dict(task("T009"), status="parked")])
+        self.assertFalse(self.c.heal_stuck("only parked tasks left"))
+        self.assertEqual(self.status("T009")["status"], "parked")
+
+    def test_a_git_status_that_fails_at_the_gates_is_waited_for(self):
+        res, waits, real = self.plan_two(), [], cs.dirty_snapshot
+        self.c.sleep = lambda s, *a: waits.append(s) or True
+
+        def snap(repo):
+            if (self.root / "Assets/New.cs").exists() and len(waits) < 2:
+                raise RuntimeError("git status failed: git-lfs filter-process: command not found")
+            return real(repo)
+        with mock.patch.object(cs, "dirty_snapshot", snap):
+            self.attempt(res, {"Assets/A.cs": "model\n", "Assets/New.cs": "n\n"})
+        self.assertEqual((self.status("T002")["status"], self.status("T002")["attempts"], waits), ("done", 1, [30, 60]))
+
+    def test_a_park_that_is_killed_while_it_waits_is_not_forgotten(self):
+        self.write("Assets/New.cs", "task\n")
+        self.write("Assets/B.cs", "task\n")
+        t = dict(task("T001"), status="running", pre_dirty={})
+        cs.save_tasks(self.repo, [t])
+        with mock.patch.object(cs, "revert_paths", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.c.park("T001", "why", {}, t)
+        (self.root / "Assets/New.cs").unlink()  # one was put back already, the other not
+        self.assertEqual(self.status("T001")["status"], "parked")
+        self.c.unpark("T001")
+        t = self.status("T001")
+        self.assertEqual((t["port"], cs.task_scope(self.repo, t["pre_dirty"])["paths"]), ([], ["Assets/B.cs", "Assets/New.cs"]))
+
+    def test_what_a_park_left_in_the_tree_is_still_the_tasks_without_the_heal(self):
+        res = self.plan_two()
+        self.write("Assets/Held.cs", "task\n")
+        self.write("Assets/Dev.cs", "dev\n")
+        rows = cs.load_tasks(self.repo)
+        rows[1]["parked_left"] = {"Assets/Held.cs": cs.dirty_snapshot(self.repo)["Assets/Held.cs"]}
+        cs.save_tasks(self.repo, rows)
+        self.attempt(res, {"Assets/A.cs": "model\n"})
+        self.assertEqual(self.git("show", "--name-only", "--format=", "HEAD").split(), ["Assets/A.cs", "Assets/Held.cs"])
+        self.assertEqual(self.git("status", "--porcelain"), "?? Assets/Dev.cs")
+
+    def test_a_heal_names_every_file_it_could_not_bring_back(self):
+        for p in ("Assets/M.cs", "Assets/D.cs"):
+            self.write(p, "1\n2\n3\n4\n5\n")
+        self.commit("base2")
+        for p in ("Assets/M.cs", "Assets/D.cs", "Assets/Z.cs"):
+            self.write(p, "1\n2\n3\n4\ntask\n")
+        t = dict(task("T001"), status="parked", last_error="gate")
+        t["parked_ref"] = self.c.park("T001", "why", {}, t)
+        cs.save_tasks(self.repo, [t])
+        self.write("Assets/M.cs", "head\n2\n3\n4\n5\n")
+        self.commit("later")
+        self.write("Assets/D.cs", "the dev, since the park\n")
+        real = Path.write_bytes
+
+        def locked(p, data):
+            if p.name == "M.cs":
+                raise PermissionError(13, "in use")
+            return real(p, data)
+        with mock.patch.object(Path, "write_bytes", locked):
+            self.c.unpark("T001")
+        t = self.status("T001")
+        self.assertEqual((t["restored"], sorted(t["port"])), (1, ["Assets/D.cs", "Assets/M.cs"]))
+        self.assertEqual((self.root / "Assets/D.cs").read_text(), "the dev, since the park\n")
+        self.assertEqual(cs.task_scope(self.repo, t["pre_dirty"])["paths"], ["Assets/Z.cs"])
+        # a park of 1.4.0 that was healed there knows its files, not the save: that one is under the new save
+        t.pop("port_sha")
+        old = self.git("rev-parse", t["parked_ref"])
+        t["parked_ref"] = self.c.park("T001", "b", t["pre_dirty"], t)
+        cs.save_tasks(self.repo, [dict(t, status="parked")])
+        self.c.unpark("T001")
+        self.assertEqual(self.status("T001")["port_old"], {"Assets/D.cs": old, "Assets/M.cs": old})
+
+    def test_a_file_that_holds_what_was_saved_is_not_ported(self):
+        self.write("Assets/New.cs", "task\n")
+        t = dict(task("T001"), status="parked", last_error="gate")
+        t["parked_ref"] = self.c.park("T001", "why", {}, t)
+        cs.save_tasks(self.repo, [t])
+        self.write("Assets/New.cs", "task\n")  # written again by Unity: the task's, as it was
+        self.c.unpark("T001")
+        t = self.status("T001")
+        self.assertEqual((t["port"], cs.task_scope(self.repo, t["pre_dirty"])["paths"]), ([], ["Assets/New.cs"]))
+        # a ref of 1.3.x holds the whole tree: what the dev still has as it was is theirs, and nothing to port
+        self.write("Assets/Dev.cs", "dev\n")
+        self.git("add", "-A")
+        old = self.git("commit-tree", self.git("write-tree"), "-p", "HEAD", "-m", "campaign-simple parked T001\n\nwhy")
+        self.git("reset", "-q")
+        (self.root / "Assets/New.cs").unlink()
+        self.git("update-ref", "refs/campaign-simple/parked/T001", old)
+        cs.save_tasks(self.repo, [dict(task("T001"), status="parked", parked_ref="refs/campaign-simple/parked/T001")])
+        self.c.unpark("T001")
+        t = self.status("T001")
+        self.assertEqual((t["port"], cs.task_scope(self.repo, t["pre_dirty"])["paths"]), (["Assets/New.cs"], []))
+
+    def test_an_add_that_hangs_is_not_tried_per_file(self):
+        calls, real = [], self.repo.git
+
+        def git(*a, **k):
+            if "add" in a:
+                calls.append(a)
+                return subprocess.CompletedProcess(a, 124, "", "git add timed out after 900s")
+            return real(*a, **k)
+        self.repo.git = git
+        bad = cs.git_add(self.repo, [f"Assets/{i}.cs" for i in range(150)])
+        self.assertEqual((len(bad), len(calls)), (150, 1))
+
+    def test_odd_paths_of_a_task_are_staged_and_put_back(self):
+        self.write(".gitignore", "*.log\n")
+        self.write("Assets/F", "a file\n")
+        self.commit("base2")
+        self.write("Assets/forced.log", "x\n")
+        self.git("add", "-f", "Assets/forced.log")
+        self.write("Assets/InitTestScene1.unity", "x\n")
+        self.git("add", "Assets/InitTestScene1.unity")
+        (self.root / "Assets/F").unlink()
+        self.write("Assets/F/inner.cs", "x\n")
+        paths, errors = cs.task_scope(self.repo, {})["paths"], []
+        self.assertEqual(paths, ["Assets/F", "Assets/F/inner.cs", "Assets/forced.log"])
+        self.assertEqual(([p for _, p in cs.stage_paths(self.repo, paths, errors)], errors), (paths, []))
+        saved = cs.save_paths(self.repo, paths, "refs/x", "m")
+        self.assertEqual((saved, cs.revert_paths(self.repo, saved)), (paths, []))
+        self.assertEqual((self.root / "Assets/F").read_text(), "a file\n")
+        self.write("Assets/A.cs", "the dev\n")  # unreadable when the task started: never the task's
+        self.assertEqual(cs.task_scope(self.repo, {"Assets/A.cs": ""})["paths"], [])
+
+    def by_session(self, *a):
+        env = dict(os.environ, GIT_COMMITTER_NAME=cs.SESSION_COMMITTER, GIT_AUTHOR_NAME=cs.SESSION_COMMITTER)
+        subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, env=env)
+        return self.repo.head()
+
+    def test_only_the_sessions_own_commits_are_undone(self):
+        def team(subject):
+            self.write(f"Assets/{subject}.cs", subject + "\n")
+            self.commit(subject)
+            return self.repo.head()
+
+        def mine(subject, *more):
+            self.write(f"Assets/{subject}.cs", subject + "\n")
+            self.git("add", "-A")
+            return self.by_session("commit", "-qm", subject, *more)
+        log = StreamLog(self.root / ".git").shell("git commit -m 'fix: x'").shell("git pull").save()
+        back = lambda before, path=log: cs.before_own_commits(self.repo, path, before)
+        start = self.repo.head()
+        self.assertIsNone(back(start))
+        fix = team("fix")
+        self.assertIsNone(back(start))  # its own commit was refused: the dev's stays, whatever it is called
+        mine("one")
+        own = mine("two")
+        self.assertEqual((back(start), back(fix)), (fix, fix))
+        team("on top")
+        self.assertIsNone(back(start))  # somebody built on it: no history is rewritten
+        self.git("reset", "-q", "--hard", fix)
+        for more in (["-m", "fix better"], ["--no-edit"]):  # the commit it started from, amended
+            self.write("Assets/A.cs", "more\n")
+            self.git("add", "-A")
+            self.by_session("commit", "-q", "--amend", *more)
+            self.assertEqual(back(fix), fix)
+            self.git("reset", "-q", "--hard", fix)
+        self.git("checkout", "-q", "-b", "up", start)
+        up = team("upstream")
+        self.git("checkout", "-q", "-B", "work", fix)
+        self.by_session("rebase", "-q", "up")
+        self.assertEqual(self.git("log", "-1", "--format=%cn"), cs.SESSION_COMMITTER)
+        self.assertIsNone(back(fix))  # the older commit it moved is not its own
+        moved = self.repo.head()
+        mine("three")
+        self.assertEqual(back(fix), moved)
+        self.git("commit", "-q", "--amend", "--no-edit")  # what a `pull --rebase` of the dev leaves: their committer name
+        self.assertEqual(self.git("log", "-1", "--format=%cn"), "t")
+        self.assertEqual(back(fix), moved)
+        self.by_session("merge", "-q", "--no-ff", "-m", "m", own)
+        self.assertIsNone(back(fix))
+        self.git("checkout", "-q", "-B", "work", own)
+        self.git("reset", "-q", "--soft", "HEAD~1")
+        self.assertIsNone(back(own))  # the dev did that
+        self.assertEqual(back(own, StreamLog(self.root / ".git").shell("git -C . reset --soft HEAD~1").save()), own)
+        self.assertTrue(up)
+
+    def test_a_session_commits_under_its_own_name_only_while_it_runs(self):
+        seen = []
+        with mock.patch.object(cs.C.Controller, "run_claude_once", lambda s, *a: seen.append(
+                (a, *{os.environ["GIT_COMMITTER_NAME"], os.environ["GIT_AUTHOR_NAME"]}))), \
+                mock.patch.dict(os.environ):
+            os.environ.pop("GIT_COMMITTER_NAME", None)
+            self.c.run_claude_once("p", "m")
+            self.assertNotIn("GIT_COMMITTER_NAME", os.environ)
+            os.environ["GIT_COMMITTER_NAME"] = "dev"
+            self.c.run_claude_once("q")
+            self.assertEqual(os.environ["GIT_COMMITTER_NAME"], "dev")
+        self.assertEqual(seen, [(("p", "m"), cs.SESSION_COMMITTER), (("q",), cs.SESSION_COMMITTER)])
+
+    def test_a_commit_of_a_session_that_did_not_finish_never_stays(self):
+        self.plan_two()
+        self.c.cfg["execute"]["maxAttempts"] = 1
+        before = self.repo.head()
+
+        def commit():
+            self.git("add", "Assets/A.cs")
+            self.by_session("commit", "-qm", "half done")
+        self.attempt({"status": "blocked", "reason": "x"}, {"Assets/A.cs": "broken\n"}, during=commit)
+        t = self.status("T002")
+        self.assertEqual((self.repo.head(), t["status"]), (before, "parked"))
+        self.assertEqual(self.git("show", f"{t['parked_ref']}:Assets/A.cs"), "broken")
+
+        def lost(*_a, **_k):
+            self.write("Assets/A.cs", "half\n")
+            commit()
+            raise cs.C.AuthFailure("not logged in")
+        cs.save_tasks(self.repo, [dict(t, status="pending") if t["id"] == "T002" else t for t in cs.load_tasks(self.repo)])
+        self.c.claude = lost
+        with mock.patch.object(cs, "ensure_scaffold", return_value=[]), self.assertRaises(cs.C.AuthFailure):
+            self.c.execute("T002")
+        self.assertEqual((self.repo.head(), (self.root / "Assets/A.cs").read_text()), (before, "half\n"))
 
     def test_a_file_of_the_dev_and_the_task_is_committed_after_a_heal(self):
         self.write("Assets/A.cs", "dev work\n")
@@ -2094,7 +2724,8 @@ class SelfHeal(unittest.TestCase):
                 self.write("Assets/A.cs", "the dev went on\n")
             self.c.unpark("T001")
             t = self.status("T001")
-            self.assertEqual((cs.task_scope(self.repo, t["pre_dirty"])["paths"], t["port"]), (want, []))
+            self.assertEqual((cs.task_scope(self.repo, t["pre_dirty"])["paths"], t["port"]),
+                             (want, ["Assets/A.cs"] if changed else []))
 
     def test_a_park_survives_a_git_that_breaks_after_the_save(self):
         self.write("Assets/New.cs", "task\n")
@@ -2207,14 +2838,14 @@ class SelfHeal(unittest.TestCase):
     def test_a_baseline_claim_is_checked_and_never_removes_older_tests(self):
         res = self.plan_two()
         self.c.cfg["heal"]["verify"] = True
-        self.c.verify_in_editor = lambda: ("ok", "", "EditMode 3/3 · PlayMode 1/1")
+        self.c.verify_in_editor = lambda *_: ("ok", "", "EditMode 3/3 · PlayMode 1/1")
         self.attempt({"status": "blocked", "reason": "baseline: T001 fails"})
         two = self.status("T002")
         self.assertEqual((two.get("heals"), two["attempts"]), (None, 1))
-        self.assertIn("it is green (EditMode 3/3", two["last_error"])
+        self.assertIn("they are green (EditMode 3/3", two["last_error"])
         cs.save_tasks(self.repo, [self.status("T001"), dict(two, attempts=0, last_error=None)])
         red, a = [], self.root / "Assets/A.cs"  # red: an older test fails whatever the task does
-        self.c.verify_in_editor = lambda: ("failed", "1 of 3 failed", "") if red or "breaks" in a.read_text() else ("ok", "", "3/3")
+        self.c.verify_in_editor = lambda *_: ("failed", "1 of 3 failed", "") if red or "breaks" in a.read_text() else ("ok", "", "3/3")
         self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/A.cs": "breaks T001\n", "Assets/New.cs": "n\n"})
         two = self.status("T002")  # its own change breaks the test: that is no baseline
         self.assertEqual((two.get("heals"), two.get("aside")), (None, None))
@@ -2241,8 +2872,8 @@ class SelfHeal(unittest.TestCase):
         a, new = self.root / "Assets/A.cs", self.root / "Assets/New.cs"
         base = a.read_text()
 
-        def dies():
-            self.assertEqual((a.read_text(), new.exists()), (base, False))
+        def dies(*_):
+            self.assertEqual((a.read_text(), new.exists(), self.status("T002")["status"]), (base, False, "running"))
             raise SystemExit("killed")
         self.c.verify_in_editor = dies
         with self.assertRaises(SystemExit):
@@ -2253,7 +2884,7 @@ class SelfHeal(unittest.TestCase):
         self.assertEqual((a.read_text(), new.exists(), bool(self.status("T002")["aside"])), (base, False, True))
         self.write("Assets/B.cs", "the dev meanwhile\n")
         seen = []
-        self.c.verify_in_editor = lambda: ("ok", "", "3/3")
+        self.c.verify_in_editor = lambda *_: ("ok", "", "3/3")
         self.attempt({"status": "blocked", "reason": "x"}, during=lambda: seen.append((a.read_text(), new.read_text())))
         self.assertEqual((seen, self.status("T002").get("aside")), ([("work\n", "n\n")], None))
         self.assertEqual((self.root / "Assets/B.cs").read_text(), "the dev meanwhile\n")
@@ -2269,6 +2900,94 @@ class SelfHeal(unittest.TestCase):
             self.assertEqual(self.c.baseline_check([t], t, ["Assets/A.cs"]), (("unavailable", "", ""), []))
         self.assertEqual(a.read_text(), "work\n")
 
+    def test_a_baseline_claim_runs_what_it_names(self):
+        self.plan_two()
+        self.suites()
+        self.commit("suites")
+        self.c.cfg["heal"]["verify"] = True
+        asked, t = [], self.status("T002")
+        smoke, shop = "CampaignTests.CampaignBootSmokeTests", "CampaignTests.T001_ShopPlayTests"
+        own, price = "CampaignTests.T002_RuleTests", "CampaignTests.T001_PriceTests"
+        for claim, want in (("baseline: T001_ShopPlayTests.T1 fails", {"EditMode": [price, own], "PlayMode": [smoke, shop]}),
+                            ("baseline: the tests of T001 fail", {"EditMode": [price, own], "PlayMode": [smoke, shop]}),
+                            ("baseline: CampaignBootSmokeTests throws", {"EditMode": [own], "PlayMode": [smoke]}),
+                            ("baseline: 3 tests fail", None), ("baseline: Assets/B.cs(3): error CS0103", None)):
+            self.assertEqual(self.c.baseline_need(t, [], claim), want, claim)
+        self.c.cfg["tests"]["perTask"] = "full"
+        self.assertIsNone(self.c.baseline_need(t, [], "baseline: T001_ShopPlayTests.T1 fails"))
+        self.c.cfg["tests"]["perTask"] = "own"
+
+        def red(need=None, *_):  # what fails is on the owner's list already: that is no broken baseline
+            asked.append(need)
+            self.c.last_failed, self.c.last_unnamed = [shop + ".T1"], False
+            return "failed", "PlayMode: 1 of 4 failed", "PlayMode 3/4"
+        self.c.verify_in_editor = red
+        self.c.state.set(suite_known=[shop + ".T1"])
+        self.attempt({"status": "blocked", "reason": "baseline: T001_ShopPlayTests.T1 fails"})
+        two = self.status("T002")
+        self.assertEqual((asked, two.get("heals")), ([{"EditMode": [price, own], "PlayMode": [smoke, shop]}], None))
+        self.assertIn("1 failing test(s) already with the owner", two["last_error"])
+        self.c.state.set(suite_known=[])
+        self.attempt({"status": "blocked", "reason": "baseline: T001_ShopPlayTests.T1 fails"}, {"Assets/A.cs": "x\n"})
+        self.assertEqual(self.status("T002").get("heals"), 1)
+
+    def test_a_baseline_claim_waits_for_the_devs_merge(self):
+        self.plan_two()
+        self.c.cfg["heal"]["verify"] = True
+        br = self.git("rev-parse", "--abbrev-ref", "HEAD")
+        self.git("checkout", "-q", "-b", "up")
+        self.write("Assets/B.cs", "theirs\n")
+        self.commit("team")
+        self.git("checkout", "-q", br)
+        self.write("Assets/B.cs", "ours\n")
+        self.commit("ours")
+        waits, seen = [], []
+
+        def sleep(s, *a):
+            waits.append(s)
+            self.write("Assets/B.cs", "both\n")
+            self.git("add", "Assets/B.cs")
+            self.git("commit", "-qm", "merged by the dev")
+            return True
+        self.c.sleep = sleep
+        self.c.verify_in_editor = lambda *_: seen.append(cs.git_operation(self.repo)) or ("ok", "", "3/3")
+        self.attempt({"status": "blocked", "reason": "baseline: x"}, {"Assets/A.cs": "work\n"},
+                     during=lambda: subprocess.run(["git", "merge", "up"], cwd=self.root, capture_output=True))
+        self.assertEqual((len(waits), seen), (1, [""]))
+        self.assertEqual((len(self.git("log", "-1", "--format=%p").split()), self.git("log", "-1", "--format=%s")),
+                         (2, "merged by the dev"))
+        self.assertEqual(((self.root / "Assets/A.cs").read_text(), (self.root / "Assets/B.cs").read_text()), ("work\n", "both\n"))
+
+    def test_rough_polish_is_asked_before_the_tests_and_only_once(self):
+        res = self.plan_two(workflow="new-ui", screen="Shop/Shop")
+        self.suites()
+        self.commit("suites")
+        self.c.cfg["heal"]["verify"], self.c.cfg["mockup"]["enabled"] = True, False
+        ran, old = [], StreamLog(self.root / ".git").compile()  # no test ran in the session
+        self.c.verify_in_editor = lambda need=None, *_: ran.append(need) or ("ok", "", "PlayMode 1/1")
+        with mock.patch.object(cs, "polish_problems", side_effect=lambda r, t, c, result: [] if "designer-pass" in (
+                result.get("notes") or "") else ["no motion on the screen"]), \
+                mock.patch.object(cs, "test_file_problems", return_value=[]):
+            self.attempt(res, {"Assets/A.cs": "a\n"}, old)
+            two = self.status("T002")
+            self.assertEqual((ran, two["status"], two["polish_asked"]), ([], "running", True))
+            self.assertIn("no motion on the screen", two["last_error"])
+            with mock.patch.object(cs, "tests_active", return_value=False), mock.patch.object(
+                    cs, "preflight", return_value=(True, "")), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cs.cmd_check(self.repo, argparse.Namespace()), 0)  # a note: the result line may answer it
+            self.assertIn("NOTE polish: no motion", out.getvalue())
+            self.attempt(res, {"Assets/A.cs": "b\n"}, StreamLog(self.root / ".git").compile())
+        self.assertEqual((len(ran), self.status("T002")["status"]), (1, "done"))
+        self.assertTrue(self.said("POLISH_WARN"))
+
+    def test_the_commit_of_a_regression_task_keeps_its_id_taken(self):
+        self.suites()
+        self.commit("suites")
+        t = cs.regression_task(self.repo, [task("T008")], None, "failed", "x", ["CampaignTests.T004_GearPlayTests.T1"], None, 3)
+        self.assertEqual((t["id"], cs.commit_message(t)), ("T009", "+ Feat: T009 Regressions found by the whole test suite"))
+        self.git("commit", "-q", "--allow-empty", "-m", cs.commit_message(t))
+        self.assertEqual(cs.first_task_number([], self.repo), 10)
+
     def test_a_project_without_edit_mode_tests_yet_is_not_a_failure(self):
         job = lambda n: {"status": "succeeded", "summary": {"total": n, "passed": n, "failed": 0}}
         self.assertEqual(cs.editor_verdict({"EditMode": job(0), "PlayMode": job(1)}, True)[0], "ok")
@@ -2276,12 +2995,1169 @@ class SelfHeal(unittest.TestCase):
         self.assertEqual(cs.editor_verdict({"EditMode": job(0), "PlayMode": job(0)}, False)[0], "ok")
 
     def test_retry_leaves_the_saved_work_to_the_self_heal(self):
-        for on, want in ((True, ("parked", 0)), (False, ("pending", 2))):
+        for on, rounds, want in ((True, 2, ("parked", 0)), (True, 0, ("pending", 2)), (False, 2, ("pending", 2))):
             cs.save_tasks(self.repo, [dict(task("T001"), status="parked", heals=2, attempts=2)])
-            with mock.patch.object(self.repo, "load_config", return_value=({"heal": {"enabled": on}}, {}, [])), \
+            with mock.patch.object(self.repo, "load_config", return_value=({"heal": {"enabled": on, "maxRounds": rounds}}, {}, [])), \
                     contextlib.redirect_stdout(io.StringIO()):
                 cs.cmd_retry(self.repo, argparse.Namespace(ids=["T001"], all=False))
             self.assertEqual((self.status("T001")["status"], self.status("T001")["heals"]), want)
+
+    def test_the_tries_of_a_red_suite_are_counted_per_test(self):
+        """A test that turns red later still gets its regression tasks, whatever the suites before it said."""
+        self.suites()
+        self.commit("base2")
+        self.ledger()
+        cs.save_tasks(self.repo, [])
+        gear, shop, rail = (f"CampaignTests.{c}" for c in ("T004_GearPlayTests.T1", "T001_ShopPlayTests.T1", "T003_RailPlayTests.T1"))
+        got = []
+        for red in ([gear], [gear, shop], [shop], [gear], [gear, rail], [rail], [rail, gear]):
+            self.c.state.set(since_full=4)
+            self.suite_says("failed", red, "red")
+            before = len(cs.load_tasks(self.repo))
+            self.assertIsNone(self.c.regress(cs.load_tasks(self.repo), {"rounds": 1}))
+            ts = cs.load_tasks(self.repo)
+            got.append([c.split(".")[1][5:9] for c in ts[-1]["criteria"]] if len(ts) > before else [])
+            for t in ts:
+                t["status"] = "done"
+            cs.save_tasks(self.repo, ts)
+        self.assertEqual(got, [["Gear"], ["Gear", "Shop"], ["Shop"], ["Gear"], ["Rail"], ["Rail"], ["Rail"]])
+        self.assertEqual([f["text"] for f in cs.load_ledger(self.repo)["followups"]],
+                         [f"need owner: test {gear} still fails after 3 regression tasks"])
+        self.assertEqual((self.c.state.get("suite_known"), self.c.state.get("since_full")), ([gear], 1))
+        for i in range(5):  # tests given up one after the other: each had its own 3 tasks
+            for n in (1, 2, 3, 3):
+                self.assertEqual(self.red(f"CampaignTests.T002_RuleTests.N{i}")[1], len(ts) + 3 * i + n)
+        self.suite_says("ok")
+        self.c.regress([], None)
+        self.assertEqual((self.c.state.get("suite_known"), self.c.state.get("suite_tried")), ([], {}))
+
+    def red(self, *names):
+        self.c.state.set(since_full=2)
+        self.suite_says("failed", names, "red")
+        code = self.c.regress(cs.load_tasks(self.repo), {"rounds": 1})
+        return code, len(cs.load_tasks(self.repo))
+
+    def test_red_suites_in_a_row_are_bounded_whatever_fails(self):
+        self.suites()
+        self.commit("base2")
+        self.ledger()
+        cs.save_tasks(self.repo, [])
+        got = [self.red(f"CampaignTests.T001_PriceTests.Roll({i})") for i in range(cs.SUITE_ROW + 1)]
+        self.assertEqual(got[-1], (None, cs.SUITE_ROW))
+        self.assertEqual(self.c.state.get("since_full"), 0)  # the round can end
+        self.assertIn(f"after {cs.SUITE_ROW} regression tasks in a row", cs.load_ledger(self.repo)["followups"][0]["text"])
+        got = [self.red(f"CampaignTests.T001_PriceTests.Roll({i})")[1] for i in range(50, 54)]  # the next row is a short one
+        self.assertEqual(got, [cs.SUITE_ROW + n for n in (1, 2, 3, 3)])
+        self.red("CampaignTests.T001_PriceTests.Roll(53)")  # only listed ones: the count starts over
+        self.assertEqual(self.c.state.get("suite_row"), 0)
+        self.c.state.set(suite_row=cs.SUITE_ROW, since_full=2)
+        self.suite_says("errors", [], "CS0103")
+        self.assertEqual(self.c.regress([], None), cs.EXIT_STUCK)
+
+    def test_a_listed_test_neither_uses_up_the_tries_of_others_nor_stays_an_excuse(self):
+        self.suites()
+        self.commit("base2")
+        self.ledger()
+        cs.save_tasks(self.repo, [])
+        known, boot = "CampaignTests.T004_GearPlayTests.T1", "CampaignTests.CampaignBootSmokeTests.T0"
+        self.c.state.set(suite_known=[known])
+        for i in range(1, 6):  # broken and repaired five times
+            self.assertEqual(self.red(known, boot), (None, i))
+            self.assertEqual(self.red(known), (None, i))
+        self.assertEqual(self.c.state.get("suite_known"), [known])
+        self.red(boot)  # the listed one passes again
+        self.assertEqual(self.c.state.get("suite_known"), [])
+        self.assertEqual(self.red(boot, known), (None, 7))
+        self.assertIn(f"`{known}` passes.", cs.load_tasks(self.repo)[0]["criteria"])
+
+    def test_every_test_that_is_given_up_reaches_the_owners_list(self):
+        self.suites()
+        self.commit("base2")
+        self.ledger()
+        cs.save_tasks(self.repo, [])
+        names = [f"CampaignTests.T001_PriceTests.C({i})" for i in range(40)]
+        self.c.state.set(suite_tried=dict.fromkeys(names, 3))
+        self.red(*names)
+        rows = cs.load_ledger(self.repo)["followups"]
+        self.assertEqual((len(rows), "10 more tests" in rows[-1]["text"], names[39] in rows[-1]["text"]), (31, True, True))
+        led = cs.load_ledger(self.repo)
+        for f in led["followups"]:
+            f["status"] = "closed"
+        cs.save_ledger(self.repo, led)
+        self.c.state.set(suite_tried=dict.fromkeys(names, 3), suite_known=[])
+        self.red(*names)
+        self.assertEqual(len(cs.L.open_followups(cs.load_ledger(self.repo))), 31)
+
+    def test_a_rerun_that_dies_halfway_proves_nothing(self):
+        names = [f"CampaignTests.T001_PriceTests.{x}" for x in "KAB"]
+
+        class Fake:
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/get-job":
+                    return {"jobId": "old", "status": "succeeded"}
+                if route != "testing/run-tests":
+                    return {}
+                again = len(body.get("testNames") or []) == 3
+                return dict({"jobId": "j", "status": "failed", "summary": {"total": 3, "passed": 0, "failed": 1 if again else 3},
+                             "progress": {"failuresSoFar": [{"fullName": n} for n in (names[:1] if again else names)]}},
+                            **({"error": "Job became stale after domain reload"} if again else {}))
+        with mock.patch.object(cs.Bridge, "find", return_value=Fake()), mock.patch.object(cs.time, "sleep"):
+            self.assertEqual(self.c.verify_in_editor({"EditMode": ["CampaignTests.T001_PriceTests"]})[0], "failed")
+        self.assertEqual((self.c.last_failed, self.c.last_flaky), (names, []))
+        cls = "CampaignTests.T001_PriceTests"
+        log = StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=[cls]).job(
+            "e1", "failed", total=3, failed=3, failures=["T001_PriceTests.K", "T001_PriceTests.A", "T001_PriceTests.B"])
+        log.run("EditMode", "e2", testNames=names).call(
+            "mcp__unity__unity_testing_get_job", {"jobId": "e2"}, {
+                "jobId": "e2", "status": "failed", "mode": "EditMode", "error": "Job became stale after domain reload",
+                "progress": {"failuresSoFar": [{"fullName": names[0]}]}, "summary": {"total": 3, "passed": 0, "failed": 1}})
+        path = log.save()
+        got = cs.suite_evidence(path, False, None, {"EditMode": [cls], "PlayMode": []}, {names[0]})
+        self.assertEqual((got["status"], got["flaky"]), ("failed", []))
+
+    def test_a_regression_task_runs_a_parametrised_fixture(self):
+        self.suites()
+        t = cs.regression_task(self.repo, [], None, "failed", "red", ["CampaignTests.T001_PriceTests(2).T1"], None, 3)
+        self.assertEqual(t["must_run"], {"EditMode": ["CampaignTests.T001_PriceTests"]})
+
+    def test_a_stop_ends_what_is_dead_or_waiting(self):
+        for status, want in (("running", "stopped"), ("error", "stopped"), ("stuck", "stuck"), ("done", "done")):
+            self.c.state.set(status=status)
+            with contextlib.redirect_stdout(io.StringIO()):
+                cs.cmd_stop(self.repo, argparse.Namespace(now=False))
+            self.assertEqual(cs.C.State(self.repo).get("status"), want)
+        self.assertFalse((self.repo.state_dir / "stop.json").exists())
+        stop = []
+        self.c.stop_request = lambda: bool(stop)
+        self.c.waits = 0
+
+        def recover(n):
+            self.c.waits += 1
+        self.c.editor_recovery = recover
+        with mock.patch.object(cs.Bridge, "find", return_value=None), \
+                mock.patch.object(cs.time, "monotonic", side_effect=(x * 10000.0 for x in range(99))):
+            self.c.sleep = lambda s, *a: True
+            self.assertFalse(self.c.wait_for_editor(1))
+        self.c.waits = 0
+        self.c.sleep = lambda s, *a: (stop.append(1) if self.c.waits == 5 else None) or not stop
+        ticks = iter(range(10 ** 6))
+        with mock.patch.object(cs.Bridge, "find", return_value=None), \
+                mock.patch.object(cs.time, "monotonic", side_effect=lambda: next(ticks) * (3000.0 if self.c.waits < 5 else 1.0)):
+            self.assertTrue(self.c.wait_for_editor(1))  # a stop in the last window is a stop, not `stuck`
+
+    def test_what_a_run_of_a_class_covers(self):
+        for name, want in (("N.X.T1", True), ("N.X(2).T1", True), ("N.X.T1(3)", True), ("N.XY.T1", False)):
+            self.assertEqual(cs._filter_covers({"testNames": ["N.X"]}, name), want, name)
+
+    def test_a_failure_that_names_no_test_is_never_taken_for_a_known_one(self):
+        self.suites()
+        self.commit("base2")
+        known = "CampaignTests.T004_GearPlayTests.T1"
+        for verdict, failed, unnamed in (("errors", [], False), ("failed", [], False), ("failed", [known], True)):
+            with self.subTest(verdict=verdict, failed=failed):
+                cs.save_tasks(self.repo, [])
+                self.c.state.set(since_full=2, suite_known=[known], suite_tried={})
+                self.suite_says(verdict, failed, "PlayMode ran 0 tests")
+                self.c.last_unnamed = unnamed
+                got = [self.c.regress(cs.load_tasks(self.repo), None) for _ in range(4)]
+                self.assertEqual((got, len(cs.load_tasks(self.repo))), ([None, None, None, cs.EXIT_STUCK], 3))
+                self.assertIn("still red after 3", self.c.state.get("stuck_reason"))
+
+    def test_the_controllers_run_tells_failures_without_a_name(self):
+        class Fake:
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/get-job":
+                    return {"jobId": "old", "status": "succeeded"}
+                if route == "testing/run-tests":
+                    none = body["mode"] == "PlayMode"  # no boot smoke: a failure that names no test
+                    red = not none
+                    return {"jobId": "j", "status": "failed" if red else "succeeded",
+                            "progress": {"failuresSoFar": [{"fullName": "CampaignTests.X.A"}] if red else []},
+                            "summary": {"total": 0 if none else 1, "passed": 0, "failed": int(red)}}
+                return {}
+        with mock.patch.object(cs.Bridge, "find", return_value=Fake()), mock.patch.object(cs.time, "sleep"):
+            self.assertEqual(self.c.verify_in_editor()[0], "failed")
+            self.assertEqual((self.c.last_failed, self.c.last_unnamed), (["CampaignTests.X.A"], True))
+            self.assertEqual(self.c.verify_in_editor({"EditMode": None})[0], "failed")
+            self.assertEqual((self.c.last_failed, self.c.last_unnamed), (["CampaignTests.X.A"], False))
+
+    def test_a_failing_test_the_owner_has_blocks_no_other_task(self):
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        boot = "CampaignTests.CampaignBootSmokeTests"
+
+        def log():
+            return StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=["CampaignTests.T002_RuleTests"]).job(
+                "e1", total=2).run("PlayMode", "p1", testNames=[boot]).job(
+                "p1", "failed", total=2, failed=1, mode="PlayMode", failures=["CampaignBootSmokeTests.Old"])
+        self.attempt(res, {"Assets/A.cs": "T04 model\n"}, log())
+        self.assertIn("1 of 2 test(s) failed", self.status("T002")["last_error"])
+        self.c.state.set(suite_known=[boot + ".Old"])
+        self.attempt(res, {"Assets/A.cs": "T04 model 2\n"}, log())
+        two = self.status("T002")
+        self.assertEqual(two["status"], "done")
+        self.assertIn("1 failing test(s) already with the owner", two["tests_result"])
+
+    def test_the_controllers_own_check_ignores_only_tests_the_owner_has(self):
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        self.c.cfg["heal"]["verify"] = True
+        self.c.cfg["execute"]["maxAttempts"] = 9
+        self.c.state.set(suite_known=["X.Old"])
+        for failed, unnamed, want in ((["X.Old", "X.New"], False, "running"), (["X.Old"], True, "running"), (["X.Old"], False, "done")):
+            with self.subTest(failed=failed, unnamed=unnamed):
+                def verify(*_a):
+                    self.c.last_failed, self.c.last_flaky, self.c.last_unnamed = failed, [], unnamed
+                    return "failed", "PlayMode: 1 of 3 test(s) failed", "PlayMode 2/3"
+                self.c.verify_in_editor = verify
+                self.attempt(res, {"Assets/A.cs": f"model {failed} {unnamed}\n"}, StreamLog(self.root / ".git").compile())
+                self.assertEqual(self.status("T002")["status"], want)
+        self.assertIn("1 failing test(s) already with the owner", self.status("T002")["tests_result"])
+
+    def test_check_names_the_failing_tests_the_owner_has(self):
+        self.plan_two()
+        self.suites()
+        self.commit("suites")
+        cs.save_tasks(self.repo, [dict(self.status("T002"), status="running", pre_dirty={}, tests=[])])
+        self.c.state.set(suite_known=["CampaignTests.CampaignBootSmokeTests.Old", "CampaignTests.T004_GearPlayTests.T1"])
+        self.write("Assets/A.cs", "x\n")
+        out = io.StringIO()
+        with mock.patch.object(cs, "tests_active", return_value=True), contextlib.redirect_stdout(out), \
+                mock.patch.object(cs, "preflight", return_value=(True, "")):
+            self.assertEqual(cs.cmd_check(self.repo, argparse.Namespace()), 0)
+        self.assertIn("listed for the owner -- not this task's work: CampaignTests.CampaignBootSmokeTests.Old\n", out.getvalue())
+        real, err = self.repo.git, io.StringIO()
+        with mock.patch.object(self.repo, "git", lambda *a, **k: subprocess.CompletedProcess(a, 128, "", "fatal: bad")
+                               if a[0] == "status" else real(*a, **k)), mock.patch.object(cs.time, "sleep"), \
+                contextlib.redirect_stderr(err):
+            self.assertEqual(cs.cmd_check(self.repo, argparse.Namespace()), cs.EXIT_ERROR)
+        self.assertIn("git status failed", err.getvalue())
+
+    # ------------------------------------------------------------------ which tests are a task's own
+    def test_a_test_class_is_found_however_it_is_written(self):
+        body = "public class T012_A\n{\n    [Test]\n    public void X() { }\n}\n"
+        rel, inside = f"{self.EDIT}/T012_A.cs", "namespace N\n{\n" + body + "}\n"
+        for label, src, want in (
+                ("a comment names a namespace", "// Test T012: namespace Game.Wave\nusing NUnit.Framework;\n" + inside, ["N.T012_A"]),
+                ("a comment names a class", "using Game; // class WaveService\n/*\nTests of class Wave { }\n*/\n" + inside, ["N.T012_A"]),
+                ("a string holds code", inside.replace("[Test]", "const string S = @\"\nclass Foo { [Test] \"\"\";\n    char c = '{';\n    [Test]"),
+                 ["N.T012_A"]),
+                ("a helper after the namespace", inside + "internal class FakeClock { }\n", ["N.T012_A"]),
+                ("two namespaces", "namespace Game.Fakes\n{\n    public class FakeClock { }\n}\n" + inside, ["N.T012_A"]),
+                ("nested namespaces", "namespace M\n{\n" + inside + "}\n", ["M.N.T012_A"]),
+                ("a file-scoped namespace", "namespace M.N;\n" + body, ["M.N.T012_A"]),
+                ("no namespace", body, ["T012_A"]),
+                ("a nested fixture", inside.replace("[Test]", "[Test] public void Y() { }\n    public class Open\n    {\n        [Test] public void Z() { }\n    }\n    [Test]"),
+                 ["N.T012_A", "N.T012_A+Open"]),
+                ("another attribute first", inside.replace("[Test]", '[Category("x"), Test]'), ["N.T012_A"]),
+                ("a qualified attribute", inside.replace("[Test]", "[NUnit.Framework.TestAttribute]"), ["N.T012_A"]),
+                ("fixture arguments", inside.replace("public class", "[TestFixture(1)]\npublic sealed partial class"), ["N.T012_A"]),
+                ("a constraint", inside.replace("[Test]", "T Make<T, U>() where T : class where U : struct { return null; }\n    [Test]"),
+                 ["N.T012_A"])):
+            self.write(rel, src)
+            with self.subTest(label):
+                self.assertEqual(sorted(cs.test_classes(self.repo, "EditMode")), want)
+                self.assertEqual(cs.own_tests(self.repo, self.c.cfg, task("T012"), [])["EditMode"], want)
+        self.write(f"{self.EDIT}/SaveTestBase.cs", "namespace N\n{\n    public abstract class SaveTestBase<T>\n    {\n        [Test] public void A() { }\n    }\n}\n")
+        self.write(rel, "namespace N\n{\n    public class T012_A : SaveTestBase<int>, System.IDisposable { }\n}\n")
+        self.assertEqual(list(cs.test_classes(self.repo, "EditMode")), ["N.T012_A"])  # tests inherited from another file
+        self.write(rel, inside.replace("public class", "public partial class"))
+        self.write(f"{self.EDIT}/T012_B.cs", inside.replace("public class", "public partial class").replace("X()", "Y()"))
+        self.assertEqual({n: (c["tests"], len(c["files"])) for n, c in cs.test_classes(self.repo, "EditMode").items()}, {"N.T012_A": (2, 2)})
+
+    def test_a_test_file_that_cannot_be_read_for_sure_runs_its_whole_mode(self):
+        self.suites()
+        rel, smoke = f"{self.EDIT}/T002_RuleTests.cs", ["CampaignTests.CampaignBootSmokeTests"]
+        for src in ("namespace N\n{\n    public class T002_A : ProjectTestBase { }\n}\n",
+                    "namespace N\n{\n    [TestFixture(typeof(int))]\n    public class T002_A<T>\n    {\n        [Test] public void X() { }\n    }\n}\n",
+                    "namespace N\n{\n    public class T002_A\n    {\n        [ShopTest] public void X() { }\n    }\n}\n",
+                    "#if A\nclass T002_A {\n#else\nclass T002_B {\n#endif\n    [Test] public void X() { }\n}\n"):
+            self.write(rel, src)
+            with self.subTest(src):
+                self.assertEqual(cs.own_tests(self.repo, self.c.cfg, task("T002"), []), {"EditMode": None, "PlayMode": smoke})
+                self.assertEqual(cs.own_tests(self.repo, self.c.cfg, task("T009"), [])["EditMode"], [])  # not its file
+        own = cs.own_tests(self.repo, self.c.cfg, task("T002"), [])
+        log = StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=["N.T002_A"]).job("e1").run(
+            "PlayMode", "p1", testNames=smoke).job("p1", total=1, mode="PlayMode")
+        got = cs.suite_evidence(log.save(), own=own)
+        self.assertEqual((got["status"], got["gaps"]), ("missing", {"EditMode": None}))
+        log.run("EditMode", "e2").job("e2")
+        self.assertEqual(cs.suite_evidence(log.save(), own=own)["status"], "ok")
+        self.commit("suites")
+        cs.save_tasks(self.repo, [dict(task("T002"), status="running", pre_dirty={}, tests=[])])
+        self.write(f"{self.EDIT}/T002_MoreTests.cs", "namespace N\n{\n    public class T002_More : ProjectTestBase { }\n}\n")
+        out = io.StringIO()
+        with mock.patch.object(cs, "tests_active", return_value=True), contextlib.redirect_stdout(out), \
+                mock.patch.object(cs, "preflight", return_value=(True, "")):
+            cs.cmd_check(self.repo, argparse.Namespace())
+        self.assertIn('RUN  unity_testing_run_tests {"mode": "EditMode"}\n', out.getvalue())
+        (self.root / f"{self.EDIT}/T002_MoreTests.cs").unlink()
+        self.write(rel, "namespace N\n{\n    public class T002_FakeClock : IClock { }\n}\n")
+        self.assertEqual(cs.own_tests(self.repo, self.c.cfg, task("T002"), [])["EditMode"], [])  # a helper holds no tests
+
+    def test_a_filter_the_runner_does_not_know_proves_nothing(self):
+        names, asked = ["N.A", "N.B"], []
+        log = StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=names).job("e1", total=1)
+        got = cs.suite_evidence(log.save(), False, own={"EditMode": names, "PlayMode": []})
+        self.assertEqual((got["status"], got["gaps"]), ("missing", {"EditMode": names}))
+
+        class Fake:
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/run-tests":
+                    asked.append(body.get("testNames"))
+                    some = body.get("testNames")
+                    red = not some  # the test nobody found by name is red
+                    return {"jobId": "j", "status": "failed" if red else "succeeded", "summary": {"total": 1 if some else 9, "failed": int(red)}}
+                return {"jobId": "old", "status": "succeeded"} if route == "testing/get-job" else {}
+        with mock.patch.object(cs.Bridge, "find", return_value=Fake()), mock.patch.object(cs.time, "sleep"):
+            self.assertEqual(self.c.verify_in_editor({"EditMode": names})[0], "failed")
+            self.assertEqual(asked, [names, None, None])
+            self.assertEqual(self.c.verify_in_editor({"EditMode": names[:1]})[0], "ok")
+
+    def test_a_suite_that_blocks_the_editor_for_long_is_waited_for(self):
+        now = [0.0]
+
+        class Fake:
+            polls, gone = 0, False
+
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/run-tests":
+                    self.polls = 0
+                    raise OSError("timed out")
+                if route != "testing/get-job":
+                    return {}
+                self.polls += 1
+                if self.polls == 1:
+                    return {"jobId": "old", "status": "succeeded"}
+                if self.gone:
+                    now[0] += 60
+                    raise cs.urllib.error.URLError(ConnectionRefusedError(61, "refused"))
+                if self.polls < 40:  # 38 minutes without an answer
+                    now[0] += 60
+                    raise OSError("timed out")
+                return {"jobId": "new", "status": "succeeded", "mode": "EditMode", "summary": {"total": 5000, "passed": 5000}}
+        fake = Fake()
+        with mock.patch.object(cs.Bridge, "find", return_value=fake), mock.patch.object(cs.time, "sleep"), \
+                mock.patch.object(cs.time, "monotonic", lambda: now[0]), mock.patch.object(self.c, "ram_guard"):
+            # one poll before the run, so the suite's own polls start at 2
+            self.assertEqual(self.c.verify_in_editor({"EditMode": None})[:1], ("ok",))
+            fake.gone, now[0] = True, 0.0
+            self.assertEqual(self.c.verify_in_editor({"EditMode": None})[0], "unavailable")
+            self.assertLess(now[0], 1300)  # an Editor that is gone is not waited for that long
+
+    def test_the_newest_run_of_a_class_speaks_for_it(self):
+        own = {"EditMode": ["CampaignTests.T002_R"], "PlayMode": []}
+        red = lambda x: x.run("EditMode", "w").job("w", "failed", total=900, failed=1, failures=["T001_P.T0"])
+        mine = lambda x: x.run("EditMode", "e", testNames=own["EditMode"]).job("e", total=2)
+        log = lambda: StreamLog(self.root / ".git").edit().compile()
+        got = cs.suite_evidence(mine(red(log())).save(), False, own=own)
+        self.assertEqual((got["status"], got["full"], got["summary"]), ("ok", False, "EditMode 2/2 (own)"))
+        self.assertEqual(cs.suite_evidence(red(mine(log())).save(), False, own=own)["status"], "failed")
+
+    def test_a_data_edit_between_two_runs_ends_the_flaky_rule(self):
+        cls, one = "CampaignTests.T002_R", "CampaignTests.T002_R.A"
+        own = {"EditMode": [cls], "PlayMode": []}
+        for touch in (None, lambda x: x.edit("Assets/Data/waves.csv"), lambda x: x.shell("sed -i '' s/1/2/ Assets/Data/waves.csv")):
+            log = StreamLog(self.root / ".git").edit().compile().run("EditMode", "a", testNames=[cls]).job(
+                "a", "failed", total=2, failed=1, failures=["T002_R.A"])
+            if touch:
+                touch(log)
+            got = cs.suite_evidence(log.run("EditMode", "b", testNames=[one]).job("b", total=1).save(), False, own=own)
+            with self.subTest(touched=bool(touch)):
+                self.assertEqual((got["status"], got["gaps"]), ("missing", {"EditMode": [cls]}) if touch else ("ok", {}))
+
+    def test_a_baseline_claim_about_a_test_nobody_knows_runs_everything(self):
+        self.suites()
+        t = task("T002")
+        for claim in ("baseline: `Game.Tests.SaveMigration.OldSave` fails since T001 changed the save",
+                      "baseline: SaveMigrationTests and T001_PriceTests fail"):
+            self.assertIsNone(self.c.baseline_need(t, [], claim), claim)
+        self.assertIsNotNone(self.c.baseline_need(t, [], "baseline: Assets/_Project/Tests/EditMode/T001_PriceTests.cs, T1 fails"))
+
+    # ------------------------------------------------------------------ the whole suite and its regression tasks
+    def test_a_regression_task_requires_what_failed_wherever_it_lives(self):
+        self.suites()
+        red = ["Game.Tests.SaveTests.Old", "CampaignTests.T001_PriceTests.T1"]
+        t = cs.regression_task(self.repo, [task("T004")], None, "failed", "red", red, "abc", 3, dict.fromkeys(red, "EditMode"))
+        self.assertEqual(t["must_run"], {"EditMode": ["CampaignTests.T001_PriceTests", "Game.Tests.SaveTests.Old"]})
+        own = cs.own_tests(self.repo, self.c.cfg, t, [])
+        self.assertEqual((own["EditMode"], own["PlayMode"]), (t["must_run"]["EditMode"], ["CampaignTests.CampaignBootSmokeTests"]))
+        everything = dict.fromkeys(cs.TEST_MODES)
+        self.assertEqual(cs.regression_task(self.repo, [], None, "failed", "red", red, None, 3)["must_run"], everything)
+        many = [f"Game.Tests.S{n}.Old" for n in range(70)]
+        self.assertEqual(cs.regression_task(self.repo, [], None, "failed", "red", many, None, 3, dict.fromkeys(many, "PlayMode"))["must_run"],
+                         {"PlayMode": None})
+        self.commit("suites")
+        cs.save_tasks(self.repo, [])
+        self.c.state.set(since_full=2)
+        self.suite_says("errors", [], "CS0103")
+        self.c.regress([], None)
+        t = cs.load_tasks(self.repo)[0]
+        self.assertEqual((t["must_run"], cs.own_tests(self.repo, self.c.cfg, t, [])), (everything, everything))
+        self.assertIn("no whole suite was green yet", t["goal"])
+
+    def test_a_regression_task_that_fails_is_not_healed(self):
+        """Each one costs its two attempts, not six and hours of waiting; the next whole suite judges again."""
+        self.plan_two()
+        self.suites()
+        self.commit("suites")
+        self.c.cfg["execute"]["maxAttempts"] = 1
+        cs.save_tasks(self.repo, [dict(task("T001"), status="done"), dict(task("T002"), regression=True, status="pending", must_run={})])
+        self.c.state.set(parks_in_a_row=2, since_full=1)
+        self.attempt({"status": "blocked", "reason": "cannot be fixed"}, {"Assets/A.cs": "try\n"})
+        t = self.status("T002")
+        self.assertEqual((t["status"], self.c.state.get("parks_in_a_row"), self.c.state.get("since_full")), (cs.SUPERSEDED, 2, 1))
+        self.assertEqual((self.git("show", f"{t['parked_ref']}:Assets/A.cs"), (self.root / "Assets/A.cs").read_text()[:4]), ("try", "one\n"))
+        self.assertFalse(self.c.heal_stuck("x"))
+
+    def test_the_boot_smoke_is_never_listed_as_known(self):
+        self.suites()
+        self.commit("suites")
+        cs.save_tasks(self.repo, [])
+        boot = "CampaignTests.CampaignBootSmokeTests.Boot"
+        got = [self.red(boot)[0] for _ in range(4)]
+        self.assertEqual((got, self.c.state.get("suite_known")), ([None] * 3 + [cs.EXIT_STUCK], []))
+        self.assertIn("the boot smoke is still red", self.c.state.get("stuck_reason"))
+        self.assertIsNone(self.red(boot)[0])  # started again by hand: new tries
+
+    def test_a_test_that_only_passes_alone_reaches_the_owner_once(self):
+        cs.save_tasks(self.repo, [])
+        self.ledger(R1={"status": "verified"})
+        shared = "CampaignTests.T001_PriceTests.K"
+
+        def run(*_a):
+            self.c.last_failed, self.c.last_flaky = [], [shared]
+            return "ok", "", "EditMode 9/9"
+        rows = lambda: [f["text"] for f in cs.L.open_followups(cs.load_ledger(self.repo))]
+        for n in range(1, 6):
+            self.c.verify_in_editor = run
+            self.c.state.set(since_full=2)
+            self.c.regress([], None)
+            self.assertEqual(len(rows()), int(n >= 3), n)
+        self.assertIn(f"{shared} fails in the whole suite and passes alone, 3 suites in a row", rows()[0])
+        self.suite_says("ok")
+        self.c.state.set(since_full=2)
+        self.c.regress([], None)
+        self.assertEqual(self.c.state.get("suite_flaky"), {})
+
+    def test_a_crash_while_a_test_is_listed_lists_it_again(self):
+        self.suites()
+        self.commit("suites")
+        cs.save_tasks(self.repo, [])
+        self.ledger(R1={"status": "verified"})
+        x = "CampaignTests.T001_PriceTests.T1"
+        for _ in range(3):
+            self.red(x)
+        with mock.patch.object(cs, "save_ledger", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.red(x)
+        self.assertEqual(self.c.state.get("suite_known"), [])
+        self.red(x)
+        self.assertEqual((self.c.state.get("suite_known"), len(cs.L.open_followups(cs.load_ledger(self.repo)))), ([x], 1))
+
+    def test_a_change_outside_assets_waits_for_the_whole_suite_too(self):
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        res["requirements"][self.TAG]["evidence"] = "Packages/com.x/R.cs:1"
+        self.c.state.set(since_full=4)
+        self.attempt(res, {"Packages/com.x/R.cs": "x\n"})
+        self.assertEqual((self.status("T002")["status"], self.c.state.get("since_full")), ("done", 5))
+
+    def test_a_start_with_only_the_whole_suite_left_is_no_done(self):
+        self.write("Packages/manifest.json", '{"dependencies": {"com.unity.test-framework": "1.4.5"}}')
+        self.commit("tests on")
+        led = self.ledger(R1={"status": "verified"})
+        led["final_clean"] = cs.ledger_signature(led)
+        cs.save_ledger(self.repo, led)
+        cs.save_tasks(self.repo, [dict(task("T001"), status="done")])
+        cs.save_plan(self.repo, {"rounds": 1, "sections": [], "notes": []})
+        for due, want in ((0, 0), (3, 1)):
+            started, out = [], io.StringIO()
+            self.c.state.set(since_full=due)
+            with mock.patch.object(cs, "config_or_exit", return_value=(self.c.cfg, None)), \
+                    mock.patch.object(cs, "doctor_checks", return_value=[]), \
+                    mock.patch.object(cs, "refresh_ledger", return_value=(led, [], [], [])), \
+                    mock.patch.object(cs, "launch_detached", side_effect=lambda r: started.append(1) or (0, "x")), \
+                    mock.patch.object(cs.time, "monotonic", side_effect=iter(range(0, 10 ** 6, 100))), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                cs.cmd_start(self.repo, argparse.Namespace(force=False, relaunch=False))
+            self.assertEqual(len(started), want, out.getvalue())
+
+    # ------------------------------------------------------------------ the dev works in the same checkout
+    def blocked(self, during, before=None, **cfg):
+        """A baseline claim of a task that changed A.cs and added New.cs; `during` runs while the controller tests."""
+        self.plan_two()
+        if before:
+            before()
+        self.c.cfg["heal"]["verify"] = True
+        self.c.cfg["execute"].update(cfg)
+        self.waits = []
+        self.c.sleep = lambda s, *a: self.waits.append(s) or True
+
+        def verify(*_a):
+            during()
+            return "ok", "", "3/3"
+        self.c.verify_in_editor = verify
+        self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/A.cs": "task\n", "Assets/New.cs": "new\n"})
+        return self.status("T002")
+
+    def test_what_the_dev_writes_during_a_baseline_check_stays(self):
+        t = self.blocked(lambda: self.write("Assets/A.cs", "an hour of the dev's work\n"))
+        self.assertEqual((self.root / "Assets/A.cs").read_text(), "an hour of the dev's work\n")
+        self.assertEqual((self.root / "Assets/New.cs").read_text(), "new\n")
+        self.assertIn("Not back in the tree after that check: Assets/A.cs", t["last_error"])
+        self.assertEqual(cs.task_scope(self.repo, t["pre_dirty"])["paths"], ["Assets/New.cs"])  # theirs from now on
+        self.assertIn(f"git show {t['port_sha'][:12]}:<path>", "\n".join(cs.heal_lines(t)))
+        self.assertEqual(self.git("show", f"{t['port_sha']}:Assets/A.cs"), "task")
+
+    def test_a_file_both_had_changed_never_left_the_tree(self):
+        self.write("Assets/B.cs", "dev\n")
+        self.plan_two()
+        self.write("Assets/B.cs", "dev again\n")
+        t = dict(self.status("T002"), status="running", pre_dirty=cs.dirty_snapshot(self.repo))
+        self.write("Assets/B.cs", "dev again\ntask\n")
+        self.write("Assets/A.cs", "task\n")
+        self.c.verify_in_editor = lambda *_a: ("ok", "", "")
+        self.assertEqual(self.c.baseline_check([t], t, ["Assets/A.cs", "Assets/B.cs"])[1], [])
+        self.assertEqual((self.root / "Assets/B.cs").read_text(), "dev again\ntask\n")
+
+    def merge(self):
+        subprocess.run(["git", "merge", "-q", "up"], cwd=self.root, capture_output=True)
+        self.write("Assets/B.cs", "resolved\n")
+        self.git("add", "Assets/B.cs")
+
+    def team(self):
+        self.git("branch", "-M", "main")
+        self.git("checkout", "-q", "-b", "up")
+        self.write("Assets/B.cs", "theirs\n")
+        self.write("Assets/Team.cs", "team\n")
+        self.commit("team")
+        self.git("checkout", "-q", "main")
+        self.write("Assets/B.cs", "ours\n")
+        self.commit("ours")
+
+    def test_a_merge_opened_during_a_baseline_check_is_left_alone(self):
+        t = self.blocked(self.merge, self.team, maxAttempts=1)
+        self.assertTrue((self.root / ".git/MERGE_HEAD").exists())
+        self.assertEqual((self.git("status", "--porcelain").split("\n"), len(self.waits)), (["M  Assets/B.cs", "A  Assets/Team.cs"], cs.COMMIT_ENV_TRIES))
+        self.assertEqual((t["status"], bool(t.get("aside"))), ("running", True))
+        self.assertIn("MERGE_HEAD", self.c.state.get("stuck_reason"))
+        self.git("commit", "-qm", "merged by the dev")
+        self.assertEqual(self.git("show", "HEAD:Assets/Team.cs"), "team")
+        seen = []
+        self.c.verify_in_editor = lambda *_a: ("ok", "", "")
+        self.attempt({"status": "blocked", "reason": "x"}, during=lambda: seen.append((self.root / "Assets/New.cs").read_text()))
+        self.assertEqual(seen, ["new\n"])
+
+    def test_the_work_comes_back_once_the_merge_is_done(self):
+        def sleep(s, *_a):
+            self.git("commit", "-qm", "merged by the dev")
+            return True
+        real = self.merge
+        self.merge = lambda: (real(), setattr(self.c, "sleep", sleep))
+        t = self.blocked(self.merge, self.team)
+        self.assertEqual((self.git("log", "-1", "--format=%s"), t.get("aside")), ("merged by the dev", None))
+        self.assertEqual(cs.task_scope(self.repo, t["pre_dirty"])["paths"], ["Assets/A.cs", "Assets/New.cs"])
+
+    def test_a_locked_index_delays_the_work_that_comes_back(self):
+        lock, real, left = self.root / ".git/index.lock", cs.restore_parked, [2]
+
+        def locked(*a):
+            if left[0] > 0:
+                left[0] -= 1
+                lock.write_text("")
+            try:
+                return real(*a)
+            finally:
+                if lock.exists():
+                    lock.unlink()
+        with mock.patch.object(cs, "restore_parked", locked):
+            t = self.blocked(lambda: None)
+        self.assertEqual((len(self.waits), t.get("aside"), t.get("port")), (2, None, None))
+        self.assertEqual([(self.root / f"Assets/{x}.cs").read_text() for x in ("A", "New")], ["task\n", "new\n"])
+        # it stays locked: the save is known to the task, and so to its next session
+        left[0] = 99
+        with mock.patch.object(cs, "restore_parked", locked):
+            self.attempt({"status": "blocked", "reason": "baseline: T001 fails"})
+        t = self.status("T002")
+        self.assertEqual((t["status"], t["port"]), ("parked", ["Assets/A.cs", "Assets/New.cs"]))
+        self.c.unpark("T002")
+        self.assertEqual((self.root / "Assets/New.cs").read_text(), "new\n")
+
+    def test_a_park_never_writes_over_what_changed_after_the_save(self):
+        t = dict(task("T001"), status="running", pre_dirty={})
+        cs.save_tasks(self.repo, [t])
+        self.write("Assets/A.cs", "task\n")
+        real, tries = cs.revert_paths, []
+
+        def revert(repo, paths):
+            paths = list(paths)
+            tries.append(paths)
+            return paths if len(tries) == 1 else real(repo, paths)
+        self.c.sleep = lambda *_a: self.write("Assets/A.cs", "task\ndev\n") or True
+        with mock.patch.object(cs, "revert_paths", revert):
+            ref = self.c.park("T001", "why", {}, t)
+        self.assertEqual((tries, (self.root / "Assets/A.cs").read_text()), ([["Assets/A.cs"], []], "task\ndev\n"))
+        self.assertEqual((self.git("show", f"{ref}:Assets/A.cs"), t.get("parked_left")), ("task", None))
+
+    def test_a_heal_killed_in_the_middle_goes_on_at_the_next_start(self):
+        self.plan_two()
+        paths = ["Assets/A.cs", "Assets/N1.cs", "Assets/N2.cs"]
+        for p in paths:
+            self.write(p, "work\n")
+        t = dict(self.status("T002"), status="parked", last_error="gate")
+        t["parked_ref"] = self.c.park("T002", "why", {}, t)
+        cs.save_tasks(self.repo, [t])
+        real, before, killed = self.repo.git, [t], 0
+        for k in range(1, 40):
+            for p in paths:
+                self.git("checkout", "-q", "HEAD", "--", ".")
+                (self.root / p).unlink() if p != "Assets/A.cs" and (self.root / p).exists() else None
+            cs.save_tasks(self.repo, before)
+            calls = [0]
+
+            def git(*a, **kw):
+                calls[0] += 1
+                if calls[0] == k:
+                    raise SystemExit("power cut")
+                return real(*a, **kw)
+            self.repo.git = git
+            try:
+                self.c.unpark("T002")
+                done = True
+            except SystemExit:
+                done = False
+            self.repo.git = real
+            if done:
+                break
+            if self.status("T002")["status"] == "running":
+                killed += 1
+                seen = []
+                self.attempt({"status": "blocked", "reason": "x"}, during=lambda: seen.append(
+                    cs.task_scope(self.repo, self.status("T002")["pre_dirty"])["paths"]))
+                self.assertEqual((seen, self.status("T002").get("aside")), ([paths], None), k)
+        self.assertGreater(killed, 3)
+
+    def test_a_return_killed_in_the_middle_keeps_what_the_task_deleted(self):
+        self.plan_two()
+        self.write("Assets/A.cs", "work\n")
+        (self.root / "Assets/B.cs").unlink()
+        t = dict(self.status("T002"), status="running", pre_dirty={})
+        ref = self.c.park("T002", "baseline", {}, dict(t), record=False)
+        t["aside"] = {"ref": ref, "was": ""}
+        (self.root / "Assets/B.cs").unlink()  # this much was back when the power went
+        self.assertEqual(self.c.bring_back([t], t), [])
+        self.assertEqual(cs.task_scope(self.repo, t["pre_dirty"])["paths"], ["Assets/A.cs", "Assets/B.cs"])
+
+    @unittest.skipIf(cs.IS_WINDOWS, "a POSIX process group")
+    def test_a_hung_git_takes_its_hooks_and_its_lock_with_it(self):
+        hooks, mark = self.root / ".git/hk", self.root / ".git/finished"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_text(f"#!/bin/sh\nsleep 4\ntouch '{mark}'\n")
+        (hooks / "pre-commit").chmod(0o755)
+        self.git("config", "core.hooksPath", str(hooks))
+        self.write("Assets/A.cs", "x\n")
+        self.git("add", "-A")
+        self.assertEqual(self.repo.git("commit", "-m", "m", timeout=1).returncode, 124)
+        cs.time.sleep(4)
+        self.assertFalse(mark.exists())
+        lock, sleep = self.root / ".git/index.lock", mock.patch.object(cs.time, "sleep")
+        with sleep:
+            for age, gone in ((0, True), (-100, False)):  # an older one is somebody else's
+                lock.write_text("")
+                at = cs.time.time() + age
+                os.utime(lock, (at, at))
+                self.repo.drop_lock(cs.time.time() - 1)
+                self.assertEqual(lock.exists(), not gone)
+
+    def test_a_git_that_always_hangs_is_tried_three_times(self):
+        self.c.sleep = lambda *_a: True
+        self.c.commit_task = lambda *_a: calls.append(1) or ("", "", "git commit timed out after 1800s")
+        calls = []
+        self.assertIn("timed out", self.c.commit_when_git_can(task("T001"), [])[2])
+        self.assertEqual(len(calls), 3)
+
+    def test_no_commit_on_a_detached_head(self):
+        res = self.plan_two()
+        self.git("branch", "-M", "main")
+        self.repo.home_branch, waits = "main", []
+
+        def sleep(*_a):
+            waits.append(1)
+            self.git("checkout", "-q", "main")
+            return True
+        self.c.sleep = sleep
+        self.attempt(res, {"Assets/A.cs": "model\n"}, during=lambda: self.git("checkout", "-q", "--detach"))
+        self.assertEqual((self.status("T002")["status"], waits, self.git("symbolic-ref", "--short", "HEAD")), ("done", [], "main"))
+        cs.save_tasks(self.repo, [dict(x, status="pending" if x["id"] == "T002" else x["status"]) for x in cs.load_tasks(self.repo)])
+        self.attempt(res, {"Assets/New.cs": "model 2\n"}, during=lambda: self.git("checkout", "-q", "--detach", "HEAD~1"))
+        self.assertEqual((len(waits), self.git("symbolic-ref", "--short", "HEAD")), (1, "main"))
+
+    def test_conflicts_of_a_stash_pop_are_no_work_of_the_task(self):
+        res = self.plan_two()
+        self.write("Assets/Shop.prefab", "a: dev\n")
+        self.git("add", "-A")
+        self.git("stash", "-q")
+        self.write("Assets/Shop.prefab", "a: team\n")
+        self.commit("team")
+        self.c.sleep = lambda *_a: True
+        pop = lambda: subprocess.run(["git", "stash", "pop"], cwd=self.root, capture_output=True)
+        self.attempt(res, {"Assets/A.cs": "model\n"}, during=pop)
+        self.assertEqual((self.git("log", "-1", "--format=%s"), self.git("show", "HEAD:Assets/Shop.prefab")), ("team", "a: team"))
+        self.assertIn("conflicts nobody resolved", self.c.state.get("stuck_reason"))
+        self.git("reset", "-q")  # the marks alone are enough
+        self.attempt(res, {"Assets/A.cs": "model\n"})
+        self.assertIn("Assets/Shop.prefab: unresolved conflict marks", self.status("T002")["last_error"])
+
+    def test_a_commit_a_killed_controller_left_is_taken_back(self):
+        res, before = self.plan_two(), self.repo.head()
+
+        def dies():
+            self.git("add", "Assets/A.cs")
+            self.by_session("commit", "-qm", "wip")
+            raise SystemExit("power cut")
+        with mock.patch.object(self.c, "take_back_commits"), self.assertRaises(SystemExit):  # a power cut runs no `finally`
+            self.attempt(res, {"Assets/A.cs": "never compiled\n"}, during=dies)
+        self.assertNotEqual(self.repo.head(), before)
+        self.attempt(dict(res, nochange=True), log=StreamLog(self.root / ".git"))
+        t = self.status("T002")
+        self.assertEqual((self.repo.head(), t["status"], t.get("session_from")), (before, "running", None))
+        self.assertIn("compile gate", t["last_error"])
+
+    def test_a_branch_the_dev_switched_to_is_not_moved(self):
+        res = self.plan_two()
+        self.git("branch", "-M", "main")
+        self.git("branch", "release")
+        self.write("Assets/Later.cs", "later\n")
+        self.commit("later work")
+        old = self.git("rev-parse", "release")
+        log = StreamLog(self.root / ".git").shell("git reset -q -- Assets/A.cs").compile().green()
+        self.attempt(res, {"Assets/A.cs": "model\n"}, log, during=lambda: self.git("checkout", "-q", "release"))
+        self.assertEqual(self.git("rev-parse", "release~1"), old)
+        self.git("checkout", "-q", "main")
+        self.assertTrue((self.root / "Assets/Later.cs").exists())
+        start = self.c.head_now()
+        self.git("checkout", "-q", "release")
+        tip = self.repo.head()
+        self.write("Assets/A.cs", "own\n")
+        self.git("add", "-A")
+        self.by_session("commit", "-qm", "on the other branch")
+        self.c.take_back_commits(None, start)
+        self.assertEqual((self.repo.head(), self.git("status", "--porcelain")), (tip, "M  Assets/A.cs"))
+
+    def test_plan_and_mockup_sessions_commit_nothing_either(self):
+        self.ledger(R1={"status": "pending"})
+        cs.save_tasks(self.repo, [])
+        head = self.repo.head()
+
+        def session(*_a, **_k):
+            self.write("Assets/A.cs", "x\n")
+            self.git("add", "-A")
+            self.by_session("commit", "-qm", "mine")
+            return mock.Mock(stopped=True, log=None)
+        self.c.claude = session
+        with mock.patch.object(cs, "build_plan_prompt_ledger", return_value=""):
+            self.c.plan(None, [], cs.load_ledger(self.repo))
+        self.assertEqual(self.repo.head(), head)
+
+    def test_an_old_port_names_the_save_that_holds_the_file(self):
+        """A baseline check of <= 1.4.0 made a save of its own between the one with the file and the newest."""
+        t = dict(task("T001"), status="running", pre_dirty={}, port=["Assets/B.cs"])
+        cs.save_tasks(self.repo, [t])
+        shas = []
+        for rel in ("Assets/B.cs", "Assets/A.cs", "Assets/New.cs"):
+            self.write(rel, "part\n")
+            shas.append(self.repo.git_out("rev-parse", self.c.park("T001", rel, {}, {})))
+        self.assertEqual(self.c.save_of("refs/campaign-simple/parked/T001", "Assets/B.cs"), shas[0])
+        cs.save_tasks(self.repo, [dict(t, status="parked", parked_ref="refs/campaign-simple/parked/T001")])
+        self.c.unpark("T001")
+        self.assertEqual(self.status("T001")["port_old"], {"Assets/B.cs": shas[0]})
+        self.assertEqual(self.c.save_of("refs/campaign-simple/parked/T001", "Assets/None.cs"), "")
+
+    def test_a_folder_leaves_with_its_last_file_and_returns_with_its_own_meta(self):
+        """An empty folder that stays gets a new .meta from Unity's next refresh: another GUID than the task's."""
+        res = self.plan_two()
+        self.c.cfg["heal"]["verify"], self.c.cfg["execute"]["maxAttempts"] = True, 5
+        shop, seen = "Assets/_Project/Features/Shop", []
+
+        def unity(*_a):
+            seen.append((self.root / shop).is_dir())
+            for d in [p for p in (self.root / "Assets").rglob("*") if p.is_dir()]:
+                meta = d.with_name(d.name + ".meta")
+                if not meta.exists():
+                    meta.write_text("guid: UNITY\n", encoding="utf-8")
+            return "ok", "", "3/3"
+        self.write("Assets/_Project/Features/Keep.cs", "k\n")
+        unity()
+        self.commit("metas")
+        self.c.verify_in_editor = unity
+        work = {f"{shop}.meta": "guid: TASK\n", f"{shop}/Shop.cs": "class Shop {}\n", f"{shop}/.DS_Store": "x"}
+        self.write(".gitignore", ".DS_Store\n")
+        self.commit("ignore")
+        self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, work)
+        self.assertFalse(seen[-1])
+        self.assertEqual((self.root / f"{shop}.meta").read_text(), "guid: TASK\n")
+        self.assertEqual(self.status("T002")["pre_dirty"], {})
+        # a folder another program keeps open gets Unity's .meta all the same: the task's own one wins
+        with mock.patch.object(cs, "drop_empty_dirs"):
+            self.attempt({"status": "blocked", "reason": "baseline: T001 fails"})
+            self.assertTrue(seen[-1])
+            self.assertEqual((self.root / f"{shop}.meta").read_text(), "guid: TASK\n")
+            t = self.status("T002")
+            t.update(status="parked", parked_ref=self.c.park("T002", "why", {}, t))
+            cs.save_tasks(self.repo, [t])
+            unity()
+        self.c.unpark("T002")
+        self.assertEqual((self.status("T002")["pre_dirty"], self.status("T002")["port"]), ({}, []))
+        self.assertEqual((self.root / f"{shop}.meta").read_text(), "guid: TASK\n")
+        res["requirements"][self.TAG]["evidence"] = f"{shop}/Shop.cs:1"
+        self.attempt(res, {f"{shop}/Shop.cs": "class Shop { }\n"})
+        self.assertEqual(self.status("T002")["status"], "done", self.status("T002").get("last_error"))
+        self.assertIn(f"{shop}.meta", self.git("show", "--name-only", "--format=").split())
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_an_empty_folder_of_the_project_stays(self):
+        self.write("Assets/Art/Icons.meta", "guid: x\n")
+        self.commit("an empty folder with its .meta")
+        self.write("Assets/Art/Icons/New.png", "x\n")
+        self.assertEqual(cs.revert_paths(self.repo, ["Assets/Art/Icons/New.png"]), [])
+        self.assertTrue((self.root / "Assets/Art/Icons").is_dir())
+
+    def test_a_run_holds_every_test_its_classes_have(self):
+        """The class the runner does not know hides behind the other one's tests when only the names are counted."""
+        res = self.plan_two()
+        self.suites()
+        self.commit("suites")
+        more = "namespace CampaignTests\n{\n    public class T002_MoreTests\n    {\n        [Test] public void Red() { }\n    }\n}\n"
+        shop, own = "Assets/_Project/Features/Shop/ShopController.cs", ["CampaignTests.T002_MoreTests", "CampaignTests.T002_RuleTests"]
+        smoke = ["CampaignTests.CampaignBootSmokeTests"]
+        res["requirements"][self.TAG]["evidence"] = shop + ":1"
+
+        def log(total):
+            return StreamLog(self.root / ".git").compile().run("EditMode", "e1", testNames=own).job("e1", total=total).run(
+                "PlayMode", "p1", testNames=smoke).job("p1", total=1, mode="PlayMode")
+        self.attempt(res, {shop: "public class ShopController { int a; }\n", f"{self.EDIT}/T002_MoreTests.cs": more}, log(2))
+        self.assertEqual(self.status("T002")["status"], "running")
+        self.assertIn("no finished run of CampaignTests.T002_MoreTests", self.status("T002")["last_error"])
+        self.attempt(res, log=log(3))
+        self.assertEqual(self.status("T002")["status"], "done", self.status("T002").get("last_error"))
+
+    def test_the_least_number_of_tests_of_a_class(self):
+        self.write(f"{self.EDIT}/T009_Tests.cs", "namespace N {\n"
+                   "public class T009_Base { [Test] public virtual void A() { } [Test] public void B() { } }\n"
+                   "public class T009_Down : T009_Base { [Test] public override void A() { } }\n"
+                   "public class T009_Cases { [Test, TestCase(1)] [TestCase(2)] public void P(int x) { } [Test, Explicit] public void Slow() { }\n"
+                   "  [Test]\n  [Category(\"x\")]\n  public void Q() { } }\n}\n")
+        self.assertEqual(cs.least_tests(self.repo)["EditMode"], {"N.T009_Base": 2, "N.T009_Down": 2, "N.T009_Cases": 2})
+
+    def test_the_run_remembers_its_branch(self):
+        res = self.plan_two()
+        self.git("branch", "-M", "main")
+        self.assertEqual(cs.home_branch(self.repo, self.c.state), "main")
+        self.c.state.set(home_branch="main")
+        self.write("Assets/Later.cs", "later\n")
+        self.commit("later work")
+        self.git("checkout", "-q", "HEAD~1")
+        self.repo.home_branch = cs.home_branch(self.repo, self.c.state)  # what the next start reads
+        self.assertEqual(self.repo.home_branch, "main")
+        self.c.sleep = lambda *_a: True
+        self.attempt(res, {"Assets/A.cs": "model\n"})
+        self.assertIn("`git switch main`", self.c.state.get("stuck_reason"))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), mock.patch.object(cs, "doctor_checks", return_value=[]), \
+                mock.patch.object(cs, "launch_detached", side_effect=AssertionError("started")):
+            self.assertEqual(cs.cmd_start(self.repo, argparse.Namespace(force=False, relaunch=False)), cs.EXIT_CONFIG)
+        self.assertIn("git switch main", err.getvalue())
+        self.git("checkout", "-q", "-b", "other")  # another branch: the run goes on there
+        self.assertEqual(self.c.git_free(self.status("T002")), "")
+        self.assertEqual((self.repo.home_branch, self.c.state.get("home_branch")), ("other", "other"))
+        self.git("checkout", "-q", "HEAD~0")
+        self.git("branch", "-D", "other")
+        self.assertIsNone(cs.home_branch(self.repo, self.c.state))
+
+    def test_whose_conflict_it_is(self):
+        """A file the session puts back is no merge of its own; its patch or stash with conflicts is."""
+        res = self.plan_two()
+        self.c.sleep = lambda *_a: True
+        self.write("Assets/B.cs", "patched\n")
+        patch = self.git("diff") + "\n"
+        self.write("Assets/B.cs", "newer\n")
+        self.commit("newer")
+
+        def conflict():
+            subprocess.run(["git", "apply", "--3way"], cwd=self.root, input=patch, text=True, capture_output=True)
+        say = "Applied patch to 'Assets/B.cs' with conflicts."
+        log = StreamLog(self.root / ".git").call("Bash", {"command": "git show abc | git apply --3way"}, say).compile().green()
+        self.attempt(res, {"Assets/A.cs": "model\n"}, log, during=conflict)
+        self.assertIsNone(self.c.state.get("stuck_reason"))
+        self.assertIn("Assets/B.cs", self.status("T002")["last_error"])  # the marks, for the next attempt
+        self.git("reset", "-q")
+        self.git("checkout", "-q", "HEAD", "--", "Assets/B.cs")
+        head = self.repo.head()
+        self.git("checkout", "-q", "-b", "side", "HEAD~1")
+        self.write("Assets/C.cs", "side\n")
+        self.git("add", "Assets/C.cs")
+        self.git("commit", "-qm", "side", "--", "Assets/C.cs")
+        self.git("checkout", "-q", "-")
+        self.assertEqual(self.repo.head(), head)
+        log = StreamLog(self.root / ".git").call("Bash", {"command": "git checkout -- Assets/C.cs; grep -rn apply Docs"},
+                                                 "Docs/a.md: a patch we could not apply").compile().green()
+        self.attempt(res, {"Assets/A.cs": "model 2\n"}, log,
+                     during=lambda: self.git("merge", "-q", "--no-ff", "--no-commit", "side"))
+        self.assertTrue((self.root / ".git/MERGE_HEAD").exists())
+        self.assertEqual(self.repo.head(), head)
+
+    def test_a_prefab_edited_in_unity_ends_the_flaky_rule(self):
+        cls = "CampaignTests.T002_R"
+        for tool, args, want in ((None, None, "ok"), ("unity_component_set_property", {"path": "Shop"}, "missing"),
+                                 ("unity_execute_code", {"code": "PrefabUtility.SaveAsPrefabAsset(go, p);"}, "missing"),
+                                 ("unity_component_get_properties", {"path": "Shop"}, "ok"), ("unity_editor_state", {}, "ok"),
+                                 ("unity_testing_get_job", {"jobId": "a"}, "ok")):
+            log = StreamLog(self.root / ".git").edit().compile().run("EditMode", "a", testNames=[cls]).job(
+                "a", "failed", total=9, failed=1, failures=["T002_R.A"])
+            if tool:
+                log.call(f"mcp__unity__{tool}", args, "ok")
+            log.run("EditMode", "b", testNames=[cls + ".A"]).job("b", total=1)
+            got = cs.suite_evidence(log.save(), False, own={"EditMode": [cls], "PlayMode": []})
+            self.assertEqual((tool, got["status"]), (tool, want))
+
+    def test_a_file_git_or_the_system_refuses_once_comes_back_as_the_task_left_it(self):
+        self.write("Assets/Old/B.cs", "b\n")
+        self.write("Assets/Old/C.cs", "c\n")
+        self.write("Assets/Hero.psd", "base\n")
+        self.commit("old")
+        self.plan_two()
+        self.c.cfg["heal"]["verify"], waits = True, []
+        real, unlink, broken = self.repo.git, Path.unlink, []
+
+        def git(*a, **k):
+            if broken and "checkout" in a and a[-1] == "Assets/Hero.psd":  # a filter that fails has deleted the file by then
+                unlink(self.root / a[-1])
+                return subprocess.CompletedProcess(a, 128, "", "external filter failed")
+            return real(*a, **k)
+
+        def held(path, *a, **k):
+            if broken and path.name == "B.cs":
+                raise PermissionError("in use")
+            return unlink(path, *a, **k)
+        self.repo.git = git
+        self.c.verify_in_editor = lambda *_a: broken.append(1) or ("ok", "", "3/3")
+        self.c.sleep = lambda s, *_a: (waits.append(s), broken.clear(), True)[-1]
+        with mock.patch.object(Path, "unlink", held):
+            self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/Hero.psd": "task\n"},
+                         during=lambda: unlink(self.root / "Assets/Old/B.cs"))
+        t = self.status("T002")
+        self.assertEqual((waits, t["pre_dirty"], t.get("port")), ([30], {}, None))
+        self.assertEqual(self.git("status", "--porcelain").split("\n"), ["M Assets/Hero.psd", " D Assets/Old/B.cs"])
+
+    def test_a_port_note_outlives_a_park_that_could_not_save(self):
+        t = dict(task("T001"), status="running", pre_dirty={})
+        cs.save_tasks(self.repo, [t])
+        self.write("Assets/B.cs", "part\n")
+        sha = self.repo.git_out("rev-parse", self.c.park("T001", "why", {}, {}))
+        cs.save_tasks(self.repo, [dict(t, status="parked", parked_ref="", heals=1, port=["Assets/B.cs"], port_sha=sha)])
+        self.c.unpark("T001")
+        self.assertEqual(self.status("T001")["port_old"], {"Assets/B.cs": sha})
+        self.assertIn("Assets/B.cs", "\n".join(cs.heal_lines(self.status("T001"))))
+
+    def test_a_merged_file_stays_the_tasks_when_the_return_is_killed(self):
+        self.write("Assets/A.cs", "one\ntwo\nthree\nfour\nfive\nsix\n")
+        self.plan_two()  # commits it
+        t = dict(self.status("T002"), status="running", pre_dirty={})
+        self.write("Assets/A.cs", "one task\ntwo\nthree\nfour\nfive\nsix\n")
+        t["aside"] = {"ref": self.c.park("T002", "baseline", {}, dict(t), record=False), "was": ""}
+        self.write("Assets/A.cs", "one\ntwo\nthree\nfour\nfive\nsix dev\n")
+        self.commit("the dev's part")
+        both = "one task\ntwo\nthree\nfour\nfive\nsix dev\n"
+        self.write("Assets/A.cs", both)  # this much was done when the power went
+        self.assertEqual(self.c.bring_back([t], t), [])
+        self.assertEqual((t["pre_dirty"], (self.root / "Assets/A.cs").read_text()), ({}, both))
+
+    def test_git_calls_that_never_end_are_not_tried_for_every_file(self):
+        names = [f"Assets/Art/{i}.psd" for i in range(9)]
+        for n in names:
+            self.write(n, "a\n")
+        self.commit("art")
+        for n in names:
+            self.write(n, "task\n")
+        real, hung = self.repo.git, []
+
+        def git(*a, **k):
+            if "checkout" in a:
+                hung.append(a[-1])
+                return subprocess.CompletedProcess(a, 124, "", "timed out")
+            return real(*a, **k)
+        ref = "refs/campaign-simple/parked/T1"
+        cs.save_paths(self.repo, names, ref, "x\n\n" + cs.PARK_NOTE + "[]")
+        self.repo.git = git
+        self.assertEqual((cs.revert_paths(self.repo, names), len(hung)), (names, 3))
+        failed = []
+        self.assertEqual((cs.restore_parked(self.repo, ref, {}, failed), len(hung), failed), ((0, names), 6, names))
+
+    def test_a_last_attempt_that_waits_for_a_merge_keeps_its_verdict(self):
+        self.plan_two()
+        self.c.cfg["execute"]["maxAttempts"] = 1
+        free, calls = self.c.git_free, []
+        self.c.git_free = lambda t: (calls.append(1), None if len(calls) == 3 else free(t))[1]  # stopped during the wait
+        self.attempt({"status": "blocked", "reason": "the API is missing"}, {"Assets/A.cs": "work\n"})
+        t = self.status("T002")
+        self.assertEqual((t["status"], int(t.get("attempts") or 0)), ("running", 0))
+        self.assertIn("the API is missing", t["last_error"])
+
+    def test_a_stopped_conformance_session_leaves_no_commit(self):
+        self.plan_two()
+        self.ledger(R1={"status": "built", "conform": "due", "evidence": "Assets/A.cs:1"})
+        head = self.repo.head()
+
+        def session(*_a, **_k):
+            self.write("Assets/A.cs", "x\n")
+            self.git("add", "-A")
+            self.by_session("commit", "-qm", "mine")
+            return mock.Mock(stopped=True, log=None)
+        self.c.claude = session
+        with mock.patch.object(cs, "build_conform_prompt", return_value=""), \
+                mock.patch.object(cs.L, "check_req", return_value=("unclear", "", "")):
+            self.assertIsNone(self.c.conform(cs.load_ledger(self.repo), [], {"rounds": 1}))
+        self.assertEqual(self.repo.head(), head)
+
+    def test_the_same_class_name_in_both_modes_is_counted_per_mode(self):
+        two = "namespace CampaignTests\n{\n    public class T009_X\n    {\n%s    }\n}\n"
+        self.write(f"{self.EDIT}/T009_X.cs", two % "        [Test] public void A() { }\n")
+        self.write(f"{self.PLAY}/T009_X.cs", two % "".join(f"        [UnityTest] public IEnumerator P{i}() {{ }}\n" for i in range(4)))
+        least, x = cs.least_tests(self.repo), "CampaignTests.T009_X"
+        self.assertEqual(least, {"EditMode": {x: 1}, "PlayMode": {x: 4}})
+        log = lambda play: StreamLog(self.root / ".git").compile().run("EditMode", "e", testNames=[x]).job("e", total=1).run(
+            "PlayMode", "p", testNames=[x]).job("p", total=play, mode="PlayMode").save()
+        own = {"EditMode": [x], "PlayMode": [x]}
+        self.assertEqual(cs.suite_evidence(log(4), False, own=own, least=least)["status"], "ok")
+        self.assertEqual(cs.suite_evidence(log(3), False, own=own, least=least)["gaps"], {"PlayMode": [x]})
+        # a whole suite without a filter proves a class only when it holds as many tests as there are on disk
+        self.write(f"{self.EDIT}/T001_Old.cs", "public class T001_Old { [Test] public void A() { } [Test] public void B() { } }\n")
+        least = cs.least_tests(self.repo)
+        for total, want in ((3, "ok"), (2, "missing")):
+            whole = StreamLog(self.root / ".git").compile().run("EditMode", "e").job("e", total=total).save()
+            self.assertEqual(cs.suite_evidence(whole, False, own={"EditMode": [x], "PlayMode": []}, least=least)["status"], want)
+
+    def test_least_is_never_more_than_the_runner_can_find(self):
+        self.write(f"{self.EDIT}/T009_If.cs", "public class T009_If { [Test] public void A() { }\n#if HAS_ADS\n [Test] public void B() { }\n#endif\n}\n")
+        self.write(f"{self.EDIT}/T009_Base.cs", "namespace One { public class Shared { [Test] public virtual void A() { } [Test] public virtual void B() { } } }\n"
+                                                "namespace Two { public class Shared { [Test] public void Z() { } } }\n")
+        self.write(f"{self.EDIT}/T009_Down.cs", "namespace Two { public class T009_Down : Shared { [Test] public void Own() { } } }\n")
+        self.write(f"{self.EDIT}/T009_Rows.cs", "namespace One { public class Rows { [Test] public virtual void A() { } [Test] public virtual void B() { } } }\n")
+        for part, name in (("P1", "A"), ("P2", "B")):
+            self.write(f"{self.EDIT}/T009_{part}.cs", "namespace One { public partial class T009_Part%s { [Test] public override void %s() { } } }\n"
+                       % (" : Rows" if part == "P1" else "", name))
+        got = cs.least_tests(self.repo)["EditMode"]
+        self.assertEqual({n: got[n] for n in ("T009_If", "Two.T009_Down", "One.T009_Part")}, {"T009_If": 1, "Two.T009_Down": 1, "One.T009_Part": 2})
+
+    def test_a_class_unity_does_not_hold_is_a_failure_whatever_the_whole_suite_says(self):
+        own, rel = "CampaignTests.T002_New", f"{self.EDIT}/T002_New.cs"
+        body = "namespace CampaignTests\n{\n    public class T002_New\n    {\n        [Test] public void A() { }\n        [Test] public void B() { }\n    }\n}\n"
+        self.write(rel, body)
+        held, asked = [], []
+
+        class Fake:
+            def call(self, route, body=None, timeout=0):
+                if route == "compilation/errors":
+                    return {"count": 0}
+                if route == "testing/list-tests":
+                    if held is None:
+                        raise cs.urllib.error.HTTPError("u", 404, "no such route", {}, None)
+                    return {"tests": [{"fullName": x} for x in held if body["nameFilter"].lower() in x.lower()]}
+                if route == "testing/run-tests":
+                    asked.append(body.get("testNames"))
+                    return {"jobId": "j", "status": "succeeded", "summary": {"total": 1 if asked[-1] else 50, "passed": 1}}
+                return {"jobId": "old", "status": "succeeded"} if route == "testing/get-job" else {}
+
+        def run(*tests, text=body):
+            nonlocal held
+            held = None if tests == (None,) else list(tests)
+            asked.clear()
+            self.write(rel, text)
+            seen = self.c.verify_in_editor({"EditMode": [own]})
+            return seen[0], len(asked)
+        with mock.patch.object(cs.Bridge, "find", return_value=Fake()), mock.patch.object(cs.time, "sleep"):
+            self.assertEqual(run("CampaignTests.T001_Old.A", "CampaignTests.T002_NewShop.A"), ("failed", 1))
+            seen = self.c.verify_in_editor({"EditMode": [own]})
+            self.assertIn(f"Unity holds no test of {own} ({rel})", seen[1])
+            self.assertTrue(self.c.last_unnamed)  # no test the owner could have on the list
+            self.assertEqual(run(own + ".A"), ("ok", 1))  # it is known: the count from disk was too high
+            self.assertEqual(run("CampaignTests.T002_New(2).A"), ("ok", 1))
+            self.assertEqual(run("Elsewhere.T002_New.A"), ("ok", 2))  # the name was read wrong: the whole suite decides
+            self.assertEqual(run(None), ("ok", 2))  # an Editor plugin without that route
+            self.assertEqual(run("X.Y.Z", text="#if HAS_ADS\n" + body + "#endif\n" + body.replace("T002_New", "T002_More")), ("ok", 1))
+
+    def test_a_file_nobody_can_read_does_not_end_the_return(self):
+        self.write("Assets/Balance.xlsx", "x\n")
+        self.commit("sheet")
+        self.plan_two()
+        self.c.cfg["heal"]["verify"], self.c.cfg["execute"]["maxAttempts"] = True, 5
+        locked, read = [], Path.read_bytes
+
+        def read_bytes(p):
+            if locked and p.name == "~$Balance.xlsx":
+                raise PermissionError("open in another program")
+            return read(p)
+
+        def verify(*_a):
+            self.write("Assets/~$Balance.xlsx", "owner\n")
+            locked.append(1)
+            return "ok", "", "3/3"
+        self.c.verify_in_editor = verify
+        with mock.patch.object(Path, "read_bytes", read_bytes):
+            self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/A.cs": "task\n"})
+            self.assertEqual(((self.root / "Assets/A.cs").read_text(), self.status("T002").get("aside")), ("task\n", None))
+            self.c.verify_in_editor = lambda *_a: ("ok", "", "3/3")
+            self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/A.cs": "task 2\n"})  # locked from the start
+        self.assertEqual((self.root / "Assets/A.cs").read_text(), "task 2\n")
+
+    def test_a_branch_open_in_another_worktree_is_not_this_runs(self):
+        self.git("branch", "-M", "main")
+        self.c.state.set(home_branch="main")
+        with tempfile.TemporaryDirectory() as td:
+            other = Path(td).resolve() / "side"
+            self.git("worktree", "add", "-q", "--detach", str(other))
+            self.assertIsNone(cs.home_branch(cs.Repo(other), self.c.state))
+            self.git("checkout", "-q", "--detach")
+            self.assertEqual(cs.home_branch(self.repo, self.c.state), "main")
+            self.git("worktree", "remove", "--force", str(other))
+
+    def test_a_file_git_never_wrote_back_is_no_deletion_of_the_task(self):
+        self.write("Assets/Hero.psd", "base\n")
+        self.commit("art")
+        res = self.plan_two()
+        self.c.cfg["heal"]["verify"], self.c.sleep = True, lambda *_a: True
+        real, broken = self.repo.git, []
+
+        def git(*a, **k):
+            if broken and "checkout" in a and a[-1] == "Assets/Hero.psd":
+                (self.root / a[-1]).unlink(missing_ok=True)
+                return subprocess.CompletedProcess(a, 128, "", "external filter failed")
+            return real(*a, **k)
+        self.repo.git = git
+        self.c.verify_in_editor = lambda *_a: broken.append(1) or ("ok", "", "3/3")
+        self.attempt({"status": "blocked", "reason": "baseline: T001 fails"}, {"Assets/Hero.psd": "task\n", "Assets/A.cs": "task\n"})
+        self.assertEqual(self.status("T002")["port"], ["Assets/Hero.psd"])
+        self.assertIn("Assets/Hero.psd", self.status("T002")["last_error"])
+        self.c.cfg["heal"]["verify"] = False
+        self.attempt(res, {"Assets/A.cs": "task 2\n"})
+        self.assertEqual(self.status("T002")["status"], "done", self.status("T002").get("last_error"))
+        self.assertEqual(self.git("show", "--name-status", "--format="), "M\tAssets/A.cs")
+
+    def test_sql_is_no_merge_conflict(self):
+        for text, want in (("INSERT INTO t VALUES (1) ON CONFLICT (id) DO NOTHING;", False),
+                           ("Auto-merging Assets/B.cs\nCONFLICT (content): Merge conflict in Assets/B.cs", True)):
+            self.assertEqual((bool(cs._GIT_UNMERGED_RE.search(text)), bool(cs._GIT_CONFLICT_RE.search(text))), (want, want))
 
 
 if __name__ == "__main__":

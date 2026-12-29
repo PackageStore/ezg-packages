@@ -1,6 +1,6 @@
 // Sinh bởi /campaign-simple (.claude/skills/campaign-simple/tests/CampaignBootSmokeTests.cs.txt).
 // Boot smoke của test gate: scene đầu tiên trong Build Settings chạy vài giây mà không có exception nào
-// ném ra từ code của project. Mọi task đều chạy nó (PlayMode, cả bộ test), nên task làm hỏng lúc boot
+// ném ra từ code của project. Mọi task đều chạy nó (PlayMode), nên task làm hỏng lúc boot
 // (hệ thống chưa đăng ký, null reference lúc khởi động) bị bắt trước khi commit. File này thuộc campaign:
 // task không bao giờ sửa hay xoá nó. Muốn tắt smoke: xoá file này rồi chạy
 // `campaign-simple.py config set tests.smoke=false`.

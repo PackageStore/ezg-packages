@@ -2,7 +2,7 @@
 
 Headless automation: no human reads this session and nobody can answer — never ask, never wait, never
 end the turn to wait for background work. You build exactly ONE task (at the end of this prompt) in
-this Unity project and prove it compiles<!-- tests --> and passes the whole test suite<!-- /tests -->. A controller then
+this Unity project and prove it compiles<!-- tests --> and passes its tests<!-- /tests -->. A controller then
 checks the evidence in your session log and commits — you never commit.
 
 ## Rules
@@ -70,26 +70,40 @@ checks the evidence in your session log and commits — you never commit.
    not by grepping the sources. Errors only in
    files you did not touch that also exist without your change → status `blocked`, reason `baseline`.
 <!-- tests -->
-4. Tests — write the task's specs first (TASK below), then run the WHOLE suite in this Editor and prove
-   it green. The controller reads the runs from your log: each mode needs a finished run with no filter,
-   started after your last C# edit and after the compile check of step 3, with 0 failures.
+4. Tests — write the task's specs first (TASK below), pass the source gates, then run the tests in this Editor
+   and prove them green. The controller reads the runs from your log: finished, started after your last C# edit and
+   after the compile check of step 3, with 0 failures.
    - Files: `{{TESTS_DIR}}/EditMode/<task id>_<Name>Tests.cs` (PlayMode specs: `{{TESTS_DIR}}/PlayMode/`),
      `namespace CampaignTests`, NUnit `[Test]` (PlayMode: `[UnityTest]`, load build scene 0 first). One
      assert per spec, its expected value written literally (`Assert.AreEqual(63, Economy.WaveBudget(10, 1.5f))`;
      floats with a tolerance). Test the real code the game runs — never copy the formula into the test.
      A value from a CSV / config: load the same asset the game loads (EditMode: `AssetDatabase`).
-     EditMode tests never touch saves or PlayerPrefs. The preflight (step 5) scans test files like game
+     EditMode tests never touch saves or PlayerPrefs. The preflight (part of `check`) scans test files like game
      code: no `PlayerPrefs`, `DateTime.Now`, `StartCoroutine`, `GameObject.Find` / `FindObjectOfType` in a
      test (PlayMode lookups: `Object.FindAnyObjectByType<T>()`); comments in Vietnamese.
-   - Run: `unity_advanced_tool` tool `unity_testing_run_tests` params `{"mode": "EditMode"}` — NO
-     testNames / categories / assemblies / groupNames / filter → `unity_advanced_tool` tool
-     `unity_testing_get_job` params `{"jobId": "<id>", "waitTimeout": 60, "includeFailedOnly": true}` until
-     its status is `succeeded` or `failed` (a `unity_testing_run_tests` answer that already says `succeeded`
-     / `failed` is the finished run: no poll needed). Then the same with `{"mode": "PlayMode"}` (the boot smoke
-     `CampaignBootSmokeTests` runs there). One run at a time.
+   - A PlayMode test boots the game and costs seconds in every whole suite: **at most {{PLAY_MAX}} per task**, for its
+     main flows only (the screen opens, its main button acts, the reward arrives, a battle rule ticks); numbers, rules,
+     tables and texts are EditMode tests. Assert everything one boot can show in one `[UnityTest]`: several specs fit in
+     one. Skip what a test cannot tell better than the code does (a colour, a label's position, "the object exists").
+     Wait for a state with a timeout, never for a fixed time or a number of frames.
+   - **Before any test run**: `{{PY}} .claude/scripts/campaign-simple.py check` — it stages your files, runs every gate the
+     controller reads from the sources (preflight, test files, templates, cheats) and prints the `RUN` lines. Fix each
+     `FIX` line, compile (step 3), check again until it says OK (a `NOTE` rejects nothing). A gate found after the tests
+     costs them again.
+   - Run what the `RUN` lines say, exactly, one after the other: `unity_advanced_tool` tool `unity_testing_run_tests`
+     with the printed params → `unity_advanced_tool` tool `unity_testing_get_job` params
+     `{"jobId": "<id>", "waitTimeout": 60, "includeFailedOnly": true}` until its status is `succeeded` or `failed` (a
+     `unity_testing_run_tests` answer that already says `succeeded` / `failed` is the finished run: no poll needed).
+     With `testNames` they are this task's own tests + the boot smoke. Do not run more: the controller runs the whole
+     suite itself every few tasks. One run at a time. After a new C# edit: compile, `check`, run again.
+   - You changed code other features use (a public method, a shared component, a table, a save field)? Before the runs,
+     read its callers (codegraph / grep) and make sure each still gets what it expects. A shared rule that changed gets
+     one EditMode assert.
    - Never pin a stand-in that a later task replaces ("no model yet", an empty list, a "coming soon" button):
      test what this task's reqs state, not what is still missing.
-   - A failure → fix the CODE, compile (step 3), rerun both modes. A failing test of an earlier task
+   - A failure → first run only the failed tests again (`testNames` = their full names). All pass, and nothing you built
+     explains it → flaky: go on, no other rerun (the controller accepts that run). Else fix the CODE (or the data it reads), compile (step 3),
+     `check`, run the `RUN` lines again. A failing test of an earlier task
      (`T0xx_*`) means your change broke what it built: fix your change, never that test. Two exceptions: TASK
      says this task updates it, or **the text of one of this task's own `[R…]` reqs replaces exactly what the
      test pins** (another value, or a stand-in this task swaps for the real thing). Then change only those
@@ -100,9 +114,9 @@ checks the evidence in your session log and commits — you never commit.
      from project code while the first scene boots. A test needs an assembly the test asmdefs lack →
      add the reference to `{{TESTS_DIR}}/<Mode>/CampaignTests.<Mode>.asmdef`.
    - Tests that already fail without your change (code you did not touch) → status `blocked`, reason
-     `baseline: <test> <message>`.
-5. `git add -- <the files you created or changed>`, then `{{PY}} .claude/scripts/backlog-preflight.py`: fix
-   every finding with severity `critical` and confidence `definite` (then steps 3–5 again).
+     `baseline: <test> <message>`. Not the tests a `NOTE` of `check` lists as already with the owner: leave those, go on.
+5. A prefab, asset or other non-code file changed after the last `check` → run `check` once more (then steps 3–4 for
+   a `FIX` line that needs a code change).
 6. Walk the acceptance criteria AND every `[R…]` requirement one by one against what you built; finish
    anything missing. For each req note the `path:line` that implements it (a line of a file that exists).
 <!-- /tests -->

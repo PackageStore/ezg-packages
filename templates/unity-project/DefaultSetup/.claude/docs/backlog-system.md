@@ -219,11 +219,13 @@ GDD** (requirement ledger):
 - **EXECUTE**: mỗi task một phiên `claude -p` mới (opus; effort theo tier: XS/S medium, M / L và mọi lần thử lại high) ở lean context — chỉ MCP
   `unity` + `codegraph` (`<state>/mcp-lean.json`), không connector claude.ai, không listing skill, không subagent;
   thấy nguyên văn mọi yêu cầu nó cover, báo từng cái kèm `path:line`. Controller kiểm trong log: compile sau lần
-  sửa C# cuối, cả bộ EditMode + PlayMode (test của mọi task trước + boot smoke của scene build 0) xanh,
+  sửa C# cuối, test EditMode + PlayMode của chính task + boot smoke của scene build 0 xanh (`tests.perTask=own`),
   `backlog-preflight.py` không có finding critical/definite → commit **chỉ file phiên đó sửa** (không `git add -A`)
   `+ Feat: T012 <title>` (`+ UI:` / `+ Mon:`); id task nối tiếp mọi run. Sai thì thử lại trên large model kèm brief
   lỗi, hết budget thì park (`refs/campaign-simple/parked/<id>`).
-- **SELF-HEAL** (`heal.enabled`): thiếu bằng chứng compile / test → controller tự compile + chạy cả bộ test qua bridge Unity;
+- **REGRESS** (không model): cứ `tests.fullEvery` = 10 task và trước mỗi CONFORM / PLAN / DONE, controller tự chạy cả bộ test;
+  đỏ (kể cả khi chạy lại riêng) → task sửa regression lên đầu hàng đợi, suite chạy lại trước khi round kết thúc.
+- **SELF-HEAL** (`heal.enabled`): thiếu bằng chứng compile / test → controller tự compile + chạy phần test còn thiếu qua bridge Unity;
   task park → chạy lại từ phần đã làm, tối đa `heal.maxRounds` lần, rồi lên kế hoạch lại; yêu cầu partial 4 lần → để riêng cho
   owner (`external_dependency`), run đi tiếp; nhiều task park liên tiếp → chờ 1–6 giờ giữa các lần thử. Gate không nới. Cổng của
   GDD mà chỉ owner quyết (`owner_gate`) → `waiting-owner`, trả lời bằng `gate pass` / `gate reject`.

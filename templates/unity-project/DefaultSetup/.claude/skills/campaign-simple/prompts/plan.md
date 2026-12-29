@@ -116,8 +116,9 @@ not write code, TechSpecs or any other document: you write exactly one JSON file
   "expect": "63"}`. `expect` is copied verbatim from the criterion (the validator checks it is there); `call`
   names the real class / method the task builds. For a table of effects (talents, modifiers, twists,
   skills) one spec loops every row through the real consumer and asserts each changes the game state.
-  Add `"mode": "PlayMode"` only for "is it wired into the running game" checks after boot. The executor
-  writes them as `{{TESTS_DIR}}/<Mode>/<task id>_<Name>Tests.cs`; every later task reruns them.
+  Add `"mode": "PlayMode"` only for "is it wired into the running game" checks after boot, on the task's main
+  flows: at most {{PLAY_MAX}} per task. The executor writes them as `{{TESTS_DIR}}/<Mode>/<task id>_<Name>Tests.cs`;
+  the controller reruns them with the whole suite.
   Never write a spec that pins a stand-in a later task replaces (`HasIcon("sword")` == `false`, a "coming soon"
   toast): pin what the GDD states.
 - `updates_tests`: earlier task ids whose tests this task makes wrong on purpose. **Required** for a rebalance

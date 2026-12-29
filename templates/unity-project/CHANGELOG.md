@@ -4,6 +4,46 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-29
+
+**Changed** — `/campaign-simple` 1.5.0: mỗi task chỉ chạy test của mình, cả bộ test do controller chạy
+- **Test của một task (`tests.perTask=own`)**: phiên build chạy class test của chính task, file test nó sửa và boot smoke. Trước đây
+  mỗi task chạy lại cả bộ EditMode + PlayMode 1–3 lần, càng về cuối game càng chậm. Giữ cách cũ:
+  `config set tests.perTask=full`.
+- **`REGRESS`**: cứ `tests.fullEvery` = 10 task, và trước mỗi CONFORM / PLAN / DONE, controller tự chạy cả bộ test (không tốn phiên
+  AI). Test đỏ được chạy lại riêng một lần: qua là flaky, chỉ ghi lại; còn đỏ thì một task sửa regression lên đầu hàng đợi, suite chạy
+  lại trước khi round kết thúc. Test vẫn đỏ sau 3 task sửa riêng cho nó thành follow-up của owner và không chặn task khác; riêng boot
+  smoke vẫn đỏ thì run dừng (`stuck`). Test đỏ trong cả bộ nhưng chạy riêng lại xanh 3 lần liền cũng thành follow-up.
+  **Khác bản trước:** một regression có thể lộ ra muộn tới 10 task, nhưng không qua được round.
+- **`campaign-simple.py check`**: phiên build chạy trước khi chạy test; lệnh soát các gate không cần Unity (file test, preflight,
+  template, cheat) và in đúng các lệnh test phải chạy, nên lỗi luật không còn tốn thêm một vòng test.
+- Class test mà Unity không nạp (sai folder, sai `.asmdef`) bị gate từ chối và nêu tên file, kể cả khi cả bộ test đều xanh.
+- Tối đa `tests.playPerTask` = 5 test PlayMode mỗi task (chỉ nhắc, không chặn). Test đỏ chạy lại riêng mà qua thì gate nhận là flaky.
+- `blocked: baseline`: controller chạy lại đúng test được nêu tên (không nêu tên thì cả bộ); test đã nằm trong danh sách của owner không
+  tính là baseline hỏng.
+
+**Fixed** — commit và phần việc của dev
+- **Hook từ chối commit đúng lúc dev commit**: controller từng nhận nhầm commit của dev là của task, báo `done` trong khi code chưa vào
+  git. Giờ nó chỉ nhận commit do chính nó tạo.
+- **Dev đang merge / rebase / stash pop dở, hoặc HEAD không nằm trên nhánh nào**: commit của task từng nuốt luôn merge đó (mất cha
+  thứ hai), nuốt file còn dấu conflict, hoặc nằm ngoài mọi nhánh. Giờ controller chờ dev làm xong (event `COMMIT_WAIT`, tối đa khoảng
+  4 giờ), không stage, cất hay trả file nào trong lúc chờ. File còn dấu `<<<<<<<` bị gate từ chối. Run nhớ nhánh của nó: `start` khi
+  HEAD không nằm trên nhánh nào thì báo và không chạy.
+- **Phiên AI tự commit**: phiên commit dưới tên riêng `campaign-simple session`, commit đó được đưa về cây làm việc để qua gate; commit
+  hay pull của dev trong lúc phiên chạy giữ nguyên, nhánh dev chuyển sang không bị dời. Controller bị tắt ngang cũng không để lọt commit
+  chưa qua gate.
+- **File dev sửa trong lúc controller cất phần việc của task** (kiểm tra baseline, park): giữ bản của dev, không bị ghi đè. Bị tắt ngang
+  giữa lúc trả file thì lần chạy sau trả tiếp.
+- **Cất phần việc của task không để lại folder rỗng**: Unity từng sinh `.meta` mới (GUID khác) cho folder đó.
+- git bị treo: tắt cả process con (hook, LFS) và dọn lock file do chính nó để lại; treo 3 lần liền thì dừng (`stuck`).
+- Task park: file mà dev cũng sửa giữ bản của dev và được liệt kê để phiên sửa tự port; phần chưa port không bị quên ở vòng sau; file
+  không trả lại được vẫn thuộc về task đó.
+- `stop` kết thúc được run đã chết hoặc đang chờ; Editor còn kẹt test của phiên đã dừng thì được khởi động lại; test cha / fixture có
+  tham số được nhận đúng class.
+
+**Project đang chạy:** `campaign-simple.py stop`, chờ dừng hẳn, `/update-ai`, **commit bản cập nhật** rồi `start`. Ledger, task, config và
+việc đã park từ 1.4.0 dùng tiếp được. Cập nhật `campaign-simple.py` và `skills/campaign-simple` cùng lúc.
+
 ## 2026-12-28
 
 **Changed** — `/campaign-simple` 1.4.0: task kẹt tự xử lý, dùng lại mockup đã duyệt, cheat + polish nằm trong bản build

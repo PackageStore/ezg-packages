@@ -1,6 +1,6 @@
 ---
 name: campaign-simple
-description: Lean /campaign - build the whole game from the GDD on autopilot without losing any of it. The GDD is extracted (no model) into a requirement ledger - one req per element of every entry field (entry JSON or the ezg-gdd gdd.json bundle), Markdown bullet / row / paragraph and CSV, every field and file classified - then a planner turns the next slice of open reqs into self-contained task prompts that cover every req (no TechSpec, no /planning-system), one fresh session per task builds them (verbatim GDD in its prompt) and reports each req with path:line evidence; gates are objective - Unity compile, the whole EditMode + PlayMode test suite, preflight, deterministic per-req checks - and read-only conformance sessions verify the rest before DONE (or DONE_WITH_OWNER_ITEMS). new-ui screens reuse the approved mockup of the project or get one drafted + auto-approved first (screen_template Variant gate), with dev cheats and a designer pass. Parked tasks heal themselves instead of stopping the run. Scoped commits in the EZG `+ Feat:` format, global task ids, GDD-Coverage.md report, Discord report as full as /campaign. Resumable, no questions; adopts projects built by an earlier version. Also `/campaign-simple status | stop [--now] | retry | config key=value | extract | adopt | gdd add | gate pass/reject | followups | watchdog | backup | doctor`. Use when the user says "/campaign-simple", "campaign simple", "lean campaign", "cheap campaign", "chạy campaign simple", "campaign tiết kiệm" (or the same request in any language).
+description: Lean /campaign - build the whole game from the GDD on autopilot without losing any of it. The GDD is extracted (no model) into a requirement ledger - one req per element of every entry field (entry JSON or the ezg-gdd gdd.json bundle), Markdown bullet / row / paragraph and CSV, every field and file classified - then a planner turns the next slice of open reqs into self-contained task prompts that cover every req (no TechSpec, no /planning-system), one fresh session per task builds them (verbatim GDD in its prompt) and reports each req with path:line evidence; gates are objective - Unity compile, the task's own tests + a boot smoke per task, the whole suite every few tasks and at every round end, preflight, deterministic per-req checks - and read-only conformance sessions verify the rest before DONE (or DONE_WITH_OWNER_ITEMS). new-ui screens reuse the approved mockup of the project or get one drafted + auto-approved first (screen_template Variant gate), with dev cheats and a designer pass. Parked tasks heal themselves instead of stopping the run. Scoped commits in the EZG `+ Feat:` format, global task ids, GDD-Coverage.md report, Discord report as full as /campaign. Resumable, no questions; adopts projects built by an earlier version. Also `/campaign-simple status | stop [--now] | retry | config key=value | extract | adopt | gdd add | gate pass/reject | followups | watchdog | backup | doctor`. Use when the user says "/campaign-simple", "campaign simple", "lean campaign", "cheap campaign", "chạy campaign simple", "campaign tiết kiệm" (or the same request in any language).
 ---
 
 # /campaign-simple — the whole GDD, lean
@@ -17,9 +17,11 @@ a final state. It reads its position from disk every turn, so any stop is resuma
            resolve it; gate = validate-plan (no model)                          │              │
   MOCKUP   new-ui only: reuse the approved mockup, else opus·high drafts one   │              │
   EXECUTE  per task: fresh claude -p, opus, effort by tier (XS/S medium, M, L   │  partial /   │
-           and every retry high) builds its reqs → compile → WHOLE test suite   │  conformance │
-           → preflight → reports every req (path:line) → controller: gates +    │  gaps go     │
-           P20 checks → scoped commit (+push)                                   │  back to     │
+           and every retry high) builds its reqs → compile → source gates →     │  conformance │
+           own tests + boot smoke → reports every req (path:line) → controller: │  gaps go     │
+           gates + P20 checks → scoped commit (+push)                           │  back to     │
+  REGRESS  every 10 tasks + end of a round: the controller runs the WHOLE       │              │
+           suite (no model); red → a regression task goes first                 │              │
   CONFORM  end of a round: read-only opus · high sessions judge the built reqs  │              │
            the deterministic checks could not; then ONE final pass             ─┘  PLAN        │
   DONE     every req verified / duplicate / na_gdd  — or DONE_WITH_OWNER_ITEMS  ─────────────────┘
@@ -100,10 +102,15 @@ start: earlier `Decision:` notes get ids (one written inside another note is spl
 batches: verified / partial / pending; a req built per an old Decision → `awaiting_owner`), then only the
 gaps are planned. `campaign-simple.py adopt` re-queues every open req for that check.
 
-**Commits (P19):** a task commits only the files its session changed — files dirty before the task and
+**Commits (P19):** a task commits only what changed in the checkout while its session ran — files dirty before the task and
 agent-system files (`.claude/`, `CLAUDE*.md`, `AGENTS.md`; not `.claude/docs/ArtStyle.md` + `ArtStyle/`, which a
-visual task may extend) stay out (a "Watch" line names them); never `git add -A`. **Ids (P14):** task ids
-continue after the highest task commit of the repository (`+ Feat|UI|Mon: T…`, or the legacy form
+visual task may extend) stay out (a "Watch" line names them); never `git add -A`. A file git cannot add
+fails the commit, it is never left out silently. `Assets/InitTestScene*.unity` (the Test Runner's own scene) belongs to no
+task. A commit a session makes itself (author `campaign-simple session`) is taken back and goes through the gates; a
+commit or pull of yours meanwhile stays as it is. A file you edit in this checkout while a session runs counts as the
+task's (nothing tells the two apart): work in a clone or a `git worktree`, or commit before the session ends. A
+file left with conflict marks (`<<<<<<<`) is rejected.
+**Ids (P14):** task ids continue after the highest task commit of the repository (`+ Feat|UI|Mon: T…`, or the legacy form
 `CampaignSimple: T…`), so a new GDD / run never reuses an id or another run's tests; `gdd add <path>` adds a
 GDD input.
 
@@ -172,10 +179,29 @@ a follow-up: the run ends `DONE_WITH_OWNER_ITEMS` until they are done by hand (`
   `{"call": "WaveBudget(10, 1.5f)", "expect": "63"}` (`validate-plan` checks the literal is in the
   criteria). The executor writes them as `<sourceRoot>/Tests/<Mode>/T012_<Name>Tests.cs`; the controller
   checks the file holds every expected literal and the name it calls.
-- **Whole suite, every task.** After the compile check the executor runs EditMode and PlayMode in the live
-  Editor (Unity MCP `unity_testing_run_tests` / `unity_testing_get_job`, no filter). The controller reads
-  the runs from the session log: finished, unfiltered, after the last C# edit and its compile check,
-  0 failures. Every earlier task's tests run again, so a regression is caught by the task that causes it.
+- **Source gates first.** `campaign-simple.py check` (the executor runs it before any suite) checks what needs no Unity:
+  test files, preflight, templates, cheats — and prints the runs the task has to do (rough polish is a note: it is asked once).
+- **What a task runs** (`tests.perTask=own`). Its own EditMode and PlayMode classes, the test files it changed and the
+  PlayMode boot smoke — nothing else. A test file whose classes cannot be told for sure (a generic fixture, a base class
+  or a test attribute from outside the tests folder) runs its whole mode. A break in shared code is caught by the compile check (a removed or changed
+  signature), by the executor reading the callers, and by the whole suite below. `tests.perTask=full`: every task runs
+  both whole suites.
+- **Few PlayMode tests.** At most `tests.playPerTask` per task, for the main flows; numbers and rules are EditMode tests.
+  `check` prints a note above it; it rejects nothing.
+- **Whole suite by the controller (`REGRESS`).** Every `tests.fullEvery` tasks, and before each CONFORM / PLAN / DONE, it
+  runs both suites itself (no model). Failed tests run once more on their own: passing then = flaky, reported (3 suites
+  in a row → an owner follow-up: state another test leaves behind, or timing). Still red → a regression task (tier L, the failed tests as criteria, the commits since the last green suite) goes to the
+  head of the queue, and the suite runs again before the round ends. So a regression is found at most `fullEvery` tasks
+  late and never crosses a round. A regression task that spends its attempts is `superseded`, not healed: the next suite
+  opens a new one. A test still red after 3 regression tasks of its own becomes an owner follow-up and
+  blocks no other task (the boot smoke never does: the run stops, `stuck`); one that turns red later gets its own 3. After 12 red suites in a row everything still red is listed.
+- **How the runs are proved.** After the compile check the executor runs EditMode and PlayMode in the live
+  Editor (Unity MCP `unity_testing_run_tests` / `unity_testing_get_job`, the runs `check` printed). The controller reads
+  the runs from the session log: finished, covering every class the task has to run, after the last
+  C# edit and its compile check, 0 failures (a failed test that passes in a later run of the same files is flaky; a Unity
+  tool that writes counts as a change) and as many tests as those classes have on disk.
+  What the log does not prove, the controller runs itself — only the missing part. A class on disk that Unity holds no
+  test of (wrong folder, wrong `.asmdef`) is a failure, also when the whole suite is green.
   A `run_tests` answer that is already `succeeded` / `failed` (the MCP server polls once inside it) counts
   as finished.
 - **What counts as a C# edit.** Edit / Write tools, `unity_script_create|update`, a Bash or PowerShell
@@ -221,7 +247,11 @@ a follow-up: the run ends `DONE_WITH_OWNER_ITEMS` until they are done by hand (`
   `usageProbeMinutes` with a one-word request whether the limit opened earlier (a refused request is free).
 - **git fails because of the computer** (`index.lock`, full disk, replaced or missing hooks, git-lfs, signing, no
   identity), while the change is staged for the gates or committed: event `COMMIT_WAIT`, tried again for about 4 hours,
-  costs the task no attempt; then `stuck` with git's message. A file git could not add is never left out silently. A hook that rejects the change's content is a normal rejection (`COMMIT_FAILED`).
+  costs the task no attempt; then `stuck` with git's message. A hook that rejects the change's content is a normal
+  rejection (`COMMIT_FAILED`).
+  The same wait holds while a merge / rebase / stash pop you started is unfinished, or HEAD is on no branch (a tag, a
+  bisect): nothing is staged, saved or put back before you finish it; `start` refuses such a HEAD. A git call that hangs is ended with its hooks; the
+  third time in a row → `stuck`. A push that hangs ends after 15 min as a failed push; the next commit pushes both.
 
 ## Discord report (same as `/campaign` + the backlog loop)
 
@@ -296,6 +326,7 @@ Config keys (`.claude/project/campaign-simple.json` — project-owned, all optio
 | `cheats.enabled` | `true` | new-ui tasks list the feature's dev cheats, gated by `CHEAT_MISSING` (off by itself without the GameCheat feature) |
 | `polish.enabled` | `true` | new-ui builds run the designer pass (or say why not) and open without a hitch; asked once (`POLISH_MISSING`), never parks a task |
 | `tests.enabled` / `tests.smoke` / `tests.smokeSeconds` | `true` / `true` / `8` | the test gate · the PlayMode boot smoke · its boot time |
+| `tests.perTask` / `tests.playPerTask` / `tests.fullEvery` | `own` / `5` / `10` | `full` = every task runs both whole suites · PlayMode tests a task should write at most · tasks between two whole suites of the controller |
 | `plan.*` / `execute.*` / `conformance.*` / `mockup.*` `inactivityMinutes`, `hardTimeoutMinutes` | `60`/`240`, `45`/`240`, `45`/`180`, `30`/`90` | watchdog of one session |
 | `heal.enabled` / `heal.maxRounds` / `heal.verify` | `true` / `2` / `true` | self-heal instead of stuck · heal rounds of a parked task before its reqs are planned again · the controller compiles + runs the suite itself when a session log lacks the evidence |
 | `leanContext` | `true` | `false` = full MCP / skill context in every session (costs more) |
@@ -337,10 +368,10 @@ A state that used to end `stuck` is worked off by the controller; every way out 
 
 | State | What the controller does |
 |---|---|
-| the session log lacks gate evidence (compile / test runs in an order the gate cannot use) | compiles and runs the whole suite itself through the Unity bridge; that result decides |
-| only parked tasks left | restores the parked work on HEAD (a file both sides changed is merged when that is clean, else it keeps HEAD and the session ports it; so does a file the dev had changed too, and every file parked by ≤ 1.3.x) and runs the task with a fresh budget, `heal.maxRounds` times; then `superseded`: its reqs are planned again |
+| the session log lacks gate evidence (compile / test runs in an order the gate cannot use) | compiles and runs the missing tests itself through the Unity bridge; that result decides |
+| only parked tasks left | restores the parked work on HEAD (a file both sides changed is merged when that is clean, else it keeps your version and the session ports its part; so does a file you had changed too, and every file parked by ≤ 1.3.x) and runs the task with a fresh budget, `heal.maxRounds` times; then `superseded`: its reqs are planned again |
 | 4 parks in a row without a finished task | something shared is broken: waits 1 h … 6 h between tries; a `start` by hand after the fix goes on at once |
-| baseline failure | the controller sets the task's own files aside (saved on its parked ref), compiles and runs the whole suite, and puts them back: green → the failure is the task's own and the claim is refused; red → the next attempt fixes it as part of the task |
+| baseline failure | the controller sets the task's own files aside (saved on its parked ref), compiles and runs the tests the claim names + the task's own ones + the boot smoke, and puts them back (a file you wrote meanwhile stays yours; the session ports its part from the ref): green → the failure is the task's own and the claim is refused; red → the next attempt fixes it as part of the task |
 | an older test pins a value the task's GDD text replaces | that assert may change; the reason names the task's req and is reported (`TESTS_UPDATED` notice). After a baseline failure or in a heal round any GDD place may be the reason, but no test is removed |
 | a req partial 4 times, a slice no session can plan | set aside: `external_dependency` with the cause, listed under Owner items |
 | planner / conformance output keeps failing | smaller batches; a second slice in a row that cannot be planned stops the run (`stuck`) and keeps its reqs open |
@@ -348,6 +379,7 @@ A state that used to end `stuck` is worked off by the controller; every way out 
 | the Editor answers the controller but not the session | no restart; 3 sessions in a row → `stuck` (the `unity` server of `.mcp.json`) |
 | the Editor comes back but is gone again in every session of one task (its code hangs or crashes it) | from the 5th session in a row each one counts as an attempt, then the task is parked; the same in a second task in a row → `stuck` (the machine, not the task) |
 | the final conformance pass keeps failing | a req it rejects goes to the owner list at once; at most 5 more rounds |
+| the whole suite cannot run 3 times, or the project does not compile / the game does not boot after 3 regression tasks | `stuck` |
 | controller exception / not logged in | backs off and goes on (6 crashes without a finished task end the run; the watchdog relaunches it — never a run that was stopped or is `stuck`) |
 
 **Set aside is not built.** `done_with_owner_items` with set-aside reqs means that part of the GDD is missing: say so.
@@ -356,7 +388,7 @@ A state that used to end `stuck` is worked off by the controller; every way out 
 
 The `stuck` rows below apply with `heal.enabled=false`; with it on, only a GDD that cannot be extracted at
 `start`, `plan.decisions=ask` questions, a gate of the GDD only the owner opens, two unplannable slices in a row, a git or a
-Unity Editor / MCP server that needs a person still stop the run.
+Unity Editor / MCP server that needs a person and the rows above that end in `stuck` still stop the run.
 
 | Stop | Next run |
 |---|---|
@@ -365,7 +397,7 @@ Unity Editor / MCP server that needs a person still stop the run.
 | only owner items left → `done_with_owner_items` | act on GDD-Coverage.md "Owner items" (config keys above), then `start` |
 | the GDD cannot be extracted (unclassified field / file, a dropped element) → `stuck` | `extract --dry-run`, then fix the GDD or `ledger.exclude` / `ledger.fieldClasses` |
 | conformance still finds gaps after `conformance.maxCycles` final passes, or only reqs still partial after 4 tries are left → `stuck` | read GDD-Coverage.md "Still open"; `start` gives a fresh budget |
-| parked task(s) block everything left → `stuck` | `/campaign-simple` retries them (fresh budget); `status` shows why each was parked, its work is in `refs/campaign-simple/parked/<id>` |
+| parked task(s) block everything left → `stuck` | `/campaign-simple` retries them (fresh budget); `status` shows why each was parked, its work is in `refs/campaign-simple/parked/<id>` (an older save of the same task: `<ref>^2`) |
 | the project does not compile, or its tests fail, without the task's change (baseline) → `stuck` | fix the project, then `/campaign-simple` |
 | no Unity Editor after 3 recoveries → `stuck` | open the project in Unity (Unity MCP plugin), then `/campaign-simple` |
 | planner output rejected `plan.maxAttempts` times → `stuck` | read `logs/campaign-simple/plan-*.jsonl` |

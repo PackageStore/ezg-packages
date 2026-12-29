@@ -18,19 +18,18 @@ deterministic core. One controller process repeats until every GDD requirement i
              in the criteria, Decisions labelled resolves / deviates).
     EXECUTE  per task, in order, ONE fresh headless session (opus for every tier by default; effort medium for
              XS/S, high for M, L and every retry):
-             implement + write the task's tests -> Unity compile check -> whole test suite -> preflight ->
-             fix. The controller then checks the evidence itself, without any model: a
-             unity_get_compilation_errors call after the last C# edit that shows no `error CS`; a finished,
-             unfiltered EditMode AND PlayMode test run (Unity MCP unity_testing_*) after that compile check
-             with no failure -- every earlier task's tests included, so a regression is caught at once; the
-             task's test file holds every expected literal the planner wrote; no earlier task's test (unless a
+             implement + write the task's tests -> Unity compile check -> source gates (`check`) -> the task's
+             own tests + the boot smoke -> fix. The controller then checks the evidence itself, without any model: a
+             unity_get_compilation_errors call after the last C# edit that shows no `error CS`; finished
+             runs of the task's own test classes and the boot smoke (Unity MCP unity_testing_*) after
+             that compile check with no failure; the task's test file holds every expected literal the planner wrote; no earlier task's test (unless a
              req of this task replaces what it pins: updates_tests / updated_tests) or the boot smoke was edited;
              work left out is declared (out_of_scope) or its reqs are not done; a preflight without a definite
              critical finding; a non-empty diff -- and commits. A failed attempt is retried on the large model + effort
              with the error brief; after execute.maxAttempts the task is parked (its work saved in
              refs/campaign-simple/parked/<id>,
              the task's own paths put back -- files dirty before the task stay) and the tasks that do not
-             depend on it go on. A task commit holds only the paths its session changed (never `git add -A`):
+             depend on it go on. A task commit holds only the paths changed since it started (never `git add -A`):
              `+ Feat: T012 <title>` (`+ UI:` new-ui, `+ Mon:` new-package -- the EZG push-in-session format).
     MOCKUP   (new-ui tasks, mockup.enabled) before the build: one headless drafting session writes
              TechSpec/Mockups/<Feature>/<Screen>.ui-spec.json + .html (mockup-drafter rules, the EZG kit); the
@@ -50,6 +49,10 @@ deterministic core. One controller process repeats until every GDD requirement i
              Polish (polish.enabled): every new-ui build runs the designer pass (Phase D, ui-designer-pass.md) or says
              why not, and opens without a hitch (PolishRules.md §13); POLISH_MISSING asks for it ONCE per task -- like
              Phase D itself it never parks one.
+    REGRESS  (no model; every tests.fullEvery tasks and before CONFORM / PLAN / DONE) the controller runs the WHOLE
+             EditMode + PlayMode suite in the Editor. Red (also when the failed tests run alone) -> a regression task
+             goes to the head of the queue and the suite runs again before the round ends. A test still red after 3
+             regression tasks of its own goes to the owner list (never the boot smoke: the run stops).
     CONFORM  (end of each round, then a final pass) deterministic checks first (params, events, save fields,
              analytics, tables, CSV, languages, device-clock resets), then read-only conformance sessions
              (conformance.model) judge the rest: verified with path:line, or partial -> planned again.
@@ -86,6 +89,7 @@ USAGE
     campaign-simple.py retry --set-aside        open the reqs the self-heal set aside again
     campaign-simple.py watchdog [install | remove | status | check]   (macOS: relaunch a controller that died)
     campaign-simple.py config [show | set key=value ... | unset key ... | reset | path]
+    campaign-simple.py check            (the executor) source gates of the running task + the tests it has to run
     campaign-simple.py validate-plan <file>     the planner's own gate (JSON verdict)
     campaign-simple.py validate-conform <file>  the conformance session's own gate
     campaign-simple.py extract [--dry-run] [--json]   build / refresh the GDD requirement ledger
@@ -137,7 +141,7 @@ try:
 except ImportError:  # an install that brought this file without its sibling: main() says so
     L = None
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 IS_WINDOWS, IS_MAC = C.IS_WINDOWS, C.IS_MAC
 
 TIERS = ("XS", "S", "M", "L")
@@ -209,8 +213,9 @@ NOTICE_TEXT = {
     "CAMPAIGN_STARTED": ("🚀 Campaign-simple Started",
                          "The /campaign-simple controller started: the GDD is extracted into a requirement ledger, a "
                          "planner turns open reqs into self-contained task prompts, one fresh session builds each task; "
-                         "compile, the whole test suite, the preflight and per-req checks gate every commit, and "
-                         "conformance sessions verify every req before DONE."),
+                         "compile, the task's tests, the preflight and per-req checks gate every commit, the whole test "
+                         "suite runs every few tasks and at the end of a round, and conformance sessions verify every "
+                         "req before DONE."),
     "CAMPAIGN_PHASE_PLANNED": ("🗺️ Campaign-simple - Round Planned",
                                "The planner turned the next slice of GDD requirements into a batch of task prompts "
                                "(validate-plan checked every req is covered or resolved); the controller builds them next."),
@@ -261,7 +266,7 @@ NOTICE_TEXT = {
 # Controller events that become a Discord notice by themselves (the shared runtime raises them).
 AUTO_NOTIFY = {"API_RETRY": "API_RETRY", "RUN_FAILED": "CLI_ERROR", "EDITOR_WAIT": "EDITOR_RECOVERY",
                "EDITOR_RESTART": "EDITOR_RECOVERY"}
-HEAL_KINDS = ("HEAL", "HEAL_RESTART", "SET_ASIDE", "SUPERSEDED", "TESTS_UPDATED", "MOCKUP_SKIPPED",
+HEAL_KINDS = ("REGRESSION", "HEAL", "HEAL_RESTART", "SET_ASIDE", "SUPERSEDED", "TESTS_UPDATED", "MOCKUP_SKIPPED",
               "COMMIT_WAIT")
 # unity-ram-guard exit code -> notice (0 = nothing to do, 1 = could not measure: logged only).
 RAM_GUARD_EVENTS = {3: "UNITY_RAM_RESTART", 4: "UNITY_RAM_RESTART", 2: "UNITY_RAM_RESTART_FAILED",
@@ -364,7 +369,11 @@ DEFAULTS = {
                                       # gate POLISH_MISSING, asked once per task
     },
     "tests": {
-        "enabled": True,              # gate: whole EditMode + PlayMode suite after the compile check, every task
+        "enabled": True,              # gate: tests after the compile check, every task
+        "perTask": "own",             # own: a task runs its own test classes + the boot smoke, the controller runs the
+                                      # whole suite · full: every task runs the whole EditMode + PlayMode suite
+        "playPerTask": 5,             # PlayMode tests one task should write at most (`check` prints a note above it)
+        "fullEvery": 10,              # tasks between two whole suites of the controller (each round also ends with one)
         "smoke": True,                # the controller adds the PlayMode boot smoke when it is missing
         "smokeSeconds": 8,            # how long the boot smoke lets the first build scene run
     },
@@ -433,6 +442,9 @@ SCHEMA = {
     "cheats.enabled": ("bool", None),
     "polish.enabled": ("bool", None),
     "tests.enabled": ("bool", None),
+    "tests.perTask": ("enum", ("own", "full")),
+    "tests.playPerTask": ("int", (1, 100)),
+    "tests.fullEvery": ("int", (1, 100)),
     "tests.smoke": ("bool", None),
     "tests.smokeSeconds": ("int", (2, 120)),
     "heal.enabled": ("bool", None),
@@ -568,19 +580,67 @@ class Repo(C.Repo):
         self.tasks_path = self.state_dir / "tasks.json"
         self.plan_path = self.state_dir / "plan.json"
 
-    @staticmethod
-    def locate(start: Path | None = None) -> "Repo":
-        return Repo(C.Repo.find(start or SCRIPT_DIR).root)
-
     def git(self, *args, timeout: int = 180, env: dict | None = None) -> subprocess.CompletedProcess:
         """A call that never ends is a failed call (a push that hangs after the commit must not crash the run), and
         none waits for a password nobody types."""
+        cmd, began = ["git", *args], time.time()
+        p = subprocess.Popen(cmd, cwd=str(self.root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             encoding="utf-8", errors="replace", env=dict(os.environ, GIT_TERMINAL_PROMPT="0", **(env or {})),
+                             start_new_session=not IS_WINDOWS)  # a group of its own: its hooks and filters end with it
+
+        def end() -> None:  # asked first: a killed git leaves its index.lock behind (Windows cannot ask)
+            killed = IS_WINDOWS
+            if IS_WINDOWS:
+                C.kill_tree(p.pid)
+            else:
+                for sig in (signal.SIGTERM, signal.SIGKILL):
+                    killed = sig == signal.SIGKILL
+                    try:
+                        os.killpg(p.pid, sig)
+                        p.wait(timeout=10)
+                        break
+                    except subprocess.TimeoutExpired:
+                        pass
+                    except OSError:
+                        break
+            if killed:
+                self.drop_lock(began, env)
+
         try:
-            return subprocess.run(["git", *args], cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=timeout,
-                                  env=dict(os.environ, GIT_TERMINAL_PROMPT="0", **(env or {})))
+            out, err = p.communicate(timeout=timeout)
+            return subprocess.CompletedProcess(cmd, p.returncode, out, err)
         except subprocess.TimeoutExpired:
-            return subprocess.CompletedProcess(["git", *args], 124, "", f"git {args[0]} timed out after {timeout}s")
+            end()
+            if not IS_WINDOWS:  # not read to the end: a child of git may still hold them (Windows: a thread reads them)
+                p.stdout.close()
+                p.stderr.close()
+            return subprocess.CompletedProcess(cmd, 124, "", f"git {args[0]} timed out after {timeout}s")
+        except BaseException:
+            end()
+            raise
+
+    def drop_lock(self, began: float, env: dict | None = None) -> None:
+        """The index.lock a killed git call left: one written since that call began which nobody touches or removes for 5 s
+        (the dev's own git may hold it too)."""
+        if (env or {}).get("GIT_INDEX_FILE"):
+            return
+        r = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=str(self.root), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        lock = Path(r.stdout.strip() or str(self.common_dir)) / "index.lock"
+        try:
+            was = lock.stat()
+            if was.st_mtime < began - 2:
+                return
+            time.sleep(5)
+            now = lock.stat()
+            if (now.st_mtime_ns, now.st_size) == (was.st_mtime_ns, was.st_size):
+                lock.unlink()
+        except OSError:
+            pass  # none was left, or it is gone already
+
+    @staticmethod
+    def locate(start: Path | None = None) -> "Repo":
+        return Repo(C.Repo.find(start or SCRIPT_DIR).root)
 
     def load_config(self) -> tuple:
         over = C.read_json(self.config_path, {}) if self.config_path.exists() else {}
@@ -746,6 +806,8 @@ META_FILES = ("CLAUDE.md", "CLAUDE_PROJECT.md", "AGENTS.md")
 # it rides in that task's commit (everything else under .claude/ stays out).
 TASK_OWNED_META = (".claude/docs/ArtStyle.md", ".claude/docs/ArtStyle/")
 DELETED = "<deleted>"
+# The scene the Unity Test Framework writes for a PlayMode run and deletes by itself a moment after the run ended.
+TEST_SCENE_RE = re.compile(r"^Assets/InitTestScene[^/]*\.unity(?:\.meta)?$")
 
 
 def _sha256(path: Path) -> str:
@@ -760,10 +822,6 @@ def is_meta(path: str) -> bool:
     if p == TASK_OWNED_META[0] or p.startswith(TASK_OWNED_META[1]):
         return False
     return p.startswith(META_PREFIXES) or p in META_FILES
-
-
-# The scene the Unity Test Framework writes for a PlayMode run and deletes by itself a moment after the run ended.
-TEST_SCENE_RE = re.compile(r"^Assets/InitTestScene[^/]*\.unity(?:\.meta)?$")
 
 
 def dirty_snapshot(repo: Repo) -> dict:
@@ -781,7 +839,7 @@ def dirty_snapshot(repo: Repo) -> dict:
         if len(tok) < 4:
             continue
         path = tok[3:]
-        if tok.startswith("??") and TEST_SCENE_RE.match(path):
+        if tok[0] in "?A" and TEST_SCENE_RE.match(path):  # new, staged or not
             continue
         p = repo.root / path
         out[path] = _sha256(p)[:16] if p.is_file() else DELETED
@@ -794,7 +852,7 @@ def task_scope(repo: Repo, pre: dict, allow_meta: bool = False) -> dict:
     now = dirty_snapshot(repo)
     out = {"paths": [], "watch": [], "meta": [], "untouched": []}
     for path, h in sorted(now.items()):
-        if path in (pre or {}) and pre[path] == h:
+        if path in (pre or {}) and (pre[path] == h or not h or not pre[path]):  # "" = unreadable then or now: the dev's
             out["untouched"].append(path)
         elif is_meta(path) and not allow_meta:
             out["meta"].append(path)
@@ -805,16 +863,54 @@ def task_scope(repo: Repo, pre: dict, allow_meta: bool = False) -> dict:
     return out
 
 
+def home_branch(repo: Repo, state) -> str | None:
+    """The branch this campaign commits on: HEAD's, or while HEAD is on none the one the last run was on."""
+    here = (repo.git_out("symbolic-ref", "-q", "HEAD") or "")[len("refs/heads/"):]
+    last = state.get("home_branch") or ""
+    if not here and f"branch refs/heads/{last}" in repo.git("worktree", "list", "--porcelain").stdout.split("\n"):
+        last = ""  # state.json is shared by all worktrees: that branch is checked out in another one
+    return here or (last if last and repo.git_out("rev-parse", "--verify", "-q", f"refs/heads/{last}") else None)
+
+
+def git_operation(repo: Repo) -> str:
+    """The merge / rebase / cherry-pick / stash pop somebody has not finished in this checkout, "" = none. Its files look
+    like the task's, and a `git reset` would forget it. The same for a HEAD that left the branch the run started on
+    (repo.home_branch) for no branch at all: a commit there would be lost."""
+    d = Path(repo.git_out("rev-parse", "--absolute-git-dir") or repo.common_dir)
+    for f in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if (d / f).exists():
+            return f"a git operation is in progress in this checkout ({f}): finish or abort it"
+    if any((d / f).is_dir() for f in ("rebase-merge", "rebase-apply")) and not repo.git_out("symbolic-ref", "-q", "HEAD"):
+        return "a git operation is in progress in this checkout (rebase): finish or abort it"
+    if repo.git("ls-files", "-u", "-z").stdout:
+        return "a git operation is in progress in this checkout (conflicts nobody resolved): resolve them and `git add` them"
+    home = getattr(repo, "home_branch", None)
+    if home and not repo.git_out("symbolic-ref", "-q", "HEAD"):
+        return f"a git operation is in progress in this checkout (HEAD is on no branch): `git switch {home}` ends it"
+    return ""
+
+
+def unstage(repo: Repo) -> None:
+    if not git_operation(repo):
+        repo.git("reset", "-q")
+
+
 def git_add(repo: Repo, paths: list, env: dict | None = None) -> dict:
     """`git add` of exactly these paths -> {path: error} of those git could not add. One bad path never keeps the others
     out, and a path that is gone (an untracked file deleted since the scope was read) is no error."""
     bad = {}
     for i in range(0, len(paths), 100):
         chunk = paths[i:i + 100]
-        if repo.git("--literal-pathspecs", "add", "-A", "--", *chunk, env=env, timeout=900).returncode == 0:
+        r = repo.git("--literal-pathspecs", "add", "-A", "--", *chunk, env=env, timeout=900)
+        if r.returncode == 0:
             continue
+        if r.returncode == 124:  # it hangs: not once more per file
+            bad.update(dict.fromkeys(paths[i:], r.stderr))
+            break
         for p in chunk:
             r = repo.git("--literal-pathspecs", "add", "-A", "--", p, env=env, timeout=900)
+            if r.returncode != 0 and repo.git("check-ignore", "-q", "--", p, env=env).returncode == 0:
+                r = repo.git("--literal-pathspecs", "add", "-f", "--", p, env=env, timeout=900)  # the session forced it in
             gone = r.returncode != 0 and not os.path.lexists(repo.root / p) and \
                 not repo.git("--literal-pathspecs", "ls-files", "--", p, env=env).stdout.strip()
             if r.returncode != 0 and not gone:
@@ -826,6 +922,11 @@ def stage_paths(repo: Repo, paths: list, errors: list | None = None) -> list:
     """Stage exactly `paths` (the index is reset first) -> [(code, path)] of the staged change. What git could not do
     goes to `errors`: an empty answer alone never means "nothing changed"."""
     bad = []
+    op = git_operation(repo)
+    if op:
+        if errors is not None:
+            errors.append(op)
+        return []
     r = repo.git("reset", "-q")
     if r.returncode not in (0, 1):
         bad.append(C.short(r.stderr or r.stdout, 600) or f"git reset: exit {r.returncode}")
@@ -855,12 +956,20 @@ def save_paths(repo: Repo, paths: list, ref: str, message: str) -> list:
     idx = repo.state_dir / "park.index"
     env = {"GIT_INDEX_FILE": str(idx)}
 
+    def clean() -> None:
+        for f in (idx, idx.with_name(idx.name + ".lock")):  # the lock of a call that was killed would block the next one
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
     def git(*args) -> str:
         r = repo.git(*args, env=env, timeout=300)
         if r.returncode != 0:
             raise RuntimeError(f"git {args[0]}: {C.short(r.stderr or r.stdout, 300) or r.returncode}")
         return r.stdout.strip()
 
+    clean()
     try:
         git("read-tree", "HEAD")
         git_add(repo, paths, env)
@@ -869,11 +978,7 @@ def save_paths(repo: Repo, paths: list, ref: str, message: str) -> list:
         commit = git("commit-tree", tree, "-p", "HEAD", *(["-p", old] if old else []), "-m", message)
         git("update-ref", ref, commit)
     finally:
-        for f in (idx, idx.with_name(idx.name + ".lock")):
-            try:
-                f.unlink()
-            except OSError:
-                pass
+        clean()
     r = repo.git("diff", "--name-only", "--no-renames", "-z", f"{ref}^", ref)
     if r.returncode != 0:
         raise RuntimeError(f"git diff: {C.short(r.stderr, 300)}")
@@ -881,10 +986,33 @@ def save_paths(repo: Repo, paths: list, ref: str, message: str) -> list:
     return [p for p in paths if p in saved]
 
 
+def drop_empty_dirs(repo: Repo, paths: list) -> None:
+    """The folders that are empty without these deleted files go too: Unity writes a new .meta for one that stays. A folder
+    whose .meta is still there belongs to the project."""
+    for d in sorted({d for p in paths for d in Path(p).parents if len(d.parts) > 1}, key=lambda d: -len(d.parts)):
+        full = repo.root / d
+        if full.with_name(full.name + ".meta").exists():
+            continue
+        try:
+            rest = [x for x in full.iterdir()]
+            if all(x.name in (".DS_Store", "Thumbs.db", "desktop.ini") for x in rest):
+                for x in rest:
+                    x.unlink()
+                full.rmdir()
+        except OSError:
+            pass
+
+
+def unity_folder_meta(repo: Repo, ref: str, p: str) -> bool:
+    """A folder's .meta that only the saved work has: the one on disk is Unity's, written while the work was off the tree."""
+    return p.endswith(".meta") and (repo.root / p[:-5]).is_dir() and not repo.git_out("rev-parse", "--verify", "-q", f"HEAD:{p}") \
+        and bool(repo.git_out("rev-parse", "--verify", "-q", f"{ref}:{p}"))
+
+
 def revert_paths(repo: Repo, paths: list) -> list:
     """Put task-scoped paths back to HEAD (a tracked file restored, a new file removed), nothing else -> the paths that
     could not be put back (a locked index, a file another program holds): those are left as they are."""
-    left = []
+    left, gone, hung = [], [], 0
     for i in range(0, len(paths), 100):
         chunk = paths[i:i + 100]
         r = repo.git("--literal-pathspecs", "reset", "-q", "--", *chunk)
@@ -895,15 +1023,19 @@ def revert_paths(repo: Repo, paths: list) -> list:
         tracked = set(ls.stdout.split("\0"))
         for p in chunk:
             if p in tracked:
-                if repo.git("--literal-pathspecs", "checkout", "HEAD", "--", p).returncode != 0:
+                code = repo.git("--literal-pathspecs", "checkout", "HEAD", "--", p).returncode if hung < 3 else 124
+                hung += code == 124  # 3 calls that never end: the others would not either
+                if code != 0:
                     left.append(p)
                 continue
             try:
                 (repo.root / p).unlink()
-            except FileNotFoundError:
-                pass
+                gone.append(p)
+            except (FileNotFoundError, NotADirectoryError):
+                gone.append(p)  # gone, or its folder is a file again
             except OSError:
                 left.append(p)
+    drop_empty_dirs(repo, gone)
     return left
 
 
@@ -926,7 +1058,7 @@ COMMIT_ENV_RE = re.compile(
     r"|configured for git lfs but|(?:clean|smudge|process) filter\b.*\bfailed|external filter\b.*\bfailed"
     r"|gpg failed|failed to sign|gpg: signing|please tell me who you are|unable to auto-detect email"
     r"|command not found|not found on your path|bad interpreter|cannot (?:exec|run|spawn)\b"
-    r"|^git [\w-]+ timed out after \d+s", re.I)
+    r"|^git [\w-]+ timed out after \d+s|^git status failed:|^a git operation is in progress", re.I)
 COMMIT_ENV_TRIES = 20  # 30 s, 1, 2, 4, 8 min, then every 15 min: about 4 hours before it needs a person
 # A deferral sentence about work a lean session cannot do (EZG follow-ups: `need localize|art|model`) is a
 # declared follow-up, not hidden unfinished work.
@@ -1764,7 +1896,7 @@ def build_plan_prompt(repo: Repo, cfg: dict, round_no: int, out: Path, plan: dic
     validate = f"{py} .claude/scripts/campaign-simple.py validate-plan {repo.rel(out)}"
     lim = plan_limits(cfg)
     fixed = template(repo, "plan.md", tests_active(repo, cfg), BATCH=str(cfg["plan"]["batchSize"]), PY=py,
-                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX),
+                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX), PLAY_MAX=str(C.get_path(cfg, "tests.playPerTask")),
                      MAX_NOTES=str(note_ceiling(lim, plan)),
                      MAX_CRITERIA=str(lim["criteria"]), MAX_CONTEXT=str(lim["context"]),
                      MAX_WEIGHT=f"{lim['weight']:g}", DECISIONS=lim["decisions"],
@@ -1825,7 +1957,7 @@ def build_plan_prompt_ledger(repo: Repo, cfg: dict, round_no: int, out: Path, pl
     py = repo.py()
     lim = plan_limits(cfg)
     fixed = template(repo, "plan.md", tests_active(repo, cfg), BATCH=str(cfg["plan"]["batchSize"]), PY=py,
-                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX),
+                     TESTS_DIR=repo.tests_rel(), SPEC_MAX=str(TEST_SPEC_MAX), PLAY_MAX=str(C.get_path(cfg, "tests.playPerTask")),
                      MAX_NOTES=str(note_ceiling(lim, plan)),
                      MAX_CRITERIA=str(lim["criteria"]), MAX_CONTEXT=str(lim["context"]),
                      MAX_WEIGHT=f"{lim['weight']:g}", DECISIONS=lim["decisions"],
@@ -1990,7 +2122,8 @@ def build_exec_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, at
                       tests: bool = False, scaffold_new: bool = False,
                       cfg: dict | None = None, ledger: dict | None = None) -> str:
     tdir = repo.tests_rel()
-    fixed = template(repo, "execute.md", tests, PY=repo.py(), KNOWLEDGE=knowledge_index(repo), TESTS_DIR=tdir)
+    fixed = template(repo, "execute.md", tests, PY=repo.py(), KNOWLEDGE=knowledge_index(repo), TESTS_DIR=tdir,
+                     PLAY_MAX=str(((cfg or {}).get("tests") or {}).get("playPerTask") or DEFAULTS["tests"]["playPerTask"]))
     by_id = {t.get("id"): t for t in tasks}
     lines = ["", "## Shared notes (decisions every task follows)"]
     lines += [f"- {n}" for n in (plan or {}).get("notes") or []] or ["- (none)"]
@@ -2037,7 +2170,7 @@ def build_exec_prompt(repo: Repo, task: dict, tasks: list, plan: dict | None, at
                           "spec, the expected value written exactly as given:"]
             lines += [f"- [{s.get('mode') or 'EditMode'}] `{s.get('call')}` == `{s.get('expect')}`" for s in specs]
         else:
-            lines += ["", "Tests: no value spec for this task — still run the whole suite (step 4); add a "
+            lines += ["", "Tests: no value spec for this task — still run the tests (step 4); add a "
                           f"`{task['id']}_*Tests.cs` only for pure logic you wrote."]
         if task.get("updates_tests"):
             lines += ["", f"This task changes values that tests of {', '.join(task['updates_tests'])} pin: you may "
@@ -2622,67 +2755,6 @@ def _norm(path) -> str:
     return str(path or "").replace("\\", "/").lower()
 
 
-_GIT_COMMIT_RE = re.compile(r"(?:^|[;&|({\n]|\b(?:then|do|else|env|command|exec|time|nohup|timeout\s+\S+)\s|\s-l?c\s+[\"'])\s*"
-                            r"(?:\w+=\S*\s+)*(?:[^\s\"';|&]*/)?git(?:\s+-[cC]\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+"
-                            r"(?:commit|cherry-pick|revert|am)(?![\w-])|\bgit_(?:push|prepare)\w*\.(?:sh|ps1)\b")
-_QUOTED_RE = re.compile(r"(\s-l?c\s+)?(\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*')")
-# {p} = the path. A command that only reads the file, or a script that cites it while it writes another one, is no match.
-_ARG = r"(?:[^\n;|&\"']|\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*')"  # inside one simple command
-_SHELL_WRITES = (
-    r"(?<![-=])>>?\s*[\"']?{p}",
-    rf"(?:^|[\s;&|(])(?:sed|perl)\s(?:{_ARG}*?\s)?(?:-\w*i|--in-place){_ARG}*?\s[\"']?{{p}}",
-    r"(?:^|[\s;&|(])(?:git\s+(?:checkout|restore|rm|mv|clean)|rm|mv|tee|touch|truncate|unlink|Set-Content|Add-Content|"
-    r"Out-File|Remove-Item|Move-Item|New-Item)\s[^\n;|&]*{p}",
-    r"(?:^|[\s;&|(])(?:cp|rsync|install|ln|Copy-Item)\s[^\n;|&]*\s[\"']?{p}[\"']?\s*(?:$|[\n;|&)])",
-    r"\bopen\s*\(\s*\w?[\"']{p}[\"']\s*,\s*(?:mode\s*=\s*)?[\"'][wax]",
-    r"[\"']{p}[\"']\s*\)\s*\.(?:write_text|write_bytes|unlink|touch|rename|replace)\b",
-)
-
-
-def session_calls(log) -> list:
-    """[(tool name, input)] of every tool call in a session log."""
-    out = []
-    try:
-        lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
-    except (OSError, TypeError):
-        return out
-    for line in lines:
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        msg = obj.get("message") if isinstance(obj, dict) and obj.get("type") == "assistant" else None
-        for c in (msg.get("content") if isinstance(msg, dict) else None) or []:
-            if isinstance(c, dict) and c.get("type") == "tool_use" and isinstance(c.get("input"), dict):
-                out.append((str(c.get("name") or ""), c["input"]))
-    return out
-
-
-def session_commands(calls: list) -> list:
-    return [str(i["command"]) for n, i in calls if n in ("Bash", "PowerShell") and i.get("command")]
-
-
-def session_committed(calls: list) -> bool:
-    """The session itself made a commit. A HEAD that moved without one is somebody else's pull or commit."""
-    return any(_GIT_COMMIT_RE.search(_QUOTED_RE.sub(lambda m: m.group(0) if m.group(1) else '""', c))
-               for c in session_commands(calls))
-
-
-def session_wrote(calls: list, path: str) -> bool:
-    """The session changed this repo-relative path: an edit tool named it, or a shell command that writes did. Reading
-    it, or citing it in another file, is not enough."""
-    path = re.sub(r"\.meta$", "", path)
-    for n, i in calls:
-        if n in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-            f = str(i.get("file_path") or i.get("notebook_path") or "").replace("\\", "/")
-            if f == path or f.endswith("/" + path):
-                return True
-    one = r"(?:[^\s\"'|;&()]*/)?" + re.escape(path) + r"(?:\.meta)?(?![\w.-])"
-    writes = [re.compile(w.replace("{p}", one)) for w in _SHELL_WRITES]
-    return any(path in c and any(w.search(c) for w in writes)
-               for c in (x.replace("\\", "/") for x in session_commands(calls)))
-
-
 def mockup_evidence(log: Path, spec_rel: str) -> bool:
     """The build session really opened its mockup: a Read of the spec, or a shell command (the validator's
     --mode build run) naming it. Read from the stream log -- the session's own claim never counts."""
@@ -3017,6 +3089,117 @@ def _editor_code_edits_code(code: str) -> bool:
     return bool(_CODE_REF_RE.search(code) and _CSHARP_WRITE_RE.search(code))
 
 
+SESSION_COMMITTER = "campaign-simple session"  # author and committer name of every session: whose commit it is, never a guess
+_GIT_CALL = r"\bgit\s+(?:-[cC]\s+\S+\s+|-\S+\s+)*"
+_GIT_JOIN_RE = re.compile(_GIT_CALL + r"(?:merge|pull|cherry-pick|revert|rebase|am)(?![\w-])")
+_GIT_CONFLICTING_RE = re.compile(_GIT_CALL + r"(?:merge|pull|cherry-pick|revert|rebase|am|stash|checkout|switch|apply)(?![\w-])")
+_GIT_RESET_RE = re.compile(_GIT_CALL + r"reset(?![\w-])")
+_GIT_CONFLICT_RE = re.compile(r"Automatic merge failed|could not apply|^CONFLICT \(", re.M)
+_GIT_UNMERGED_RE = re.compile(r"^CONFLICT \(|\bwith conflicts\b", re.M)
+# {p} = the path. A command that only reads the file, or a script that cites it while it writes another one, is no match.
+_ARG = r"(?:[^\n;|&\"']|\"(?:\\.|[^\"\\\n])*\"|'[^'\n]*')"  # inside one simple command
+_SHELL_WRITES = (
+    r"(?<![-=])>>?\s*[\"']?{p}",
+    rf"(?:^|[\s;&|(])(?:sed|perl)\s(?:{_ARG}*?\s)?(?:-\w*i|--in-place){_ARG}*?\s[\"']?{{p}}",
+    r"(?:^|[\s;&|(])(?:git\s+(?:checkout|restore|rm|mv|clean)|rm|mv|tee|touch|truncate|unlink|Set-Content|Add-Content|"
+    r"Out-File|Remove-Item|Move-Item|New-Item)\s[^\n;|&]*{p}",
+    r"(?:^|[\s;&|(])(?:cp|rsync|install|ln|Copy-Item)\s[^\n;|&]*\s[\"']?{p}[\"']?\s*(?:$|[\n;|&)])",
+    r"\bopen\s*\(\s*\w?[\"']{p}[\"']\s*,\s*(?:mode\s*=\s*)?[\"'][wax]",
+    r"[\"']{p}[\"']\s*\)\s*\.(?:write_text|write_bytes|unlink|touch|rename|replace)\b",
+)
+
+
+def session_calls(log) -> list:
+    """[(tool name, input)] of every tool call in a session log."""
+    out = []
+    try:
+        lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, TypeError):
+        return out
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        msg = obj.get("message") if isinstance(obj, dict) and obj.get("type") == "assistant" else None
+        for c in (msg.get("content") if isinstance(msg, dict) else None) or []:
+            if isinstance(c, dict) and c.get("type") == "tool_use" and isinstance(c.get("input"), dict):
+                out.append((str(c.get("name") or ""), c["input"]))
+    return out
+
+
+def session_commands(calls: list) -> list:
+    return [str(i["command"]) for n, i in calls if n in SHELL_TOOLS and i.get("command")]
+
+
+def session_outputs(log) -> list:
+    """The text of every tool result in a session log."""
+    out = []
+    try:
+        lines = Path(log).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, TypeError):
+        return out
+    for line in lines:
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        msg = obj.get("message") if isinstance(obj, dict) and obj.get("type") == "user" else None
+        content = msg.get("content") if isinstance(msg, dict) else None
+        for c in content if isinstance(content, list) else []:
+            if isinstance(c, dict) and c.get("type") == "tool_result":
+                t = c.get("content")
+                out.append("\n".join(str(x.get("text") or "") for x in t if isinstance(x, dict)) if isinstance(t, list) else str(t or ""))
+    return out
+
+
+def before_own_commits(repo: Repo, log, before: str | None, moved_branch: bool = False) -> str | None:
+    """Where HEAD goes back to so that the commits the session made itself (SESSION_COMMITTER) are undone; None = it made
+    none. `before` = HEAD when it started. What the dev pulled or committed meanwhile stays, and so does what the session
+    only moved: merges, older commits its rebase wrote again. moved_branch: another branch is checked out than at the
+    start (the dev's doing, as far as anyone can tell) -- `before` is no place on this one."""
+    head = repo.head()
+    if not before or not head or head == before:
+        return None
+
+    def info(sha: str) -> list:  # parents, committer, author time + subject, author
+        return (repo.git("log", "-1", "--format=%P%n%cn%n%at %s%n%an", sha).stdout.split("\n") + [""] * 4)[:4]
+
+    moved, at = set(repo.git("log", "--format=%at %s", f"{head}..{before}").stdout.split("\n")), head
+    new = set(repo.git("rev-list", f"{before}..{head}").stdout.split())  # made or pulled since, never older ones
+    for _ in range(100):
+        parent, who, what, author = info(at)
+        own = author == SESSION_COMMITTER or (who == SESSION_COMMITTER and what not in moved)  # the author survives a rebase
+        if at not in new or not own or not parent or " " in parent:
+            break
+        at = parent
+    behind = repo.git("merge-base", "--is-ancestor", at, before).returncode == 0
+    if at != head:
+        return before if behind and not moved_branch else at  # behind: it replaced the commit it started from
+    if moved_branch:
+        return None
+    if info(head)[1] == SESSION_COMMITTER and info(head)[0] == info(before)[0]:
+        return before  # amended with the old message
+    if behind and any(_GIT_RESET_RE.search(c) for c in session_commands(session_calls(log))):
+        return before  # it took back commits that are not its own
+    return None
+
+
+def session_wrote(calls: list, path: str) -> bool:
+    """The session changed this repo-relative path: an edit tool named it, or a shell command that writes did. Reading
+    it, or citing it in another file, is not enough."""
+    path = re.sub(r"\.meta$", "", path)
+    for n, i in calls:
+        if n in EDIT_TOOLS:
+            f = str(i.get("file_path") or i.get("notebook_path") or "").replace("\\", "/")
+            if f == path or f.endswith("/" + path):
+                return True
+    one = r"(?:[^\s\"'|;&()]*/)?" + re.escape(path) + r"(?:\.meta)?(?![\w.-])"
+    writes = [re.compile(w.replace("{p}", one)) for w in _SHELL_WRITES]
+    return any(path in c and any(w.search(c) for w in writes)
+               for c in (x.replace("\\", "/") for x in session_commands(calls)))
+
+
 def code_disk_time(repo: Repo) -> float | None:
     """When the checkout's code last changed on disk: the newest mtime / ctime of its code files and mtime of the
     folders that hold them (a delete or a move leaves only that trace). Agent-system files are not project code.
@@ -3042,9 +3225,21 @@ def code_disk_time(repo: Repo) -> float | None:
     return newest
 
 
+_UNITY_WRITE_RE = re.compile(r"_(?:set|add|remove|create|delete|update|save|wire|import|move|rename|apply|execute)(?:_|$)")
+_UNITY_READ_RE = re.compile(r"_(?:testing|get|list|find|search|select|info|state|status|history|hierarchy|screenshot|capture|console|"
+                            r"log|errors|ping|play|queue|read|name)(?:_|$)")
+
+
+def _unity_edits(tool: str) -> bool:
+    """A Unity MCP call that may change the project (a prefab, a scene, a setting), Editor C# included: also a tool nobody
+    listed here. Too many only cost one more test run."""
+    name = tool.rsplit("__", 1)[-1]
+    return name.startswith("unity_") and bool(_UNITY_WRITE_RE.search(name) or not _UNITY_READ_RE.search(name))
+
+
 def scan_session(log: Path, disk: float | None = None) -> dict | None:
     """One pass over a session's stream log -- the evidence every gate reads, no model involved:
-    last_edit = seq of the last C# edit (edit_what names it); compiles [(seq, is_error, text)] + compile_ts {seq:
+    last_edit = seq of the last C# edit (edit_what names it); touches [seq] = every edit of another file; compiles [(seq, is_error, text)] + compile_ts {seq:
     timestamp of its result}; runs [{seq, mode, filtered, job}] (test runs started); jobs [{seq, job}] (finished or
     polled test-job answers). None when the log is missing.
     An edit tool is a sure edit. A shell command or Editor C# is only a GUESS read from its text: with `disk`
@@ -3055,7 +3250,7 @@ def scan_session(log: Path, disk: float | None = None) -> dict | None:
         return None
     seq, last_edit, edit_what = 0, -1, ""
     pending = {}  # tool_use id -> (kind, seq, extra)
-    compiles, runs, jobs, compile_ts = [], [], [], {}
+    compiles, runs, jobs, compile_ts, touches = [], [], [], {}, []
     for obj in objs:
         content = C.content_blocks(obj)
         if obj.get("type") == "assistant":
@@ -3071,20 +3266,26 @@ def scan_session(log: Path, disk: float | None = None) -> dict | None:
                 cmd = str(inp.get("command") or "")
                 tool, uparams = _unity_call(name, inp)
                 kind, params = _test_call(name, inp)
+                if _unity_edits(tool):
+                    touches.append(seq)
                 if name in EDIT_TOOLS and path.endswith(CODE_EXT):
                     last_edit, edit_what = seq, f"{name} {path.rsplit('/', 1)[-1]}"
+                elif name in EDIT_TOOLS:
+                    touches.append(seq)
                 elif tool.endswith(("unity_script_create", "unity_script_update")):
                     last_edit, edit_what = seq, tool.rsplit("__", 1)[-1]
                 elif name in SHELL_TOOLS and _shell_edits_code(cmd):
                     if not unchanged:
                         last_edit, edit_what = seq, f"{name} `{C.short(cmd, 120)}`"
+                elif name in SHELL_TOOLS and re.search(r"\bAssets/", cmd) and _has_code_write(_NULL_REDIRECT_RE.sub(" ", cmd)):
+                    touches.append(seq)
                 elif tool.endswith("unity_execute_code") and _editor_code_edits_code(str(uparams.get("code") or "")):
                     if not unchanged:
                         last_edit, edit_what = seq, "unity_execute_code writing a code file"
                 elif name.endswith("unity_get_compilation_errors"):
                     pending[c.get("id")] = ("compile", seq, None)
                 elif kind == "run":
-                    pending[c.get("id")] = ("run", seq, {"mode": _test_mode(params.get("mode")),
+                    pending[c.get("id")] = ("run", seq, {"mode": _test_mode(params.get("mode")), "params": params,
                                                          "filtered": any(params.get(k) for k in TEST_FILTER_KEYS)})
                 elif kind == "job":
                     pending[c.get("id")] = ("job", seq, None)
@@ -3107,7 +3308,7 @@ def scan_session(log: Path, disk: float | None = None) -> dict | None:
                             jobs.append({"seq": s, "job": job})
                     elif job:
                         jobs.append({"seq": s, "job": job})
-    return {"last_edit": last_edit, "edit_what": edit_what, "compiles": compiles, "runs": runs, "jobs": jobs,
+    return {"last_edit": last_edit, "edit_what": edit_what, "touches": touches, "compiles": compiles, "runs": runs, "jobs": jobs,
             "compile_ts": compile_ts}
 
 
@@ -3190,24 +3391,95 @@ def _job_failures(job: dict) -> list:
     return rows
 
 
-def test_evidence(log: Path, need_smoke: bool = True, disk: float | None = None) -> tuple:
-    """('ok' | 'missing' | 'failed', detail, summary). Each mode (EditMode, PlayMode) needs a finished,
-    UNFILTERED run started after the last C# edit and after the compile check that passed it, with no failure:
-    the whole suite is the regression check of every earlier task. need_smoke: PlayMode must run >= 1 test."""
+def _filter_covers(params: dict, name: str) -> bool:
+    """Whether a run with these filters runs every test of the class (or the one test) `name`. Unity joins the kinds of
+    filter with AND; testNames take a full name or one of its parents, groupNames are regexes on the full name."""
+    if any(params.get(k) for k in ("categories", "assemblies", "filter")):
+        return False
+    def rows(key):
+        v = params.get(key) or []
+        return [str(x) for x in (v if isinstance(v, list) else [v])]
+    names, groups = rows("testNames"), rows("groupNames")
+    if names and not any(name == n or name.startswith((n + ".", n + "(")) for n in names):  # X(2).Test: parametrised
+        return False
+    if groups:
+        try:
+            if not any(re.search(g, name) for g in groups):
+                return False
+        except re.error:
+            return False
+    return True
+
+
+def _failed_names(job: dict) -> list:
+    """Full names of a job's failed tests; [] when the job does not name every one of them."""
+    rows = ((job.get("progress") or {}).get("failuresSoFar") or []) + [
+        t for t in job.get("tests") or [] if isinstance(t, dict) and str(t.get("status")) in ("Failed", "Inconclusive")]
+    names = list(dict.fromkeys(str(f.get("fullName") or "") for f in rows if isinstance(f, dict)))
+    n = int(((job.get("summary") if isinstance(job.get("summary"), dict) else None) or job.get("progress") or {}).get("failed") or 0)
+    return names if names and all(names) and len(names) >= n else []
+
+
+def _job_counts(job: dict) -> tuple:
+    summ = job.get("summary") if isinstance(job.get("summary"), dict) else (job.get("progress") or {})
+    return tuple(int(summ.get(k) or 0) for k in ("total", "passed", "failed"))
+
+
+def _ran_all(job: dict, params: dict, least: int = 0) -> bool:
+    """Whether the run holds a test for every name of its filter, and the `least` tests its classes have on disk: a class
+    the runner does not know matches nothing, silently."""
+    names = params.get("testNames") or []
+    return _job_counts(job)[0] >= max(1, least, len(set(names)) if isinstance(names, list) else 1)
+
+
+def _job_failed(job: dict) -> bool:
+    return str(job.get("status") or "").lower() == "failed" or _job_counts(job)[2] > 0
+
+
+def suite_evidence(log: Path, need_smoke: bool = True, disk: float | None = None, own: dict | None = None,
+                   known=(), least: dict | None = None) -> dict:
+    """What the session's own test runs prove: {status: ok | missing | failed, detail, summary, gaps, full, flaky}.
+    Each mode needs a finished UNFILTERED run started after the last C# edit and after the compile check that passed
+    it, or -- when `own` {mode: [classes]} lists what this task has to run (own_tests) -- finished runs that cover every
+    one of them (none for a mode without any); the newest run of a class speaks for it. A failed test counts as passed only
+    when it passed in a later run of the same files (flaky), or when it is `known`: listed for the owner after its
+    regression tasks. least = least_tests(). gaps {mode: None = whole suite | [classes]} = what is still to run; full = both ran unfiltered."""
+    out = {"status": "missing", "detail": "the session log is missing", "summary": "", "full": False, "flaky": [],
+           "gaps": {m: c for m, c in (own or dict.fromkeys(TEST_MODES)).items() if c is None or c}}
     scan = scan_session(log, disk)
     if scan is None:
-        return "missing", "the session log is missing", ""
+        return out
     floor = max(scan["last_edit"], _clean_since(scan))
     finished = {}
     for j in scan["jobs"]:  # later answers about the same job win
-        job = j["job"]
-        if str(job.get("status") or "").lower() in ("succeeded", "failed"):
-            finished[str(job.get("jobId"))] = job
-    parts, missing, failed = [], [], []
+        if str(j["job"].get("status") or "").lower() in ("succeeded", "failed"):
+            finished[str(j["job"].get("jobId"))] = j["job"]
+    parts, missing, failed, gaps, flaky, listed, whole = [], [], [], {}, [], [], 0
     for mode in TEST_MODES:
+        want = None if own is None else own.get(mode, [])
         runs = [r for r in scan["runs"] if r["mode"] == mode and r["seq"] > floor and r["job"]]
-        full = [r for r in runs if not r["filtered"] and r["job"] in finished]
-        if not full:
+        done = [dict(r, res=finished[r["job"]]) for r in runs if r["job"] in finished]
+        full = [r for r in done if not r["filtered"]]
+        if want is not None:  # the newest run that covers a class speaks for it
+            used, lost = [], []
+            size = (least or {}).get(mode, {})
+            done_all = [r for r in done if _ran_all(r["res"], r["params"], sum(
+                size.get(c, 1) for c in (want if r["filtered"] else {*want, *size}) if _filter_covers(r["params"], c)))]
+            for cls in want:
+                hit = next((r for r in reversed(done_all) if _filter_covers(r["params"], cls)), None)
+                if hit is None:
+                    lost.append(cls)
+                elif hit not in used:
+                    used.append(hit)
+            if lost:
+                gaps[mode] = lost
+                missing.append(f"{mode}: no finished run of {', '.join(lost[:6])}" + (f" +{len(lost) - 6}" if len(lost) > 6 else "")
+                               + " after the last C# edit and its compile check -- run exactly the filter "
+                                 "`campaign-simple.py check` prints")
+        elif full:
+            used = [full[-1]]
+        else:
+            used, gaps[mode] = [], None
             if any(r["filtered"] for r in runs):
                 missing.append(f"{mode}: the run used a filter -- run the WHOLE suite (no testNames / categories / "
                                "assemblies / groupNames / filter): it is the regression check of every earlier task")
@@ -3217,25 +3489,181 @@ def test_evidence(log: Path, need_smoke: bool = True, disk: float | None = None)
             else:
                 missing.append(f"{mode}: no test run after the last C# edit and its compile check -- "
                                f"unity_testing_run_tests mode {mode} (no filter), then unity_testing_get_job")
-            continue
-        job = finished[full[-1]["job"]]
-        summ = job.get("summary") if isinstance(job.get("summary"), dict) else (job.get("progress") or {})
-        total, passed, nfail = (int(summ.get("total") or 0), int(summ.get("passed") or 0),
-                                int(summ.get("failed") or 0))
-        parts.append(f"{mode} {passed}/{total}")
-        if str(job.get("status")).lower() == "failed" or nfail > 0:
-            rows = _job_failures(job)
-            err = str(job.get("error") or "").strip()
-            failed.append(f"{mode}: {nfail} of {total} test(s) failed" + (f" -- {'; '.join(rows[:4])}" if rows else "")
-                          + (f" (run error: {C.short(err, 200)})" if err else ""))
-        elif mode == "PlayMode" and need_smoke and total == 0:
-            failed.append(f"PlayMode ran 0 tests -- the boot smoke ({SMOKE_FILE}) must compile and run")
-    summary = " · ".join(parts)
+        total = passed = 0
+        for r in used:
+            job, (t, ok, nfail) = r["res"], _job_counts(r["res"])
+            total, passed = total + t, passed + ok
+            if _job_failed(job):
+                names, open_, stale = _failed_names(job), [], False
+                mine = [n for n in names if n not in known]
+                for n in mine:
+                    later = [x for x in done if x["seq"] > r["seq"] and _filter_covers(x["params"], n)
+                             and _job_counts(x["res"])[0] and not x["res"].get("error")]  # an error: it stopped halfway
+                    if not later or (_job_failed(later[-1]["res"]) and n in (_failed_names(later[-1]["res"]) or [n])):
+                        open_.append(n)
+                    elif any(r["seq"] < x < later[-1]["seq"] for x in scan["touches"]):
+                        stale = True
+                if names and not open_ and not job.get("error") and stale:  # another file changed in between: not the same project
+                    gaps[mode] = want
+                    missing.append(f"{mode}: a failed test passed only after another file of the project had changed -- run "
+                                   "all of this task's tests again")
+                    continue
+                if names and not open_ and not job.get("error"):
+                    flaky += mine
+                    listed += [n for n in names if n in known]
+                    continue
+                rows = _job_failures(job)
+                err = str(job.get("error") or "").strip()
+                failed.append(f"{mode}: {nfail} of {t} test(s) failed" + (f" -- {'; '.join(rows[:4])}" if rows else "")
+                              + (f" (run error: {C.short(err, 200)})" if err else ""))
+            elif mode == "PlayMode" and need_smoke and t == 0:
+                failed.append(f"PlayMode ran 0 tests -- the boot smoke ({SMOKE_FILE}) must compile and run")
+        if used:
+            parts.append(f"{mode} {passed}/{total}" + ("" if want is None or (full and full[-1] in used) else " (own)"))
+        whole += bool(full) and (want is None or full[-1] in used or not _job_failed(full[-1]["res"]))
+    if flaky:
+        parts.append(f"{len(flaky)} flaky, passed when run again")
+    if listed:
+        parts.append(f"{len(set(listed))} failing test(s) already with the owner")
+    out.update(summary=" · ".join(parts), gaps=gaps, flaky=flaky, status="ok", detail="", full=whole == len(TEST_MODES))
     if failed:
-        return "failed", "; ".join(failed), summary
-    if missing:
-        return "missing", "; ".join(missing), summary
-    return "ok", "", summary
+        out.update(status="failed", detail="; ".join(failed))
+    elif missing:
+        out.update(status="missing", detail="; ".join(missing))
+    return out
+
+
+def test_evidence(log: Path, need_smoke: bool = True, disk: float | None = None, own: dict | None = None) -> tuple:
+    """(status, detail, summary) of suite_evidence."""
+    ev = suite_evidence(log, need_smoke, disk, own)
+    return ev["status"], ev["detail"], ev["summary"]
+
+
+# --------------------------------------------------------------------------- a task's own tests
+# A whole suite grows to thousands of tests and up to an hour, and every task ran it 1-3 times: most of a late task's time.
+# A task proves its own part; the controller proves the rest with one whole suite every tests.fullEvery tasks and at the
+# end of a round.
+_CS_SKIP_RE = re.compile(r"""//[^\n]*|/\*.*?(?:\*/|\Z)|(?:\$@|@\$|@)"(?:[^"]|"")*"|\$*"{3,}.*?"{3,}|"(?:\\.|[^"\\\n])*"|"""
+                         r"""'(?:\\[^\n]?[^'\n]*|[^'\\\n])'|^[ \t]*\#[^\n]*""", re.S | re.M)
+_CS_TOKEN_RE = re.compile(
+    r"\bnamespace\s+(?P<ns>[\w.\s]+?)\s*(?P<ns_end>[{;])"
+    r"|(?<![\w.@])(?:class|struct|interface|record)\s+(?:(?:class|struct)\s+)?(?!(?:where|in|is|as)\b)@?(?P<type>[A-Za-z_]\w*)\s*"
+    r"(?P<generic><[^>{;]*>)?(?P<tail>[^{;]*)(?P<type_end>[{;])"
+    r"|(?:(?<=[{};])|\A)\s*(?P<attrs>(?:\[[^\[\]]*(?:\[[^\[\]]*\][^\[\]]*)*\]\s*)+)|[{}]")
+_CS_IF_RE = re.compile(r"^[ \t]*#[ \t]*if\b", re.M)
+_TEST_ATTR_RE = re.compile(r"(?<=[\[,:])\s*(?:\w+\s*\.\s*)*(?:UnityTest|TestCaseSource|TestCase|Test|Theory)(?:Attribute)?\s*(?=[\](,])")
+_ODD_TEST_ATTR_RE = re.compile(r"(?<=[\[,:])\s*(?:\w+\s*\.\s*)*(?!UnityTest\b)\w+(?:Test|TestCase|Theory)(?:Attribute)?\s*(?=[\](,])")
+
+
+def _cs_types(text: str) -> tuple:
+    """([{name: full name as the test runner writes it (Namespace.Outer+Inner), simple, abstract, generic, bases, tests,
+    odd}], whether all of it was understood) of a C# file. Comments, strings and `#` lines are no code."""
+    text, types, stack, base_ns, stray = _CS_SKIP_RE.sub(" ", text), [], [], "", False
+    for m in _CS_TOKEN_RE.finditer(text):
+        tok = m.group(0)
+        if m.group("ns"):
+            name = re.sub(r"\s", "", m.group("ns"))
+            if m.group("ns_end") == ";":
+                base_ns = name
+            else:
+                stack.append(("ns", name))
+        elif m.group("type"):
+            before = text[:m.start()]
+            before = before[max(before.rfind(c) for c in "{};]") + 1:]
+            outer = [x for k, x in stack if k == "type"]
+            spaces = ".".join([base_ns] * bool(base_ns) + [x for k, x in stack if k == "ns"])
+            bases = re.split(r"\bwhere\b", m.group("tail"))[0].partition(":")[2]
+            row = {"name": f"{outer[-1]['name']}+{m.group('type')}" if outer else ".".join(x for x in (spaces, m.group("type")) if x),
+                   "simple": m.group("type"), "abstract": bool(re.search(r"\b(?:abstract|interface)\b", before + tok[:9])),
+                   "generic": bool(m.group("generic")) or bool(outer and outer[-1]["generic"]), "tests": 0, "odd": False, "least": 0,
+                   "bases": re.findall(r"([A-Za-z_]\w*)\s*(?:<[^,]*)?(?:,|\(|$)", bases.strip())}
+            types.append(row)
+            if m.group("type_end") == "{":
+                stack.append(("type", row))
+        elif m.group("attrs"):
+            own = next((x for k, x in reversed(stack) if k == "type"), None)
+            if own is not None:
+                n = len(_TEST_ATTR_RE.findall(m.group("attrs")))
+                own["tests"] += n
+                own["least"] += bool(n) and not re.search(r"\bExplicit\b", m.group("attrs"))  # [Test, TestCase(1)] = one test
+                own["odd"] = own["odd"] or bool(_ODD_TEST_ATTR_RE.search(m.group("attrs")))
+            else:
+                stray = stray or bool(_TEST_ATTR_RE.search(m.group("attrs")))
+        elif tok == "{":
+            stack.append(("", None))
+        elif stack:
+            stack.pop()
+        else:
+            return types, False
+    return types, not stack and not stray
+
+
+def _test_index(repo: Repo, mode: str) -> tuple:
+    """({full class name: {tests, least, file, files}} of the mode's test files, the test files whose classes cannot be named for
+    sure: a generic fixture, a test attribute or a base class the project defines elsewhere, unbalanced braces)."""
+    root = repo.root / repo.tests_rel()
+    parsed, named = {}, {}
+    for f in sorted(root.rglob("*.cs")) if root.is_dir() else []:
+        text = _text(f)
+        parsed[f] = _cs_types(text)
+        for t in parsed[f][0]:
+            if _CS_IF_RE.search(text):  # what is compiled depends on symbols nobody reads here
+                t["least"] = min(t["least"], 1)
+            named.setdefault(t["simple"], []).append(t)
+
+    def count(t: dict, seen: tuple = ()) -> tuple:  # tests are inherited, also from another file; an override is one test
+        up = [count(x, seen + (t["simple"],)) for b in t["bases"] if b not in seen for x in named.get(b, [])]
+        same = len({x["name"] for b in t["bases"] for x in named.get(b, [])}) <= len(t["bases"])  # else: which base is not sure
+        return t["tests"] + max([n for n, _ in up], default=0), max([t["least"]] + [n for _, n in up] * same)
+
+    out, odd = {}, set()
+    for f, (types, whole) in parsed.items():
+        if f.relative_to(root).parts[0] != mode:
+            continue
+        rel = repo.rel(f)
+        for t in types:
+            n, least = count(t)
+            far = [b for b in t["bases"] if b not in named and re.search(r"Tests?|Fixture", b)]
+            if t["odd"] or (not t["abstract"] and (t["generic"] if n else far)):
+                odd.add(rel)
+            if n and not t["abstract"] and not t["generic"]:
+                row = out.setdefault(t["name"], {"tests": 0, "least": 0, "own": 0, "file": rel, "files": []})
+                row["tests"] += n
+                row["own"] += t["least"]
+                row["least"] = max(row["least"], row["own"], least)  # a part may override what another part inherits
+                row["files"] += [rel] * (rel not in row["files"])
+        if not whole:
+            odd.add(rel)
+    return out, odd
+
+
+def test_classes(repo: Repo, mode: str) -> dict:
+    """{full class name: {tests, file, files}} of the mode's test files: every concrete class that holds or inherits tests."""
+    return _test_index(repo, mode)[0]
+
+
+def least_tests(repo: Repo) -> dict:
+    """{mode: {full class name: the number of tests a run of it has at least}}."""
+    return {m: {n: c["least"] for n, c in test_classes(repo, m).items()} for m in TEST_MODES}
+
+
+def own_tests(repo: Repo, cfg: dict, task: dict, changed: list) -> dict | None:
+    """{mode: [classes]} a task has to run, or None = both whole suites (tests.perTask full): the boot smoke, the task's
+    own classes, the test files it changed, what a regression task has to turn green (must_run {mode: names}; None = all
+    of the mode). A mode whose own test files cannot be read for sure is None = its whole suite. Nothing is guessed: what
+    the change breaks elsewhere is found by the compile check and by the controller's whole suite."""
+    if C.get_path(cfg, "tests.perTask") != "own":
+        return None
+    touched, must, out = set(changed), task.get("must_run") or {}, {}
+    mine = lambda f: f in touched or f.rsplit("/", 1)[-1].startswith(f"{task.get('id')}_")
+    for mode in TEST_MODES:
+        classes, odd = _test_index(repo, mode)
+        if must.get(mode, "") is None or any(mine(f) and (repo.root / f).is_file() for f in odd):
+            out[mode] = None
+            continue
+        out[mode] = sorted(set(must.get(mode) or []) | {n for n, c in classes.items() for f in c["files"]
+                                                         if mine(f) or f.endswith("/" + SMOKE_FILE)})
+    return out
 
 
 def staged_status(repo: Repo) -> list:
@@ -3293,6 +3721,68 @@ def removed_test_problems(repo: Repo, task: dict, entries: list) -> list:
         if gone:
             out.append(f"{path}: tests of {m.group(1)} were removed ({', '.join(gone[:6])}) and the reason names no req of this "
                        "task -- put them back and change only the assert that is wrong")
+    return out
+
+
+def regression_task(repo: Repo, tasks: list, plan: dict | None, verdict: str, detail: str, red: list,
+                    green: str | None, n: int, modes: dict | None = None) -> dict:
+    """The task that turns the whole suite green again. It covers no req: its criteria are the failed tests, and it runs
+    them by name (modes {test: mode}); without names it runs everything."""
+    must, files, modes, classes = {}, [], modes or {}, {m: test_classes(repo, m) for m in TEST_MODES}
+    for x in red:  # X(2).Test: a parametrised fixture
+        at, hit = next(((m, c) for m in TEST_MODES for c in classes[m] if modes.get(x, m) == m
+                        and x.startswith((c + ".", c + "("))), (modes.get(x), None))
+        if at is None:
+            must = {}
+            break
+        must.setdefault(at, []).append(hit or x)
+        if hit:
+            files.append(classes[at][hit]["file"])
+    must = {m: sorted(set(v)) if len(set(v)) <= 60 else None for m, v in must.items()} or dict.fromkeys(TEST_MODES)
+    span = f"`git log --oneline {green}..HEAD`" if green else "any task commit: no whole suite was green yet"
+    what = "the project does not compile" if verdict == "errors" else f"{len(red) or 'some'} test(s) of earlier tasks fail"
+    return {"id": f"T{first_task_number(tasks, repo):03d}", "title": "Regressions found by the whole test suite", "tier": "L",
+            "workflow": "none", "status": "pending", "attempts": 0, "round": int((plan or {}).get("rounds") or 0),
+            "regression": True, "must_run": must,
+            "goal": f"The whole suite is red after {n} task(s): {what}, also when run alone. Find the commit that broke each "
+                    f"one ({span}) and fix the game code: both the older behaviour and the newer task's reqs must hold.",
+            "criteria": [f"`{x}` passes." for x in red[:40]] or ["The whole EditMode and PlayMode suites pass."],
+            "context": list(dict.fromkeys(files))[:8],
+            "depends_on": [], "covers": [], "covers_data": [], "tests": [], "updates_tests": [],
+            "suite_detail": C.short(detail, 1500)}
+
+
+_CONFLICT_MARKS_RE = re.compile(rb"^<{7} [^\n]*\n(?:.*\n)??={7}\r?\n(?:.*\n)??>{7} ", re.M | re.S)
+
+
+def conflict_marks(repo: Repo, entries: list) -> list:
+    """Changed files that still hold the marks of a merge or a stash pop."""
+    out = []
+    for code, p in entries:
+        f = repo.root / p
+        try:
+            if code != "D" and f.is_file() and f.stat().st_size < 20_000_000 and _CONFLICT_MARKS_RE.search(f.read_bytes()):
+                out.append(p)
+        except OSError:
+            continue
+    return out
+
+
+def static_problems(repo: Repo, cfg: dict, task: dict, entries: list, tests_on: bool) -> list:
+    """The gates that need neither Unity nor the session's report: [(gate, text)]. `check` runs them before the suites,
+    so a rule broken in the source no longer costs a second round of tests. Polish is none of them: it is asked once, and
+    the result line may answer it."""
+    changed = [p for _, p in entries]
+    out = [("CONFLICT_MARKS", f"{p}: unresolved conflict marks (<<<<<<< ======= >>>>>>>)") for p in conflict_marks(repo, entries)]
+    if tests_on and changed:
+        out += [("TESTS_BLOCKED", f"test files: {x}") for x in test_file_problems(repo, task, entries)]
+    if task.get("workflow") != "new-ui":
+        return out
+    mock = task.get("mockup") or {}
+    if mock.get("status") in ("approved", "validated") and mock.get("spec"):
+        out += [("UI_TEMPLATE", x) for x in template_problems(repo, mock["spec"], changed)]
+    if cheat_items(task) and cheats_active(repo, cfg):
+        out += [("CHEAT_MISSING", x) for x in cheat_problems(repo, task, changed)]
     return out
 
 
@@ -3517,9 +4007,10 @@ def followups_of(result: dict, task_id: str) -> list:
     return list(dict.fromkeys(C.short(x, 300) for x in items))
 
 
-def add_followups(ledger: dict, items: list, task_id: str) -> int:
+def add_followups(ledger: dict, items: list, task_id: str, reopen: bool = False) -> int:
+    """reopen: an item the owner closed is listed again when it comes back."""
     fus = ledger.setdefault("followups", [])
-    known = {(f.get("task"), f.get("text")) for f in fus}
+    known = {(f.get("task"), f.get("text")) for f in fus if not reopen or f.get("status") != "closed"}
     n = max([int(f.get("n") or 0) for f in fus] or [0])
     added = 0
     for text in items:
@@ -3552,6 +4043,7 @@ def source_index(repo: Repo) -> L.SourceIndex:
     return L.SourceIndex(repo.root, repo.source_root(), repo.tests_rel())
 
 
+SUITE_ROW = 12  # red whole suites in a row that get a regression task, whatever fails in them
 FINAL_HEALS = 5  # rounds of conformance.maxCycles final passes the self-heal opens before a person has to look
 PARTIAL_LIMIT = 4  # a req planned again this many times and still partial stops the run (no endless loop)
 
@@ -3573,78 +4065,125 @@ def set_aside(q: dict) -> None:
 PARK_NOTE = "own paths only; also changed by the dev: "  # line of a parked commit's message, then a JSON list
 
 
-def restore_parked(repo: Repo, ref: str, pre: dict) -> tuple:
+def parked_shared(repo: Repo, ref: str) -> list | None:
+    """The files on a parked ref that hold the dev's work too: they never left the tree. None = a ref without PARK_NOTE."""
+    note = re.search(rf"^{re.escape(PARK_NOTE)}(\[.*\])$", repo.git("log", "-1", "--format=%B", ref).stdout or "", re.M)
+    return None if note is None else json.loads(note.group(1))
+
+
+def clean_merge(repo: Repo, ref: str, n: str) -> bytes | None:
+    """The text of a file that HEAD changed too since the save, both changes in it; None = no clean merge."""
+    shas = [repo.git_out("rev-parse", "-q", "--verify", f"{rev}:{n}") for rev in ("HEAD", f"{ref}^", ref)]
+    if not all(shas):
+        return None
+    with tempfile.TemporaryDirectory() as td:
+        files = []
+        for label, sha in zip(("head", "base", "mine"), shas):
+            f = Path(td) / label
+            f.write_bytes(subprocess.run(["git", "cat-file", "blob", sha], cwd=str(repo.root), capture_output=True).stdout)
+            files.append(str(f))
+        r = subprocess.run(["git", "merge-file", "-p", *files], cwd=str(repo.root), capture_output=True)
+    return r.stdout if r.returncode == 0 and not r.stdout.startswith(b"version https://git-lfs") else None
+
+
+def restore_parked(repo: Repo, ref: str, pre: dict, failed: list | None = None, only: set | None = None) -> tuple:
     """Put the work saved on a parked ref back on top of HEAD: (files restored, [files to port by hand]). A file HEAD
     changed too is merged when that is clean, else it keeps the HEAD version -- never conflict markers in the project.
     A file the dev had changed as well is never restored: the saved copy holds their work too. A ref without PARK_NOTE
-    (<= 1.3.x saved the whole tree, the dev's own files included) restores nothing by itself."""
+    (<= 1.3.x saved the whole tree, the dev's own files included) restores nothing by itself. `failed` collects the files
+    git or the file system refused: worth another try, with `only` those."""
     if not ref or not repo.git_out("rev-parse", "--verify", "-q", ref):
         return 0, []
     names = (repo.git("diff", "--name-only", "--no-renames", "-z", f"{ref}^", ref).stdout or "").split("\0")
-    names = [n for n in names if n and not is_meta(n) and n not in (pre or {})]
+    names = [n for n in names if n and not is_meta(n) and (only is None or n in only)]
     if not names:
         return 0, []
-    note = re.search(rf"^{re.escape(PARK_NOTE)}(\[.*\])$", repo.git("log", "-1", "--format=%B", ref).stdout or "", re.M)
-    if note is None:
+    noted = parked_shared(repo, ref)
+    if noted is None:
         return 0, names
-    shared = set(json.loads(note.group(1)))
-    root, clash = str(repo.root), [n for n in names if n in shared]
-    names = [n for n in names if n not in shared]
+    shared, pre, failed = set(noted), pre or {}, [] if failed is None else failed
+    root, clash = str(repo.root), [n for n in names if n in shared or n in pre]
+    names = [n for n in names if n not in shared and n not in pre]
 
     def text(rev, path):
         r = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{rev}:{path}"], cwd=root, capture_output=True, text=True)
         return r.stdout.strip() if r.returncode == 0 else ""
 
-    done = 0
+    done, gone, hung = 0, [], 0
     for n in names:
         base, mine, head = text(f"{ref}^", n), text(ref, n), text("HEAD", n)
         if mine == head:
             continue
         if head != base:  # HEAD moved too: a clean three-way merge of a text file, or port it by hand
-            merged = None
-            if base and mine and head:
-                with tempfile.TemporaryDirectory() as td:
-                    files = []
-                    for label, sha in (("head", head), ("base", base), ("mine", mine)):
-                        f = Path(td) / label
-                        f.write_bytes(subprocess.run(["git", "cat-file", "blob", sha], cwd=root, capture_output=True).stdout)
-                        files.append(str(f))
-                    r = subprocess.run(["git", "merge-file", "-p", *files], cwd=root, capture_output=True)
-                    if r.returncode == 0 and not r.stdout.startswith(b"version https://git-lfs"):
-                        merged = r.stdout
+            merged = clean_merge(repo, ref, n)
             if merged is None:
                 clash.append(n)
                 continue
-            (repo.root / n).write_bytes(merged)
-        elif mine:
-            if repo.git("--literal-pathspecs", "checkout", ref, "--", n).returncode != 0:
+            try:
+                (repo.root / n).write_bytes(merged)
+            except OSError:  # read-only, open in another program, its folder is a file now
                 clash.append(n)
+                failed.append(n)
+                continue
+        elif mine:
+            code = repo.git("--literal-pathspecs", "checkout", ref, "--", n).returncode if hung < 3 else 124
+            hung += code == 124  # 3 calls that never end: the others would not either
+            if code != 0:
+                clash.append(n)
+                failed.append(n)
                 continue
         else:
             try:
                 (repo.root / n).unlink()
-            except OSError:
+            except (FileNotFoundError, NotADirectoryError):
                 pass
+            except OSError:
+                clash.append(n)
+                failed.append(n)
+                continue
+            gone.append(n)
         done += 1
-    repo.git("reset", "-q")
+    drop_empty_dirs(repo, gone)
+    unstage(repo)
     return done, clash
+
+
+def port_lines(task: dict) -> list:
+    """What of a task's saved work is not in the tree, and where it is (the commit: the ref moves with the next park)."""
+    ref, out = str(task.get("port_sha") or "")[:12] or task.get("parked_ref") or "", []
+    if task.get("port"):
+        out.append(f"- These files do not hold this task's earlier part, or only some of it (HEAD or the dev changed them "
+                   f"too, or git could not put them back): port what is missing from `git show {ref}:<path>` "
+                   f"(`git diff {ref}^ {ref} -- <path>`): "
+                   + ", ".join(task["port"][:40]) + (f" +{len(task['port']) - 40} more (`git diff --name-only {ref}^ {ref}`)"
+                                                     if len(task["port"]) > 40 else ""))
+    if task.get("port_old"):
+        old = task["port_old"]
+        out.append("- Left over from an earlier round, its part was never ported: "
+                   + ", ".join(f"`git show {str(sha)[:10]}:{p}`" for p, sha in list(old.items())[:40])
+                   + (f" +{len(old) - 40} more" if len(old) > 40 else ""))
+    return out
 
 
 def heal_lines(task: dict) -> list:
     """What a healed task may do beyond a normal attempt -- the gates stay the same."""
+    if task.get("regression"):
+        return ["", "## Regression task", f"The suite said: {task.get('suite_detail') or '-'}",
+                "- The failing tests are this task's work: never answer `blocked: baseline`, never weaken, skip or delete a "
+                "test. Only when the GDD text of a newer task replaces what a test pins: change that assert and report "
+                'it as `"updated_tests": {"T0xx": "<GDD text and place that sets the value>"}`.',
+                "- A test that fails only now and then: make the test or the code deterministic (wait for the state, not "
+                "for a number of frames), keep what it asserts.", *port_lines(task)]
     if not task.get("heals"):
-        return []
-    ref = task.get("parked_ref") or ""
+        rows = port_lines(task)
+        return ["", "## Work of this task that is not in the tree", *rows] if rows else []
     out = ["", f"## Heal round {task['heals']} — this task failed its whole budget before",
            "Find the root cause first (the rejection below; earlier logs: "
            f"`logs/campaign-simple/task-{task['id']}-a*.jsonl`), then finish the task."]
     if task.get("restored"):
         out.append(f"- Its earlier work is back in the working tree ({task['restored']} file(s)): check it against the "
                    "current code, keep what is right.")
-    if task.get("port"):
-        out.append(f"- These files hold the HEAD version (HEAD or the dev changed them too); port only this task's part "
-                   f"from `git show {ref}:<path>` (`git diff {ref}^ {ref} -- <path>`): "
-                   + ", ".join(task["port"][:40]) + (f" +{len(task['port']) - 40} more" if len(task["port"]) > 40 else ""))
+    out += port_lines(task)
     out += ["- A baseline failure (compile error or failing test in code you did not touch) is yours to fix now: fix the "
             "code, do not answer `blocked: baseline`.",
             "- A test that is wrong against the GDD, also outside this task's reqs: change only that assert and report "
@@ -4138,6 +4677,9 @@ def editor_verdict(jobs: dict, need_smoke: bool) -> tuple:
 
 # --------------------------------------------------------------------------- controller
 class Controller(C.Controller):
+    # what the newest verify_in_editor() saw fail; last_modes {test: mode it ran in}
+    last_failed, last_flaky, last_unnamed, last_modes = (), (), False, {}
+
     def title(self) -> str:
         return "Campaign-simple"
 
@@ -4213,8 +4755,11 @@ class Controller(C.Controller):
                        stuck_reason=None, plan_attempts=0, editor_recoveries=0, ram_skip_notified=False,
                        final_strict=False, final_heals=0, editor_unreached=0, plan_heals=0, conform_split=0)
         p, e = self.cfg["plan"], self.cfg["execute"]
+        self.repo.home_branch = home_branch(self.repo, self.state)
+        self.state.set(home_branch=self.repo.home_branch)
         self.tests_on = tests_active(self.repo, self.cfg)
-        gates = "compile · " + (f"tests (EditMode + PlayMode{' + boot smoke' if self.cfg['tests']['smoke'] else ''}, "
+        gates = "compile · " + (f"tests (EditMode + PlayMode{' + boot smoke' if self.cfg['tests']['smoke'] else ''}"
+                                f"{', own tests per task, whole suite every ' + str(self.cfg['tests']['fullEvery']) if self.cfg['tests']['perTask'] == 'own' else ''}, "
                                 f"{self.repo.tests_rel()})" if self.tests_on else
                                 "tests OFF" + ("" if self.cfg["tests"]["enabled"] else " (tests.enabled=false)") +
                                 ("" if self.repo.has_test_framework() else f" ({TEST_FRAMEWORK} not in Packages/manifest.json)")) \
@@ -4251,6 +4796,8 @@ class Controller(C.Controller):
                    "CAMPAIGN_STARTED")
         code = EXIT_ERROR
         try:
+            if self.tests_on:
+                self.drop_orphan_suite()
             code = self.supervised_loop() if self.cfg["heal"]["enabled"] else self.loop()
         except KeyboardInterrupt:
             self.event("STOPPED", "interrupted (Ctrl+C)")
@@ -4361,6 +4908,11 @@ class Controller(C.Controller):
                     return True  # the loop sees the stop request
             t = min(parked, key=lambda x: int(x.get("heals") or 0))
             if int(t.get("heals") or 0) < int(self.cfg["heal"]["maxRounds"]):
+                busy = self.git_free(t)
+                if busy:
+                    return False
+                if busy is None:
+                    return True
                 self.unpark(t["id"])
             else:
                 self.supersede(t["id"])
@@ -4417,18 +4969,44 @@ class Controller(C.Controller):
         task.pop("editor_lost", None)
         left = task.pop("parked_left", None) or {}  # its own files that could not be put back when it was parked
         pre = {p: h for p, h in dirty_snapshot(self.repo).items() if left.get(p) != h}
-        for p, (before, parked) in (task.pop("parked_shared", None) or {}).items():
+        both, ref, shared = set(), task.get("parked_ref") or "", task.pop("parked_shared", None) or {}
+        on_ref = set((self.repo.git("diff", "--name-only", "--no-renames", "-z", f"{ref}^", ref).stdout or "").split("\0")) if ref else set()
+        noted = bool(ref) and PARK_NOTE in (self.repo.git("log", "-1", "--format=%B", ref).stdout or "")
+        for p in [p for p in pre if noted and p in on_ref and p not in shared and unity_folder_meta(self.repo, ref, p)]:
+            pre.pop(p)
+        for p in [p for p in pre if p in on_ref and p not in shared and (self.repo.root / p).is_file()]:
+            if self.repo.git_out("hash-object", "--", p) == self.repo.git_out("rev-parse", "--verify", "-q", f"{ref}:{p}"):
+                both.add(p)  # exactly what was saved: nothing to port
+                if noted:
+                    pre.pop(p)  # only the task's own files are on such a ref: Unity wrote this one again
+        for p, (before, parked) in shared.items():
             if pre.get(p) == parked:  # a file of the dev the task had changed too, untouched since: still both's
                 pre[p] = before
+                both.add(p)
         n = int(task.get("heals") or 0) + 1
         task.update(status="running", attempts=0, heals=n, pre_dirty=pre)
+        if ref and noted:
+            task["aside"] = {"ref": ref, "was": "", "heal": True}  # a controller that dies in the middle goes on at the next start
         save_tasks(self.repo, tasks)  # first: files restored before a crash are the task's, not pre-dirty
-        restored, clash = restore_parked(self.repo, task.get("parked_ref") or "", pre)
-        task.update(restored=restored, port=clash)
+        restored, clash = restore_parked(self.repo, ref, pre)
+        task.pop("aside", None)
+        clash = [p for p in clash if p not in both]
+        # what an earlier round was told to port and never touched is not on the newest save: keep where it is
+        last = lambda p: task.get("port_sha") or (self.save_of(ref, p) if ref else "")  # <= 1.4.0: no sha
+        older = dict(task.get("port_old") or {}, **{p: last(p) for p in task.get("port") or [] if last(p)})
+        task.update(restored=restored, port=clash, port_sha=self.repo.git_out("rev-parse", "--verify", "-q", ref) if ref else None,
+                    port_old={p: sha for p, sha in older.items() if p not in on_ref})
         save_tasks(self.repo, tasks)
         self.event("HEAL", f"{task_id} back from parked (heal round {n}/{self.cfg['heal']['maxRounds']}): "
                            + (f"{restored} file(s) of its work restored" if restored else "no work restored")
                            + (f", {len(clash)} to port by hand" if clash else ""), "TASK_RECOVERING")
+
+    def save_of(self, ref: str, path: str) -> str:
+        """The newest older save on a parked ref (its second parents) that holds a change of `path`, "" = none."""
+        sha = self.repo.git_out("rev-parse", "--verify", "-q", f"{ref}^2") or ""
+        while sha and self.repo.git("--literal-pathspecs", "diff", "--quiet", f"{sha}^", sha, "--", path).returncode == 0:
+            sha = self.repo.git_out("rev-parse", "--verify", "-q", f"{sha}^2") or ""
+        return sha
 
     def supersede(self, task_id: str) -> None:
         """Give a task up: its reqs, and those of the tasks waiting on it, go back to the planner."""
@@ -4461,24 +5039,34 @@ class Controller(C.Controller):
                                  "planned again" + (f", with {', '.join(sorted(gone - {task_id}))} that waited on it"
                                                     if len(gone) > 1 else ""), "TASK_RECOVERING")
 
-    def verify_in_editor(self) -> tuple:
-        """The controller compiles and runs the whole suite itself: ('ok' | 'errors' | 'failed' | 'unavailable',
-        detail, summary)."""
+    def verify_in_editor(self, need: dict | None = None, why: str = "the session log lacks gate evidence") -> tuple:
+        """The controller compiles and runs the tests itself: ('ok' | 'errors' | 'failed' | 'unavailable', detail,
+        summary). need {mode: None = whole suite | [classes]}; default: the whole suite of both modes.
+        A few failed tests run once more on their own: one that passes then is flaky, not a regression."""
+        need = {m: None for m in TEST_MODES} if need is None else need
         need_smoke = bool(self.cfg["tests"]["smoke"])
+        self.last_failed, self.last_flaky, self.last_unnamed, self.last_modes = [], [], False, {}  # unnamed: no test's name
         self.ram_guard()  # the suites a session ran leave a bloated Editor: 67 GB and 4-minute reloads were seen
         bridge = Bridge.find(self.repo, 1200)
         if bridge is None:
             return "unavailable", "no Unity Editor answers for this checkout", ""
-        self.say("  the session log lacks gate evidence -- the controller compiles and runs the suite itself")
+        self.say(f"  {why} -- the controller compiles and runs the tests itself ("
+                 + (", ".join(f"{m} {'whole suite' if c is None else str(len(c)) + ' class(es)'}" for m, c in need.items())
+                    or "compile only") + ")")
 
         def ask(route: str, body: dict) -> dict:
-            """A read-only call, asked again while the Editor is busy or reloading."""
-            end = time.monotonic() + 900
+            """A read-only call, asked again while the Editor is busy or reloading. A suite may block it for long: its port
+            still takes calls then, a closed one for 15 min is an Editor that is gone."""
+            start = gone = time.monotonic()
+            most = 7200 if route == "testing/get-job" else 900
             while True:
                 try:
                     return bridge.call(route, body, 60)
                 except (OSError, ValueError) as exc:
-                    if self.stop_request() or time.monotonic() > end:
+                    now = time.monotonic()
+                    if not isinstance(getattr(exc, "reason", exc), ConnectionRefusedError):
+                        gone = now
+                    if self.stop_request() or now - start > most or now - gone > 900:
                         raise RuntimeError(f"{route}: {exc}")
                     time.sleep(3)
 
@@ -4504,7 +5092,7 @@ class Controller(C.Controller):
             time.sleep(5)
             settle(10)
 
-        def suite(mode: str) -> dict:
+        def suite(mode: str, names: list | None = None) -> dict:
             end = time.monotonic() + 900
             while True:  # a run the session left behind ends first
                 cur = _find_job(ask("testing/get-job", {})) or {}
@@ -4517,7 +5105,7 @@ class Controller(C.Controller):
             end, cleared = time.monotonic() + 600, False
             while job is None:
                 try:
-                    got = bridge.call("testing/run-tests", {"mode": mode}, 120)
+                    got = bridge.call("testing/run-tests", dict({"mode": mode}, **({"testNames": names} if names else {})), 120)
                 except (OSError, ValueError) as exc:
                     if not isinstance(getattr(exc, "reason", exc), ConnectionRefusedError):
                         job = {"jobId": None}  # started, but the suite blocks the Editor's main thread: the newest job is ours
@@ -4544,8 +5132,10 @@ class Controller(C.Controller):
                 if time.monotonic() - moved > 900:
                     raise RuntimeError(f"{mode}: no progress for 15 min")
                 time.sleep(5)
-                body = {"jobId": job["jobId"]} if job["jobId"] else {}
+                body, asked = {"jobId": job["jobId"]} if job["jobId"] else {}, time.monotonic()
                 got = _find_job(ask("testing/get-job", dict(body, includeFailedOnly=True)))
+                if time.monotonic() - asked > 60:  # the suite blocked the Editor all that time: it was busy, not stuck
+                    moved = time.monotonic()
                 if not got or (not job["jobId"] and (got.get("jobId") == last or _test_mode(got.get("mode")) != mode)):
                     continue
                 job = got
@@ -4553,6 +5143,28 @@ class Controller(C.Controller):
                 if now != seen:
                     seen, moved = now, time.monotonic()
             return job
+
+        def not_loaded(mode: str, names: list) -> list | None:
+            """Of these classes the ones on disk that Unity holds no test of; None = the Editor cannot tell, or not for sure."""
+            classes, out, sure = test_classes(self.repo, mode), [], True
+            for name in names:
+                simple = re.split(r"[.+]", name)[-1]
+                try:
+                    settle(5)
+                    got = bridge.call("testing/list-tests", {"mode": mode, "nameFilter": simple}, 120)
+                except (OSError, ValueError):
+                    return None
+                if not isinstance(got.get("tests"), list):
+                    return None
+                full = [str(t.get("fullName") or "") for t in got["tests"] if isinstance(t, dict)]
+                if any(_filter_covers({"testNames": [name]}, x) for x in full):
+                    continue
+                if name not in classes or any(re.search(rf"(?:^|[.+]){re.escape(simple)}(?:[.(+<]|$)", x) for x in full) \
+                        or any(_CS_IF_RE.search(_text(self.repo.root / f)) for f in classes[name]["files"]):
+                    sure = False  # gone from disk, known under another full name, or behind an #if
+                else:
+                    out.append(name)
+            return out if out or sure else None
 
         try:
             settle(10)
@@ -4569,17 +5181,55 @@ class Controller(C.Controller):
             if not self.tests_on:
                 return "ok", "", ""
             jobs = {}
-            for mode in TEST_MODES:
+            for mode in (m for m in TEST_MODES if m in need):
+                names = need[mode]
                 reload_domain()
-                jobs[mode] = suite(mode)
-                if editor_verdict({mode: jobs[mode]}, need_smoke)[0] == "failed":  # once more: a flaky run passes
+                jobs[mode] = suite(mode, names)
+                least = sum(least_tests(self.repo)[mode].get(n, 1) for n in set(names or []))
+                short = names and not _ran_all(jobs[mode], {"testNames": names}, least) and not jobs[mode].get("error")
+                lost = not_loaded(mode, names) if short else []
+                if lost:  # the whole suite would be green without them too
+                    self.last_unnamed = True
+                    classes = test_classes(self.repo, mode)
+                    where = ", ".join(f"{n} ({classes[n]['file']})" for n in lost[:4])
+                    return "failed", (f"{mode}: Unity holds no test of {where} -- the file is "
+                                      "not compiled into this mode's test assembly: look at its folder, its .asmdef and the Editor "
+                                      "console"), f"{mode} {_job_counts(jobs[mode])[1]}/{_job_counts(jobs[mode])[0]}"
+                if short and (lost is None or not _ran_all(jobs[mode], {"testNames": names})):
+                    self.say(f"  {mode}: the runner found only {_job_counts(jobs[mode])[0]} test(s) for {len(names)} name(s) with "
+                             f"at least {least} -- the whole suite of this mode runs instead")
+                    names = None
                     reload_domain()
                     jobs[mode] = suite(mode)
+                if editor_verdict({mode: jobs[mode]}, need_smoke)[0] != "failed":
+                    continue
+                bad = _failed_names(jobs[mode]) if not jobs[mode].get("error") else []
+                reload_domain()
+                if not bad or len(bad) > 30:
+                    jobs[mode] = suite(mode, names)  # no usable list of failures: once more, all of it
+                    bad = _failed_names(jobs[mode])
+                    if editor_verdict({mode: jobs[mode]}, need_smoke)[0] == "failed":
+                        self.last_modes.update(dict.fromkeys(bad, mode))
+                        self.last_failed += bad
+                        self.last_unnamed = self.last_unnamed or not bad or bool(jobs[mode].get("error"))
+                    continue
+                self.last_modes.update(dict.fromkeys(bad, mode))
+                again = suite(mode, bad)
+                still = _failed_names(again) if _job_failed(again) else []
+                if not again.get("error") and _job_counts(again)[0] >= len(bad) and (still or not _job_failed(again)):
+                    self.last_flaky += [n for n in bad if n not in still]
+                    total = _job_counts(jobs[mode])[0]
+                    jobs[mode] = dict(again, summary={"total": total, "passed": total - len(still), "failed": len(still)})
+                    self.last_failed += still
+                else:
+                    self.last_failed += bad
             try:  # a PlayMode run is reported before the Editor left Play Mode and deleted its test scene
                 settle(5)
             except RuntimeError:
                 pass
-            return editor_verdict(jobs, need_smoke)
+            verdict = editor_verdict(jobs, need_smoke)
+            return verdict if not self.last_flaky else (verdict[0], verdict[1], verdict[2] + (
+                f" · {len(self.last_flaky)} flaky, passed when run again"))
         except (OSError, ValueError, RuntimeError) as exc:
             return "unavailable", f"{type(exc).__name__}: {exc}", ""
 
@@ -4619,6 +5269,9 @@ class Controller(C.Controller):
                     return self.stuck(mockups_stuck_reason(self.repo, bad))
             self.before_step(tasks, ledger)
             kind, task, reason = decide(tasks, plan, ledger, self.conf())
+            if self.suite_due(kind, task):
+                kind, task, reason = "REGRESS", None, (f"the whole test suite: {int(self.state.get('since_full') or 0)} task(s) "
+                                                       f"since the last one, next {kind.lower()}")
             self.lease.update(step=kind, task=(task or {}).get("id"), reason=reason, at=C.iso())
             self.state.set(step=kind, step_reason=reason)
             self.say(f"STEP  {kind} -- {reason}")
@@ -4626,6 +5279,8 @@ class Controller(C.Controller):
                 self.round_done(tasks, plan, ledger)
             if kind == "EXECUTE":
                 code = self.execute(task["id"])
+            elif kind == "REGRESS":
+                code = self.regress(tasks, plan)
             elif kind == "PLAN":
                 fresh = self.ledger_now(plan, tasks)  # the GDD may have changed since the last round
                 if fresh is None and self.cfg["heal"]["enabled"]:
@@ -4649,6 +5304,117 @@ class Controller(C.Controller):
                 return self.finish(tasks, plan, ledger, reason)
             if code is not None:
                 return code
+
+    def suite_due(self, kind: str, task: dict | None) -> bool:
+        """The controller's whole suite: every tests.fullEvery tasks that proved only their own part, and before a round
+        is judged, planned on or finished. Never in the middle of a task."""
+        n = int(self.state.get("since_full") or 0)
+        if n <= 0 or not getattr(self, "tests_on", False):
+            return False
+        if kind == "EXECUTE":
+            return (task or {}).get("status") == "pending" and not (task or {}).get("regression") \
+                and n >= int(self.cfg["tests"]["fullEvery"])
+        return kind in ("CONFORM", "PLAN", "DONE", "OWNER")
+
+    def regress(self, tasks: list, plan: dict | None) -> int | None:
+        """One whole suite without a model. Green: the counters start again. Red: a regression task goes to the head of
+        the queue; the suite is due again before the round can end. The tries are counted per test: one that is still red
+        after 3 regression tasks of its own is listed for the owner. SUITE_ROW red suites in a row, whatever fails (names
+        that change with every run, fixes that break the next test), list everything red: a run always ends. The boot smoke is
+        never listed: every task needs it, so a game that does not boot stops the run."""
+        n = int(self.state.get("since_full") or 0)
+        head = self.repo.head()
+        verdict, detail, summary = self.verify_in_editor(None, f"{n} task(s) ran only their own tests")
+        if self.stop_request():
+            return None
+        if verdict == "unavailable":
+            tries = int(self.state.get("suite_tries") or 0) + 1
+            self.state.set(suite_tries=tries)
+            if tries < 3:
+                self.event("REGRESSION", f"the whole suite did not run ({C.short(detail, 200)}) -- trying again ({tries}/3)")
+                self.editor_recovery(tries + 1)
+                return None
+            if tries == 3 and self.cfg["heal"]["enabled"] and Bridge.find(self.repo) is None and self.wait_for_editor(tries + 1):
+                return None  # it was only gone: one more try
+            self.state.set(suite_tries=0)
+            return self.stuck(f"the whole test suite did not run 3 times: {C.short(detail, 300)} -- check the Unity Editor "
+                              "of this project, then /campaign-simple")
+        self.state.set(suite_tries=0)
+        flaky = f"\nFlaky (failed in the suite, passed alone): {', '.join(self.last_flaky[:8])}" if self.last_flaky else ""
+        if verdict != "errors":
+            self.suite_flaky(list(self.last_flaky))
+        if verdict == "ok":
+            self.state.set(since_full=0, suite_green=head, suite_tried={}, suite_row=0, suite_known=[])
+            self.event("REGRESSION", f"whole suite green after {n} task(s): {summary}{flaky}")
+            return None
+        known = set(self.state.get("suite_known") or [])
+        nameless = verdict == "errors" or self.last_unnamed or not self.last_failed  # no compile, 0 tests, a run error
+        if not nameless:
+            known &= set(self.last_failed)  # a listed test that passes again is nobody's excuse any more
+        red = [x for x in self.last_failed if x not in known]
+        if not red and not nameless:
+            self.state.set(since_full=0, suite_tried={}, suite_row=0, suite_known=sorted(known))
+            self.event("REGRESSION", f"whole suite: only tests already listed for the owner fail: {summary}{flaky}")
+            return None
+        tried = dict(self.state.get("suite_tried") or {})  # {test: regression tasks it had}; "" = a failure without a name
+        row = int(self.state.get("suite_row") or 0) + 1
+        many = row > SUITE_ROW
+        if not nameless:
+            tried.pop("", None)
+        elif int(tried.get("") or 0) >= 3 or many:
+            tried.pop("", None)
+            self.state.set(suite_tried=tried, suite_row=0)
+            return self.stuck(f"the whole suite is still red after {SUITE_ROW if many else 3} regression tasks: {C.short(detail, 400)}")
+        self.state.set(suite_row=row, suite_known=sorted(known))
+        given_up = [x for x in red if many or int(tried.get(x) or 0) >= 3]
+        smoke = [x for x in given_up if SMOKE_FILE[:-3] in re.split(r"[.+(]", x)]
+        if smoke:
+            self.state.set(suite_tried={k: v for k, v in tried.items() if k not in smoke}, suite_row=0)
+            return self.stuck(f"the boot smoke is still red after {SUITE_ROW if many else 3} regression tasks ({', '.join(smoke[:3])}): "
+                              f"{C.short(detail, 400)} -- fix what stops the game from booting (or `config set tests.smoke=false` "
+                              f"and delete {scaffold_paths(self.repo)['smoke']}), then /campaign-simple")
+        if given_up:
+            red = [x for x in red if x not in given_up]
+            why = f"after {SUITE_ROW} regression tasks in a row" if many else "after 3 regression tasks"
+            ledger = load_ledger(self.repo)
+            if ledger is not None:
+                rest = given_up[30:]
+                add_followups(ledger, [f"need owner: test {x} still fails {why}" for x in given_up[:30]]
+                              + ([f"need owner: {len(rest)} more tests still fail {why}: {C.short(', '.join(rest), 1500)}"] if rest else []),
+                              "suite", reopen=True)
+                save_ledger(self.repo, ledger)
+            self.state.set(suite_known=sorted(known | set(given_up)))  # after the list: a crash in between lists them again
+            self.event("REGRESSION", f"{len(given_up)} test(s) still fail {why} -- listed as follow-ups for "
+                       f"the owner, the campaign goes on: {', '.join(given_up[:8])}", "TASK_RECOVERING")
+            if not red and not nameless:  # the next red suite starts a new row; after a cut-off one it gets 3 tasks
+                self.state.set(since_full=0, suite_row=SUITE_ROW - 3 if many else 0)
+                return None
+        t = regression_task(self.repo, tasks, plan, verdict, detail, red, self.state.get("suite_green"), n, self.last_modes)
+        if nameless:
+            t["must_run"] = dict.fromkeys(TEST_MODES)
+        at = next((i for i, x in enumerate(tasks) if x.get("status") == "pending"), len(tasks))
+        tasks.insert(at, t)
+        save_tasks(self.repo, tasks)
+        for x in red + ([""] if nameless else []):
+            tried[x] = int(tried.get(x) or 0) + 1
+        self.state.set(since_full=1, suite_tried=tried)
+        self.event("REGRESSION", f"whole suite red after {n} task(s): {summary or 'no run'} -- {t['id']} fixes it next: "
+                                 f"{C.short(detail, 400)}{flaky}", "TASK_RECOVERING")
+        return None
+
+    def suite_flaky(self, names: list) -> None:
+        """A test that fails in 3 whole suites in a row and passes alone each time is no accident: state another test leaves
+        behind, or timing. It blocks nothing, but the owner gets to know."""
+        old = self.state.get("suite_flaky") or {}
+        if not names and not old:
+            return
+        now = {x: int(old.get(x) or 0) + 1 for x in names}
+        ledger = load_ledger(self.repo) if 3 in now.values() else None
+        if ledger is not None:
+            add_followups(ledger, [f"need owner: test {x} fails in the whole suite and passes alone, 3 suites in a row -- state "
+                                   "left by another test, or timing" for x, k in now.items() if k == 3][:30], "suite", reopen=True)
+            save_ledger(self.repo, ledger)
+        self.state.set(suite_flaky=now)
 
     def finish(self, tasks: list, plan: dict | None, ledger: dict, reason: str) -> int:
         """DONE / DONE_WITH_OWNER_ITEMS: retire scan (P13), empty config fields (P11), final report commit."""
@@ -4766,11 +5532,12 @@ class Controller(C.Controller):
         paths = [self.repo.rel(cov), self.repo.rel(req)]
         if not self.repo.git_out("status", "--porcelain", "--", *paths):
             return ""
-        stage_paths(self.repo, paths)
-        r = self.repo.git("commit", "-m", report_commit_message(label), timeout=1800)
-        if r.returncode != 0:
-            self.say(f"  coverage report not committed: {C.short(r.stdout + r.stderr, 300)}")
-            self.repo.git("reset", "-q")
+        errors = []
+        stage_paths(self.repo, paths, errors)  # a reset that failed would take what the dev has staged along
+        r = None if errors else self.repo.git("commit", "-m", report_commit_message(label), timeout=1800)
+        if r is None or r.returncode != 0:
+            self.say(f"  coverage report not committed: {C.short(errors[0] if errors else r.stdout + r.stderr, 300)}")
+            unstage(self.repo)
             return ""
         sha = self.repo.git_out("rev-parse", "--short", "HEAD") or ""
         self.push()
@@ -4929,10 +5696,11 @@ class Controller(C.Controller):
                        "subject in this batch and the GDD: a Decision that replaces what the GDD states without "
                        "`[deviates: …]` goes in `undeclared_deviations`.\n")
         pre = dirty_snapshot(self.repo)
-        head = self.repo.head()
+        head = self.head_now()
         run = self.claude(prompt, cc["model"], cc["effort"], f"conform-{int(run_state['n']):03d}",
                           int(cc["inactivityMinutes"]) * 60, int(cc["hardTimeoutMinutes"]) * 60)
         if run is None or run.stopped:
+            self.take_back_commits(run.log if run else None, head)
             return None
         self.add_cost("conformance", run)
         self.undo_readonly(run.log, pre, head)
@@ -4974,17 +5742,18 @@ class Controller(C.Controller):
             return self.close_final(ledger)
         return None
 
-    def undo_readonly(self, log: Path, pre: dict, head: str | None) -> None:
+    def decision_notes(self, plan: dict | None) -> list:
+        return [n for n in (plan or {}).get("notes") or [] if L.parse_decision(n)]
+
+    def undo_readonly(self, log: Path, pre: dict, head: list) -> None:
         """A read-only session is over: what its own log says it changed goes back, saved on a ref first. Everything else
         that changed meanwhile (hours, sometimes) is the dev's: commits, edits, an agent-system update stay."""
         did = session_calls(log)
-        if head and self.repo.head() != head:
-            if session_committed(did):
-                self.repo.git("reset", "--soft", head)
-            else:
-                self.say("  HEAD moved during the conformance session, not by it -- left as it is")
+        self.take_back_commits(log, head)
+        if head[0] and self.repo.head() != head[0]:
+            self.say("  HEAD moved during the conformance session, not by it -- left as it is")
         stray = [p for p in task_scope(self.repo, pre)["paths"] if not p.startswith("logs/")]
-        mine = [p for p in stray if session_wrote(did, p)]
+        mine = [p for p in stray if p not in pre and session_wrote(did, p)]  # in pre: the dev's own unsaved work is in it
         if mine:
             ref = f"refs/campaign-simple/stray/{C.stamp()}"
             try:
@@ -4998,9 +5767,6 @@ class Controller(C.Controller):
         if other:
             self.say(f"  {len(other)} file(s) changed during the conformance session, not by it -- left as they are: "
                      f"{', '.join(other[:5])}")
-
-    def decision_notes(self, plan: dict | None) -> list:
-        return [n for n in (plan or {}).get("notes") or [] if L.parse_decision(n)]
 
     def apply_conformance(self, ledger: dict, batch: list, data: dict, mode: str) -> None:
         tagged = by_tag(ledger)
@@ -5143,8 +5909,10 @@ class Controller(C.Controller):
                 return self.accept_plan(data, round_no, "recovered output", None, ledger, slice_tags)
             out.rename(out.with_name(f"{out.stem}-stale-{C.stamp()}.json"))
         prompt = build_plan_prompt_ledger(self.repo, cfg, round_no, out, plan, tasks, ledger, sl, first, repair)
+        head = self.head_now()
         run = self.claude(prompt, p["model"], p["effort"], f"plan-r{round_no:02d}", int(p["inactivityMinutes"]) * 60,
                           int(p["hardTimeoutMinutes"]) * 60)
+        self.take_back_commits(run.log if run else None, head)
         if run is None or run.stopped:
             return None
         self.add_cost("plan", run)
@@ -5248,13 +6016,24 @@ class Controller(C.Controller):
         self.set_context(label, "task")
         self.ram_guard()
         resumed = task.get("status") == "running"
+        busy = self.git_free(task)
+        if busy is None:
+            return None
+        if busy:
+            return self.stuck(f"{task_id}: {busy}, then /campaign-simple")
+        if task.get("session_from"):  # the controller died, or was stopped, during its last session
+            self.take_back_commits(None, task.pop("session_from"))  # its own commits only: the dev may have moved HEAD since
+            save_tasks(self.repo, tasks)
         if "pre_dirty" not in task:  # P19: what was dirty before the task stays out of its commit
-            task["pre_dirty"] = dirty_snapshot(self.repo)
+            left = task.pop("parked_left", None) or {}  # its own files a park could not put back (heal off: `retry`)
+            task["pre_dirty"] = {p: h for p, h in dirty_snapshot(self.repo).items() if left.get(p) != h}
             save_tasks(self.repo, tasks)
-        if task.get("aside"):  # the controller died during a baseline check
-            missing = self.bring_back(task, dirty_snapshot(self.repo))
-            save_tasks(self.repo, tasks)
-            self.say(f"  {task_id}: its work is back in the tree after an interrupted baseline check"
+        if task.get("aside"):  # the controller died, or was stopped, while its work was off the tree
+            missing = self.bring_back(tasks, task)
+            if missing is None:
+                return None if self.stop_request() else self.stuck(
+                    f"{task_id}: {git_operation(self.repo) or 'git status fails'}, then /campaign-simple")
+            self.say(f"  {task_id}: its work is back in the tree after an interruption"
                      + (f"; still on the ref only: {', '.join(missing[:8])}" if missing else ""))
         if mockup_wanted(self.cfg, task):
             why = self.reuse_mockup(task_id)
@@ -5288,10 +6067,16 @@ class Controller(C.Controller):
         ledger = load_ledger(self.repo)
         prompt = build_exec_prompt(self.repo, task, tasks, plan, attempt, leftovers, tests_on, scaffold_new,
                                    self.cfg, ledger)
-        head_before = self.repo.head()
+        head_before = self.head_now()
+        task["session_from"] = head_before  # on disk: a controller that is killed takes the commits back at the next start
+        save_tasks(self.repo, tasks)
         self.say(f"  {task_id} attempt {attempt}/{e['maxAttempts']} · tier {task.get('tier')} · {model}/{effort}")
-        run = self.claude(prompt, model, effort, f"task-{task_id}-a{attempt}", int(e["inactivityMinutes"]) * 60,
-                          int(e["hardTimeoutMinutes"]) * 60)
+        run = None
+        try:
+            run = self.claude(prompt, model, effort, f"task-{task_id}-a{attempt}", int(e["inactivityMinutes"]) * 60,
+                              int(e["hardTimeoutMinutes"]) * 60)
+        finally:  # also when the login was lost
+            self.take_back_commits(run.log if run else None, head_before)
         if run is None or run.stopped:
             return None  # the task stays running: the next controller resumes it on the same attempt
         tasks = load_tasks(self.repo)
@@ -5336,22 +6121,42 @@ class Controller(C.Controller):
                                   f"({self.state.get('editor_lost_by')}, {task_id}) -- not the tasks: look at the Editor (license, "
                                   "memory, Editor.log, a crash in committed code), then /campaign-simple")
             self.state.set(editor_lost_by=task_id)
+        busy = git_operation(self.repo)
+        did, said = (_GIT_CONFLICTING_RE, _GIT_UNMERGED_RE) if "conflicts nobody resolved" in busy else (_GIT_JOIN_RE, _GIT_CONFLICT_RE)
+        if busy and any(did.search(x) for x in session_commands(session_calls(run.log))) \
+                and any(said.search(x) for x in session_outputs(run.log)):
+            self.repo.git("reset", "-q")  # the session's own merge / cherry-pick, left half done (none was open before it)
+            busy = git_operation(self.repo)
+            if busy:
+                return self.stuck(f"{task_id}: the session left a rebase half done -- {busy}, then /campaign-simple")
+        busy = self.git_free(task)
+        if busy is None:
+            return None
+        if busy:
+            return self.stuck(f"{task_id}: {busy}, then /campaign-simple")
+        self.take_back_commits(run.log, head_before)  # git refuses it while a merge is open
+        task.pop("session_from", None)
+        save_tasks(self.repo, tasks)
+
         if status == "blocked" and str(result.get("reason") or "").lower().startswith("baseline") \
                 and self.cfg["heal"]["enabled"]:
             # a healed task may repair older tests: that needs a baseline that really fails, without the task's own change
             own = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))["paths"]
             seen, lost_files = ("unavailable", "", ""), []
             if tests_on and self.cfg["heal"]["verify"]:
-                seen, lost_files = self.baseline_check(tasks, task, own)
+                seen, lost_files = self.baseline_check(tasks, task, own, f"{result.get('reason')} {result.get('notes') or ''}")
             if self.stop_request():
                 return None
+            if lost_files is None:
+                return self.stuck(f"{task_id}: {git_operation(self.repo) or 'git status fails'} -- its work waits on "
+                                  f"refs/campaign-simple/parked/{task_id}, then /campaign-simple")
             said = C.short(result.get("reason"), 200)
             mine = f"{len(own)} file(s) of this task are changed ({', '.join(own[:4])})"
             if seen[0] == "ok" and not own:
-                result["reason"] = (f"{said} -- but the controller compiled and ran the whole suite itself and it is green "
+                result["reason"] = (f"{said} -- but the controller compiled and ran those tests itself and they are green "
                                     f"({seen[2]}): nothing blocks this task, build it")
             elif seen[0] == "ok":
-                result["reason"] = (f"{said} -- but {mine}, and without them the whole suite is green ({seen[2]}): the failure is "
+                result["reason"] = (f"{said} -- but {mine}, and without them those tests are green ({seen[2]}): the failure is "
                                     "this task's own. Find which change causes it and fix that")
             elif own and tests_on and seen[0] not in ("errors", "failed"):
                 result["reason"] = (f"{said} -- but {mine} and the project could not be checked without them: the failure counts "
@@ -5385,9 +6190,6 @@ class Controller(C.Controller):
                                                 "endless loop in Awake / OnValidate / an editor script, a reload that never "
                                                 "ends): find that by reading the diff first, before anything runs in the Editor"))
         else:
-            head_now = self.repo.head()
-            if head_before and head_now and head_now != head_before and session_committed(session_calls(run.log)):
-                self.repo.git("reset", "--soft", head_before)  # it committed anyway: the controller commits
             scope, entries, git_err = self.stage_scope(task)
             if git_err is None:
                 return None  # stop requested while git was broken: the work stays in the tree, the task stays running
@@ -5400,20 +6202,31 @@ class Controller(C.Controller):
             elif not changed and not result.get("nochange"):
                 problems.append(("NO_CHANGE", "nothing changed in the working tree (report nochange: true only when "
                                               "the task was already fully implemented)"))
+            problems += [("CONFLICT_MARKS", f"{p}: unresolved conflict marks (<<<<<<< ======= >>>>>>>)")
+                         for p in conflict_marks(self.repo, entries)]
             code_changed = any(f.lower().endswith(CODE_EXT) for f in changed)
             disk = code_disk_time(self.repo) if changed else None
             late = code_touched_after_compile(self.repo.root, run.log, changed, disk) if code_changed else []
             verified = None  # the controller's own check, only when the log lacks evidence or the disk contradicts it
-            if self.cfg["heal"]["enabled"] and self.cfg["heal"]["verify"] and changed and (
-                    late or (code_changed and compile_evidence(run.log, disk)[0] == "missing") or
-                    (tests_on and any(f.startswith("Assets/") for f in changed) and
-                     test_evidence(run.log, bool(self.cfg["tests"]["smoke"]), disk)[0] == "missing")):
+            has_assets = any(f.startswith("Assets/") for f in changed)
+            own = own_tests(self.repo, self.cfg, task, changed) if tests_on and has_assets else None
+            known = set(self.state.get("suite_known") or [])  # failing tests the owner has already: not this task's
+            suite_ev = suite_evidence(run.log, bool(self.cfg["tests"]["smoke"]), disk, own, known, least_tests(self.repo)) if tests_on and has_assets else {}
+            stale = bool(late) or (code_changed and compile_evidence(run.log, disk)[0] == "missing")
+            early = static_problems(self.repo, self.cfg, task, entries, False)  # rejected anyway: run no suite for it
+            if polish_active(self.cfg) and not task.get("polish_asked") and attempt < int(e["maxAttempts"]):
+                early = early or polish_problems(self.repo, task, changed, result)
+            if self.cfg["heal"]["enabled"] and self.cfg["heal"]["verify"] and changed and not early and (
+                    stale or suite_ev.get("status") == "missing"):
+                need = ({} if not suite_ev else {m: c for m, c in (own or dict.fromkeys(TEST_MODES)).items() if c is None or c}
+                        if stale else suite_ev["gaps"])
                 if late:
                     self.say(f"  {len(late)} code file(s) changed on disk after the session's last compile check: "
                              + ", ".join(p for p, _ in late[:4]))
-                verified = self.verify_in_editor()
+                verified = self.verify_in_editor(need)
                 if self.stop_request():
                     return None  # the task stays running: the next controller resumes it
+                verified = self.known_only(verified)
                 self.event("VERIFIED", f"{task_id}: the controller's own check: {verified[0]} "
                                        f"{verified[2] or C.short(verified[1], 300)}")
                 if verified[0] == "unavailable":
@@ -5426,12 +6239,12 @@ class Controller(C.Controller):
                                       "git (lock file, disk, git-lfs), then /campaign-simple")
                 changed = [p for _, p in entries]
             if verified is not None:
-                tests_summary, late = verified[2], []
+                tests_summary, late = " · ".join(x for x in ("" if stale else suite_ev.get("summary"), verified[2]) if x), []
                 if verified[0] == "errors":
                     problems.append(("COMPILE_BLOCKED", f"compile gate: the project does not compile: {verified[1]}"))
                 elif verified[0] == "failed":
                     problems.append(("TESTS_BLOCKED", f"test gate: {verified[1]} -- fix the code (not the test) and run "
-                                                      "the whole suite again"))
+                                                      "the tests again"))
             elif code_changed:
                 ev, detail = compile_evidence(run.log, disk)
                 if ev != "ok":
@@ -5444,10 +6257,10 @@ class Controller(C.Controller):
                                files=[p for p, _ in late[:20]])
             if tests_on and changed:
                 if verified is None and any(f.startswith("Assets/") for f in changed):
-                    ev, detail, tests_summary = test_evidence(run.log, bool(self.cfg["tests"]["smoke"]), disk)
+                    ev, detail, tests_summary = suite_ev["status"], suite_ev["detail"], suite_ev["summary"]
                     if ev != "ok":
                         problems.append(("TESTS_BLOCKED", f"test gate: {detail}" + (
-                            " -- fix the code (not the test) and run the whole suite again" if ev == "failed" else "")))
+                            " -- fix the code (not the test) and run the tests again" if ev == "failed" else "")))
                 moved = reported_test_updates(self.repo, task, result)
                 if moved:
                     task["updates_tests"] = list(dict.fromkeys((task.get("updates_tests") or []) + sorted(moved)))
@@ -5517,6 +6330,11 @@ class Controller(C.Controller):
                             notes=C.short(result.get("notes") or "", 2000) or None, tests_result=tests_summary or None)
                 save_tasks(self.repo, tasks)
                 self.state.set(editor_recoveries=0, parks_in_a_row=0)
+                if tests_on and any(f.startswith(("Assets/", "Packages/", "ProjectSettings/")) for f in changed):
+                    # what this commit left unproven waits for the controller's suite
+                    whole = has_assets and (own is None or (verified is None and suite_ev["full"]))
+                    self.state.set(since_full=0 if whole else int(self.state.get("since_full") or 0) + 1,
+                                   **({"suite_green": sha or self.repo.head()} if whole else {}))
                 req_line_out = self.apply_task_ledger(task, req_report, result) if req_report is not None else ""
                 c = counts(tasks)
                 self.event("TASK_DONE", f"{task_id} {task.get('title')} · {sha or 'no change'} · "
@@ -5562,13 +6380,25 @@ class Controller(C.Controller):
 
         brief = "\n".join(f"- {t}" for _, t in problems)
         gates = ", ".join(dict.fromkeys(g for g, _ in problems))
-        task.update(attempts=attempt, last_error=brief)
+        task["last_error"] = brief
         if attempt >= int(e["maxAttempts"]):
+            save_tasks(self.repo, tasks)  # a stop during the wait: the next start does this attempt again, with this brief
+            busy = self.git_free(task)  # a merge the dev opened since: its files are not the task's
+            if busy is None:
+                return None
+            if busy:
+                return self.stuck(f"{task_id}: {busy}, then /campaign-simple")
+            task["attempts"] = attempt
             ref = self.park(task_id, brief, task.get("pre_dirty") or {}, task)
-            task.update(status="parked", parked_ref=ref, parked_at=C.iso())
+            if not ref and not task.get("parked_left"):
+                ref = task.get("parked_ref") or ""  # this round changed nothing: the save of the round before still counts
+            # a regression task is not healed: the next whole suite says what is still red and opens a new one (3 per test)
+            regression = bool(task.get("regression")) and not task.get("parked_left")
+            task.update(status=SUPERSEDED if regression else "parked", parked_ref=ref, parked_at=C.iso())
             task.pop("pre_dirty", None)
             save_tasks(self.repo, tasks)
-            self.state.set(parks_in_a_row=int(self.state.get("parks_in_a_row") or 0) + 1)
+            if not regression:
+                self.state.set(parks_in_a_row=int(self.state.get("parks_in_a_row") or 0) + 1)
             self.event("PARKED", f"{task_id} parked after {attempt} attempt(s): {C.short(brief, 300)}"
                                  f"{' · work saved in ' + ref if ref else ''}")
             blocked = [t["id"] for t in tasks if task_id in (t.get("depends_on") or []) and t.get("status") == "pending"]
@@ -5578,6 +6408,7 @@ class Controller(C.Controller):
                         + (f"; waiting on it: {', '.join(blocked[:8])}" if blocked else "")
                         + ". Campaign-simple goes on with the tasks that do not depend on it.", run, label=label)
         else:
+            task["attempts"] = attempt
             save_tasks(self.repo, tasks)  # stays running: the next turn retries it on the large model
             self.event("RETRY", f"{task_id} attempt {attempt} rejected: {C.short(brief, 300)}")
             self.notify("TASK_RECOVERING", f"{gates}:\n{brief}\nAttempt {attempt + 1}/{e['maxAttempts']} starts next "
@@ -5667,8 +6498,10 @@ class Controller(C.Controller):
             prompt = build_mockup_prompt(self.repo, task, tasks, load_plan(self.repo), n, load_ledger(self.repo),
                                          self.cfg)
             self.say(f"  {task_id} mockup draft {n}/{mc['maxAttempts']} · {mc['model']}")
+            head = self.head_now()
             run = self.claude(prompt, mc["model"], mc["effort"], f"mockup-{task_id}-a{n}",
                               int(mc["inactivityMinutes"]) * 60, int(mc["hardTimeoutMinutes"]) * 60)
+            self.take_back_commits(run.log if run else None, head)
             if run is None or run.stopped:
                 return False
             tasks = load_tasks(self.repo)
@@ -5741,10 +6574,57 @@ class Controller(C.Controller):
         return ok
 
     # -- git ---------------------------------------------------------------
-    def git_wait(self, task: dict, err: str, n: int) -> bool:
+    def run_claude_once(self, *a, **k):
+        """Every session commits under a name of its own (before_own_commits)."""
+        names = ("GIT_COMMITTER_NAME", "GIT_AUTHOR_NAME")
+        old = {n: os.environ.get(n) for n in names}
+        os.environ.update(dict.fromkeys(names, SESSION_COMMITTER))
+        try:
+            return super().run_claude_once(*a, **k)
+        finally:
+            for n, v in old.items():
+                if v is None:
+                    os.environ.pop(n, None)
+                else:
+                    os.environ[n] = v
+
+    def head_now(self) -> list:
+        """[HEAD, the branch it is on] -- what take_back_commits compares with after a session."""
+        return [self.repo.head(), self.repo.git_out("symbolic-ref", "-q", "HEAD") or ""]
+
+    def take_back_commits(self, log, start: list) -> None:
+        """A session never commits (the gates come first): what it committed goes back to the working tree."""
+        before, branch = start
+        back = before_own_commits(self.repo, log, before, branch != (self.repo.git_out("symbolic-ref", "-q", "HEAD") or ""))
+        if back and self.repo.git("reset", "--soft", back).returncode == 0:
+            self.say(f"  the session moved HEAD itself -- back to {back[:8]}, its changes are in the working tree")
+
+    def git_free(self, task: dict) -> str | None:
+        """Wait for a merge / rebase somebody has open in this checkout: nothing is staged, saved or put back before it is
+        finished. "" = none is open, None = a stop was requested, else what is still open after about 4 hours."""
+        self.back_on_branch()
+        for n in range(COMMIT_ENV_TRIES + 1):
+            busy = git_operation(self.repo)
+            if not busy and home_branch(self.repo, self.state) != getattr(self.repo, "home_branch", None):
+                self.repo.home_branch = home_branch(self.repo, self.state)  # the dev switched to another branch: the run follows
+                self.state.set(home_branch=self.repo.home_branch)
+            if not busy or n == COMMIT_ENV_TRIES:
+                return busy
+            if not self.git_wait(task, busy, n, "has to wait"):
+                return None
+
+    def back_on_branch(self) -> None:
+        """A session left HEAD on no branch, at the very commit of the run's branch: the same files, only the name is back."""
+        home = getattr(self.repo, "home_branch", None)
+        d = Path(self.repo.git_out("rev-parse", "--absolute-git-dir") or self.repo.common_dir)
+        if home and "HEAD is on no branch" in git_operation(self.repo) and not (d / "BISECT_LOG").exists() \
+                and self.repo.git_out("rev-parse", "--verify", "-q", f"refs/heads/{home}") == self.repo.head():
+            self.repo.git("symbolic-ref", "HEAD", f"refs/heads/{home}")
+
+    def git_wait(self, task: dict, err: str, n: int, what: str = "is built, but git cannot commit") -> bool:
         """Wait before try n + 1 of a git call this computer could not make; False = a stop was requested."""
         delay = min(900, 30 * 2 ** n)
-        self.event("COMMIT_WAIT", f"{task['id']} is built, but git cannot commit: {C.short(err, 300)} -- trying again in "
+        self.event("COMMIT_WAIT", f"{task['id']} {what}: {C.short(err, 300)} -- trying again in "
                                   f"{delay}s ({n + 1}/{COMMIT_ENV_TRIES}); this costs the task no attempt",
                    "TASK_RECOVERING" if n in (2, 10) else None)
         return self.sleep(delay)
@@ -5753,12 +6633,17 @@ class Controller(C.Controller):
         """(scope, staged entries, error) of what the task changed, for the gates. A git that cannot stage (a lock file,
         a full disk) is waited for like at the commit: it is not a task that changed nothing. error None = a stop was
         requested."""
+        slow = 0
         for n in range(COMMIT_ENV_TRIES + 1):
-            errors = []
-            scope = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))
-            entries = stage_paths(self.repo, scope["paths"], errors)
+            errors, entries = [], []
+            try:
+                scope = task_scope(self.repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))
+                entries = stage_paths(self.repo, scope["paths"], errors)
+            except RuntimeError as exc:  # git status itself fails (a missing filter)
+                scope, errors = {"paths": [], "watch": [], "meta": [], "untouched": []}, [str(exc)]
             env = next((x for x in errors if COMMIT_ENV_RE.search(x)), "")
-            if not env or n == COMMIT_ENV_TRIES:
+            slow += "timed out after" in env
+            if not env or n == COMMIT_ENV_TRIES or slow == 3:
                 break
             if not self.git_wait(task, env, n):
                 return scope, entries, None
@@ -5767,9 +6652,11 @@ class Controller(C.Controller):
     def commit_when_git_can(self, task: dict, paths: list) -> tuple:
         """commit_task, tried again while git itself is broken (COMMIT_ENV_RE): finished work is not built again for a
         lock file, a full disk or a replaced hook. (sha, push outcome, error) -- error None = a stop was requested."""
+        slow = 0
         for n in range(COMMIT_ENV_TRIES + 1):
             sha, push, err = self.commit_task(task, paths)
-            if not err or not COMMIT_ENV_RE.search(err) or n == COMMIT_ENV_TRIES:
+            slow += "timed out after" in err  # a hook that always hangs: 3 tries, not 20
+            if not err or not COMMIT_ENV_RE.search(err) or n == COMMIT_ENV_TRIES or slow == 3:
                 break
             if not self.git_wait(task, err, n):
                 return "", "", None
@@ -5783,18 +6670,24 @@ class Controller(C.Controller):
         errors = []
         staged = stage_paths(self.repo, paths, errors)
         if errors:
-            self.repo.git("reset", "-q")
+            unstage(self.repo)
             return "", "", next((x for x in errors if COMMIT_ENV_RE.search(x)), errors[0])
         if not staged:
-            now = dirty_snapshot(self.repo) if paths else {}
+            try:
+                now = dirty_snapshot(self.repo) if paths else {}
+            except RuntimeError as exc:
+                return "", "", str(exc)
             still = [p for p in paths if p in now and not (self.repo.root / p).is_dir()]  # a directory: a submodule
             if still:
                 return "", "", f"git staged nothing although {len(still)} file(s) of the task changed: {', '.join(still[:4])}"
             return "", "nothing to push", ""
+        message = commit_message(task)
         head = self.repo.head()
-        r = self.repo.git("commit", "-m", commit_message(task), timeout=1800)  # hooks and LFS filters included
-        if r.returncode != 0 and self.repo.head() in (head, None, ""):  # HEAD moved: made, only a later hook failed
-            return "", "", C.short(r.stdout + r.stderr, 600)
+        r = self.repo.git("commit", "-m", message, timeout=1800)  # hooks and LFS filters included
+        if r.returncode != 0:  # our own commit on top: made, only a later hook failed. Any other new HEAD is the dev's
+            parent, _, subject = self.repo.git("log", "-1", "--format=%P|%s").stdout.strip().partition("|")
+            if parent != (head or "") or not f"{subject} ".startswith(message[:message.index(task["id"])] + task["id"] + " "):
+                return "", "", C.short(r.stdout + r.stderr, 600) or f"git commit: exit {r.returncode}"
         sha = self.repo.git_out("rev-parse", "--short", "HEAD") or ""
         return sha, self.push(), ""
 
@@ -5809,25 +6702,49 @@ class Controller(C.Controller):
             return "PUSH FAILED (the next task pushes it)"
         return "pushed"
 
-    def baseline_check(self, tasks: list, task: dict, own: list) -> tuple:
-        """(verify_in_editor() of the project WITHOUT the task's own work, files that did not come back). A session claims a
-        broken baseline at the end of its build, so a red suite alone does not say who broke it: the work is saved on the
-        parked ref, set aside for the check, and put back."""
+    def known_only(self, seen: tuple) -> tuple:
+        """verify_in_editor()'s answer, "ok" when all that fails are tests the owner has already (suite_known)."""
+        known = set(self.state.get("suite_known") or [])
+        if seen[0] == "failed" and self.last_failed and not self.last_unnamed and set(self.last_failed) <= known:
+            return "ok", "", f"{seen[2]} · {len(self.last_failed)} failing test(s) already with the owner"
+        return seen
+
+    def baseline_need(self, task: dict, own: list, claim: str) -> dict | None:
+        """The tests a baseline claim is about: those the task runs itself and those the claim names (a class, or the id
+        of the task that wrote them). None = both whole suites: the claim names no test, or tests.perTask is full."""
+        ids, words = set(re.findall(r"\bT\d{3,4}(?=\b|_)", claim)), set(re.findall(r"\w+", claim))
+        classes = {m: test_classes(self.repo, m) for m in TEST_MODES}
+        simple = {re.split(r"[.+]", n)[-1] for c in classes.values() for n in c}
+        named = {m: [n for n, c in classes[m].items() if re.split(r"[.+]", n)[-1] in words
+                     or (TASK_TEST_RE.match(c["file"].rsplit("/", 1)[-1]) or [None, ""])[1] in ids] for m in TEST_MODES}
+        # a test name nothing here answers to: which tests are meant is unknown
+        lost = [x for x in re.findall(r"[A-Za-z_]\w*(?:[.+]\w+)*", claim)
+                if re.search(r"\w[._]\w*Tests?\b|Tests?[._]\w|[a-z0-9]Tests\b", x) and not simple & set(re.split(r"[.+]", x))]
+        if not any(named.values()) or lost:
+            return None
+        must = {m: [*((task.get("must_run") or {}).get(m) or []), *named[m]] for m in TEST_MODES
+                if (task.get("must_run") or {}).get(m, "") is not None}
+        need = own_tests(self.repo, self.cfg, dict(task, must_run=dict(task.get("must_run") or {}, **must)), own)
+        return need and {m: c for m, c in need.items() if c is None or c}
+
+    def baseline_check(self, tasks: list, task: dict, own: list, claim: str = "") -> tuple:
+        """(verify_in_editor() of the project WITHOUT the task's own work, files that did not come back: bring_back). A session
+        claims a broken baseline at the end of its build, so a red suite alone does not say who broke it: the work is saved
+        on the parked ref, set aside for the check, and put back."""
         if not own:
-            return self.verify_in_editor(), []
+            return self.known_only(self.verify_in_editor(self.baseline_need(task, own, claim), "a broken baseline is claimed")), []
         pre, ref = task.get("pre_dirty") or {}, f"refs/campaign-simple/parked/{task['id']}"
         task["aside"] = {"ref": ref, "was": self.repo.git_out("rev-parse", "--verify", "-q", ref) or ""}
         save_tasks(self.repo, tasks)  # first: a controller that dies during the check puts the work back at the next start
         probe, seen, missing = dict(task), ("unavailable", "", ""), []
         raw = {p: (self.repo.root / p).read_bytes() for p in own
-               if (self.repo.root / p).is_file() and (self.repo.root / p).stat().st_size < 5_000_000}
+               if _sha256(self.repo.root / p) and (self.repo.root / p).stat().st_size < 5_000_000}
         try:
-            saved = self.park(task["id"], "set aside for the baseline check", pre, probe)
+            saved = self.park(task["id"], "set aside for the baseline check", pre, probe, record=False)
             if saved and not probe.get("parked_left") and not probe.get("parked_shared"):
-                seen = self.verify_in_editor()
+                seen = self.known_only(self.verify_in_editor(self.baseline_need(task, own, claim), "a broken baseline is claimed"))
         finally:
-            missing = self.bring_back(task, pre)
-            save_tasks(self.repo, tasks)
+            missing = self.bring_back(tasks, task)
             for p, data in raw.items():  # core.autocrlf: the same text with other line endings breaks a mockup's approval
                 f = self.repo.root / p
                 now = f.read_bytes() if f.is_file() else data
@@ -5835,39 +6752,95 @@ class Controller(C.Controller):
                     f.write_bytes(data)
         return seen, missing
 
-    def bring_back(self, task: dict, pre: dict) -> list:
-        """End of baseline_check: the work set aside returns to the tree -> files that did not (they stay on the ref)."""
-        a = task.pop("aside", None) or {}
-        now = self.repo.git_out("rev-parse", "--verify", "-q", a.get("ref") or "HEAD") or ""
-        if not a or now in ("", a.get("was")):  # nothing was saved, so nothing left the tree
+    def bring_back(self, tasks: list, task: dict) -> list | None:
+        """The work set aside (task["aside"]) returns to the tree -> files that did not: they stay on the ref, and a file the
+        dev has written meanwhile is theirs from now on. None = not finished, a stop or an open merge: the marker stays and
+        the next start goes on."""
+        a, pre = task.get("aside") or {}, task.get("pre_dirty") or {}
+        ref = a.get("ref") or ""
+        sha = self.repo.git_out("rev-parse", "--verify", "-q", ref) if ref else ""
+        if not sha or sha == a.get("was"):  # nothing was saved, so nothing left the tree
+            task.pop("aside", None)
+            save_tasks(self.repo, tasks)
             return []
-        return restore_parked(self.repo, a["ref"], pre)[1]
+        if self.git_free(task) != "":
+            return None
+        shared = parked_shared(self.repo, ref) or []
 
-    def park(self, task_id: str, reason: str, pre: dict | None = None, task: dict | None = None) -> str:
+        def back(p: str) -> bool:  # an earlier start, or an earlier try, put it back
+            f, saved = self.repo.root / p, self.repo.git_out("rev-parse", "--verify", "-q", f"{ref}:{p}") or ""
+            if not f.is_file():
+                return not saved  # deleted by the task, and gone
+            return (self.repo.git_out("hash-object", "--", p) or "?") == saved or (
+                saved and _sha256(f) == hashlib.sha256(clean_merge(self.repo, ref, p) or b"\0").hexdigest())
+
+        theirs, missing, todo = {}, [], None  # todo: what is left to try, None = all of it
+        for n in range(7):  # a lock file or a program that holds a file: about 10 min
+            failed = []
+            try:
+                theirs.update({p: h for p, h in dirty_snapshot(self.repo).items()
+                               if p not in pre and (todo is None or (p in todo and h != DELETED))  # a checkout that failed deleted it
+                               and not unity_folder_meta(self.repo, ref, p) and not back(p)})
+                rest = restore_parked(self.repo, ref, {**pre, **theirs}, failed, todo)[1]
+                missing += [p for p in rest if p not in shared and p not in failed and not back(p)]
+                todo = set(failed)
+            except RuntimeError:  # git status fails: nothing is put over a file nobody could look at
+                failed = None
+            if failed == [] or n == 6:
+                break
+            if not self.sleep(30 * (n + 1)):
+                return None
+        if todo is None:
+            return None
+        missing += sorted(todo)
+        task.pop("aside", None)
+        if not a.get("heal"):
+            gone = [p for p in missing if p not in theirs and not (self.repo.root / p).exists() and self.repo.git_out(
+                "rev-parse", "--verify", "-q", f"HEAD:{p}") and self.repo.git_out("rev-parse", "--verify", "-q", f"{sha}:{p}")]
+            task["pre_dirty"] = {**pre, **{p: theirs[p] for p in missing if p in theirs}, **dict.fromkeys(gone, DELETED)}
+        if missing:  # a heal round finds them, also when nothing is left to park
+            older = dict(task.get("port_old") or {}, **{p: task["port_sha"] for p in task.get("port") or [] if task.get("port_sha")})
+            task.update(parked_ref=ref, port=missing, port_sha=sha, port_old={p: x for p, x in older.items() if p not in missing})
+        save_tasks(self.repo, tasks)
+        return missing
+
+    def park(self, task_id: str, reason: str, pre: dict | None = None, task: dict | None = None, record: bool = True) -> str:
         """Save the task's own paths on refs/campaign-simple/parked/<id>, then put them back (P19: files dirty before the
         task are left alone). Only what is really on the ref is reverted; what could not be saved or put back stays in
-        the tree, and `task["parked_left"]` remembers it as the task's for the next heal round."""
+        the tree, and `task["parked_left"]` remembers it as the task's for the next heal round. record=False: only set
+        aside (baseline_check), tasks.json does not say parked."""
         scope = task_scope(self.repo, pre or {})
         if not scope["paths"]:
             return ""
         ref = f"refs/campaign-simple/parked/{task_id}"
+        look = lambda p: _sha256(self.repo.root / p)[:16] if (self.repo.root / p).is_file() else DELETED
+        here = {p: look(p) for p in scope["paths"]}
         try:
             saved = save_paths(self.repo, scope["paths"], ref, f"campaign-simple parked {task_id}\n\n{PARK_NOTE}"
                                f"{json.dumps(scope['watch'], ensure_ascii=False)}\n\n{reason[:2000]}")
         except Exception as exc:  # never throw the work away when it could not be saved
             self.say(f"  could not save the parked work ({exc}) -- leaving the tree as it is")
             saved = []
-        left = revert_paths(self.repo, [p for p in saved if p not in scope["watch"]])
+        if saved and task is not None and record:  # on disk before anything is put back: a kill during the wait below loses nothing
+            rows = load_tasks(self.repo)
+            for t in rows:
+                if t.get("id") == task_id:
+                    t.update(status="parked", parked_ref=ref, last_error=reason, parked_at=C.iso(),
+                             parked_left={p: h for p, h in here.items() if p not in scope["watch"]},
+                             parked_shared={p: [(pre or {})[p], here[p]] for p in scope["watch"]})
+            save_tasks(self.repo, rows)
+        same = lambda paths: [p for p in paths if look(p) == here[p]]  # written since the save: the dev is at work on it
+        left = revert_paths(self.repo, same(p for p in saved if p not in scope["watch"]))
         for n in range(6):  # a lock file or a program that holds a file: about 10 min
-            if not left or not self.sleep(30 * (n + 1)):
+            if not left or not self.sleep(30 * (n + 1)) or git_operation(self.repo):
                 break
-            left = revert_paths(self.repo, left)
+            left = revert_paths(self.repo, same(left))
         try:
             now = dirty_snapshot(self.repo)
         except RuntimeError:  # the save is made: the task must learn its ref whatever git says now
             now = {p: _sha256(self.repo.root / p)[:16] for p in scope["paths"]
                    if (p in left or p not in saved or p in scope["watch"]) and (self.repo.root / p).is_file()}
-        stay = {p: now[p] for p in scope["paths"] if p in now and p not in scope["watch"]}
+        stay = {p: now[p] for p in scope["paths"] if p in now and p not in scope["watch"] and (p not in saved or now[p] == here[p])}
         if task is not None:
             task.pop("parked_left", None)
             task.pop("parked_shared", None)
@@ -5914,6 +6887,28 @@ class Controller(C.Controller):
         summary = "\n".join(l.split("unity-ram-guard: ", 1)[1] for l in out.splitlines() if "unity-ram-guard: " in l)
         self.notify(event, summary or C.short(out, 600))
 
+    def drop_orphan_suite(self) -> None:
+        """A test run that outlived its session (`stop --now`, a crash) holds the Editor for up to an hour and proves
+        nothing: restart the Editor. Cancelling a PlayMode run in place leaves it half in play mode."""
+        try:
+            bridge = Bridge.find(self.repo)
+            job = _find_job(bridge.call("testing/get-job", {})) if bridge else None
+        except (OSError, ValueError):
+            return
+        if str((job or {}).get("status") or "").lower() != "running":
+            return
+        cmd = restart_unity_cmd(self.repo, False)
+        if cmd is None:
+            return
+        self.say("  the Editor still runs the test suite of a stopped session -- restarting it")
+        try:
+            subprocess.run(cmd, cwd=str(self.repo.root), capture_output=True, timeout=300)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.say(f"  restart-unity: {exc}")
+            return
+        time.sleep(5)
+        Bridge.find(self.repo, 600)
+
     def wait_for_editor(self, n: int) -> bool:
         """No session is spent while no Editor answers: it is restarted, then looked for during 30 min, 1, 2, 4 and 8 h
         (one restart each). True = it answers, or a stop was requested; False = it needs a person."""
@@ -5928,7 +6923,7 @@ class Controller(C.Controller):
                     return True
                 if time.monotonic() >= end or not self.sleep(30):
                     break
-        return False
+        return bool(self.stop_request())
 
     def editor_recovery(self, n: int) -> None:
         running = editor_running(self.repo)
@@ -6011,10 +7006,11 @@ def backup_push(repo: Repo, cfg: dict, name: str | None = None) -> tuple:
             return False, "git commit-tree failed"
         git("update-ref", ref, commit)
     finally:
-        try:
-            (repo.state_dir / "backup.index").unlink()
-        except OSError:
-            pass
+        for f in ("backup.index", "backup.index.lock"):  # the lock of a killed call would block every later backup
+            try:
+                (repo.state_dir / f).unlink()
+            except OSError:
+                pass
     if not cfg.get("push", True) or not repo.git_out("remote", "get-url", "origin"):
         return True, f"saved on {ref} (not pushed: no origin or push=false)"
     r = repo.git("push", "-q", "--force", "origin", f"{ref}:refs/heads/campaign-simple/{name}", timeout=300)
@@ -6240,6 +7236,11 @@ def cmd_start(repo: Repo, ns) -> int:
     in_flight = any(t.get("status") == "running" for t in tasks)
     dirty = [l for l in repo.dirty() if not is_meta(l[3:].strip().strip('"'))
              and not (l.startswith("??") and TEST_SCENE_RE.match(l[3:].strip().strip('"')))]
+    # what a park could not put back is not the dev's to commit: the task takes it over again
+    left = {p: h for t in tasks if t.get("status") == "parked" for p, h in (t.get("parked_left") or {}).items()}
+    own = {p for p, h in left.items() if (_sha256(repo.root / p)[:16] if (repo.root / p).is_file() else DELETED) == h}
+    if own and dirty:  # one by one: `git status` names a new folder as a whole and quotes a non-ASCII path
+        dirty = [f"   {p}" for p in dirty_snapshot(repo) if p not in own and not is_meta(p)]
     # a watchdog relaunch goes on: what is dirty now is snapshotted per task and stays out of its commit (P19)
     if dirty and not in_flight and not getattr(ns, "relaunch", False):
         print(f"campaign-simple: the working tree has {len(dirty)} uncommitted path(s) -- commit or stash them first "
@@ -6251,6 +7252,12 @@ def cmd_start(repo: Repo, ns) -> int:
         print("campaign-simple: this clone has no campaign-simple state, but the history has CampaignSimple commits "
               "(up to T%03d) -- `campaign-simple.py backup restore` brings the state of another machine back; "
               "without it the ledger is adopted from the code (every req checked once)." % git_task_numbers(repo))
+    home = home_branch(repo, C.State(repo))
+    if home and not repo.git_out("symbolic-ref", "-q", "HEAD") and not getattr(ns, "relaunch", False) \
+            and repo.git_out("rev-parse", "--verify", "-q", f"refs/heads/{home}") != repo.head():
+        print(f"campaign-simple: HEAD is on no branch, the last run was on `{home}` -- `git switch {home}` first, or "
+              "`git switch -c <name>` to go on from here", file=sys.stderr)
+        return EXIT_CONFIG
     ledger, errors, warnings, notes = refresh_ledger(repo, cfg, plan)
     if errors:
         print(f"campaign-simple: the GDD cannot be extracted ({len(errors)} problem(s)):", file=sys.stderr)
@@ -6265,7 +7272,9 @@ def cmd_start(repo: Repo, ns) -> int:
     retried = []
     for t in tasks:  # a fresh run is a fresh budget: parked tasks go back in the queue
         if t.get("status") == "parked":
-            if cfg["heal"]["enabled"]:
+            if heals(cfg):
+                if getattr(ns, "relaunch", False):
+                    continue  # after a crash the heal rounds count on
                 t["heals"] = 0  # the controller restores its work and runs it again (heal_stuck)
             else:
                 t.update(status="pending", attempts=0)
@@ -6284,7 +7293,8 @@ def cmd_start(repo: Repo, ns) -> int:
     kind, task, reason = decide(tasks, plan, ledger, conf)
     if needs_adopt(ledger, tasks):
         kind, reason = "CONFORM", "adopt: the existing code is checked against the ledger first"
-    if kind == "DONE" and not ns.force:
+    due = int(C.State(repo).get("since_full") or 0) > 0 and tests_active(repo, cfg)  # stopped before the last whole suite
+    if kind == "DONE" and not ns.force and not due:
         print(f"campaign-simple: nothing to do -- {reason}.")
         return 0
     if kind == "OWNER":
@@ -6295,7 +7305,7 @@ def cmd_start(repo: Repo, ns) -> int:
         save_tasks(repo, tasks)
     if not getattr(ns, "relaunch", False):
         # started by hand: the cause was looked at, no wait before the first heal
-        C.State(repo).set(parks_in_a_row=0, plan_set_asides=0, editor_lost_by=None)
+        C.State(repo).set(parks_in_a_row=0, plan_set_asides=0, editor_lost_by=None, suite_tries=0, suite_row=0)
         if [t for t in tasks if t.pop("editor_lost", None)]:
             save_tasks(repo, tasks)
     try:
@@ -6474,6 +7484,8 @@ def cmd_status(repo: Repo, ns) -> int:
 def cmd_stop(repo: Repo, ns) -> int:
     lease = C.Lease(repo).read()
     if not C.Lease.alive(lease):
+        if C.State(repo).get("status") in ("running", "error", "auth-failed"):  # it died: the watchdog must not bring it back
+            C.State(repo).set(status="stopped", pid=None)
         print("campaign-simple: no controller is running.")
         return 0
     C.write_json(repo.state_dir / "stop.json", {"mode": "now" if ns.now else "graceful", "at": C.iso(), "by": os.getpid()})
@@ -6511,6 +7523,11 @@ def cmd_stop(repo: Repo, ns) -> int:
     return 0
 
 
+def heals(cfg: dict) -> bool:
+    """A parked task is healed (its saved work restored) rather than queued again."""
+    return bool(cfg["heal"]["enabled"]) and int(cfg["heal"].get("maxRounds", 1)) > 0
+
+
 def cmd_retry(repo: Repo, ns) -> int:
     if C.Lease.alive(C.Lease(repo).read()):
         print("campaign-simple: the controller is running -- stop it first.", file=sys.stderr)
@@ -6518,7 +7535,7 @@ def cmd_retry(repo: Repo, ns) -> int:
     tasks = load_tasks(repo)
     want = set(ns.ids or [])
     changed = []
-    heal = bool(repo.load_config()[0]["heal"]["enabled"])
+    heal = heals(repo.load_config()[0])
     for t in tasks:
         if t.get("status") == "parked" and (ns.all or t.get("id") in want):
             # with the self-heal on it stays parked: the controller restores its saved work and runs it (heal_stuck)
@@ -6688,6 +7705,65 @@ def cmd_validate_plan(repo: Repo, ns) -> int:
                                       if isinstance(s, dict) and s.get("status") == "pending")
     print(json.dumps(out, indent=1, ensure_ascii=False))
     return 0 if not errs else 1
+
+
+def cmd_check(repo: Repo, ns) -> int:
+    """For the executor, right before the test runs: the source gates of the running task + what to run."""
+    cfg, code = config_or_exit(repo)
+    if code is not None:
+        return code
+    task = next((t for t in load_tasks(repo) if t.get("status") == "running"), None)
+    if task is None:
+        print("campaign-simple: no task is running.", file=sys.stderr)
+        return EXIT_ERROR
+    git_errors = []
+    try:
+        scope = task_scope(repo, task.get("pre_dirty") or {}, bool(task.get("allow_meta")))
+    except RuntimeError as exc:
+        print(f"campaign-simple: {exc} -- run this check again.", file=sys.stderr)
+        return EXIT_ERROR
+    entries = stage_paths(repo, scope["paths"], git_errors)
+    changed, tests_on = [p for _, p in entries], tests_active(repo, cfg)
+    older = sorted({m.group(1) for c, p in entries if c == "M" and p.startswith(repo.tests_rel() + "/")
+                    for m in [TASK_TEST_RE.match(p.rsplit("/", 1)[-1])] if m and m.group(1) != task.get("id")}
+                   - set(task.get("updates_tests") or []))
+    probe = dict(task, updates_tests=(task.get("updates_tests") or []) + older)
+    rows = static_problems(repo, cfg, probe, entries, tests_on)
+    ok, findings = preflight(repo) if changed else (True, "")
+    if not ok:
+        rows.append(("PREFLIGHT_BLOCKED", findings))
+    for gate, text in rows:
+        print(f"FIX  {gate}: {text}")
+    for err in git_errors[:3]:
+        print(f"NOTE git cannot stage part of the change (no work for you, the controller tries again): {C.short(err, 300)}")
+    for text in polish_problems(repo, task, changed, {}) if polish_active(cfg) and not rows else []:
+        print(f"NOTE polish: {text}")
+    if older:
+        print(f"NOTE you changed tests of {', '.join(older)}: only allowed with a reason in `updated_tests` of the result line")
+    print(f"{'NOT READY: fix the lines above, compile, run this check again.' if rows else 'OK: the source gates pass.'} "
+          f"({len(changed)} file(s) of {task.get('id')} staged)")
+    if tests_on and not rows:
+        own = own_tests(repo, cfg, task, changed)
+        for mode in TEST_MODES:
+            names = own and own[mode]
+            if names or names is None:
+                print("RUN  unity_testing_run_tests " + json.dumps(dict({"mode": mode}, **({"testNames": names} if names else {}))))
+        if own is not None:
+            print("     (only these; the controller runs the whole suite every "
+                  f"{cfg['tests']['fullEvery']} tasks and at the end of the round)")
+        known = [x for x in C.State(repo).get("suite_known") or []
+                 if own is None or any(c is None or x.startswith((c + ".", c + "("))
+                                       for m in TEST_MODES for c in ([None] if own[m] is None else own[m]))]
+        if known:
+            print(f"NOTE these fail already and are listed for the owner -- not this task's work: {', '.join(known[:12])}"
+                  + (f" +{len(known) - 12} more" if len(known) > 12 else ""))
+        most, mine = int(cfg["tests"]["playPerTask"]), sum(
+            c["tests"] for c in test_classes(repo, "PlayMode").values()
+            if any(f.rsplit("/", 1)[-1].startswith(f"{task.get('id')}_") for f in c["files"]))
+        if mine > most:
+            print(f"NOTE {mine} PlayMode tests in this task, {most} are enough: keep the main flows (one boot can show "
+                  "several things), move numbers, rules and texts to EditMode")
+    return 1 if rows else 0
 
 
 def cmd_validate_conform(repo: Repo, ns) -> int:
@@ -6927,6 +8003,7 @@ def main(argv=None) -> int:
     p_cfg.add_argument("items", nargs="*")
     p_val = sub.add_parser("validate-plan", help="check a planner output file (JSON verdict)")
     p_val.add_argument("file")
+    sub.add_parser("check", help="executor: source gates of the running task + the test runs it has to do")
     p_vc = sub.add_parser("validate-conform", help="check a conformance output file (JSON verdict)")
     p_vc.add_argument("file")
     p_ex = sub.add_parser("extract", help="build / refresh the GDD requirement ledger")
@@ -6954,7 +8031,7 @@ def main(argv=None) -> int:
     if command == "start" and not hasattr(ns, "force"):
         ns.force = False
     handlers = {"start": cmd_start, "run": cmd_run, "status": cmd_status, "stop": cmd_stop, "retry": cmd_retry, "watchdog": cmd_watchdog,
-                "config": cmd_config, "validate-plan": cmd_validate_plan, "doctor": cmd_doctor,
+                "config": cmd_config, "validate-plan": cmd_validate_plan, "check": cmd_check, "doctor": cmd_doctor,
                 "validate-conform": cmd_validate_conform, "extract": cmd_extract, "adopt": cmd_adopt, "gdd": cmd_gdd,
                 "followups": cmd_followups, "gate": cmd_gate, "backup": cmd_backup}
     return handlers[command](repo, ns)
