@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/figcraft-bevy-schema",
+    "crates/figcraft-bevy-cli",
+    "crates/figcraft-bevy",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99.1"
+license = "MIT OR Apache-2.0"
+publish = ["ezg"]
+
+[workspace.metadata.toolchain]
+figcraft = "0.21.0"
+rust = "1.99.1"
+bevy = "0.20.1"
+
+[workspace.dependencies]
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+figcraft-bevy-schema = { version = "0.1.0", path = "crates/figcraft-bevy-schema", registry = "ezg" }
+
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.dev.package.figcraft-bevy-cli]
+opt-level = 2

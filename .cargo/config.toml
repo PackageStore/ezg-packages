@@ -1,0 +1,5 @@
+[registry]
+global-credential-providers = ["cargo:token"]
+
+[registries.ezg]
+index = "sparse+https://upm-registry-worker.developer-a1f.workers.dev/cargo/index/"

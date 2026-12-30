@@ -1,0 +1,28 @@
+[package]
+name = "figcraft-bevy-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "CLI exporter and validator from .figcraft design files to Bevy UI JSON assets."
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "figcraft_bevy_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "figcraft-bevy"
+path = "src/main.rs"
+
+[dependencies]
+figcraft-bevy-schema.workspace = true
+anyhow.workspace = true
+base64.workspace = true
+clap.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+zip.workspace = true

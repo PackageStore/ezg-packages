@@ -17,6 +17,8 @@
     "upload-unity-template-script": "node upload-unity-template-script.mjs",
     "upload-unity-template-ai": "node --env-file=.env upload-unity-template-ai.mjs",
     "sync-template-deps": "node --env-file=.env sync-unity-template-deps.mjs",
+    "publish-cargo": "node --env-file=.env publish-cargo.mjs",
+    "dry-run-cargo": "node publish-cargo.mjs --dry-run",
     "link-skills": "node link-skills.mjs"
   },
   "dependencies": {

@@ -29,3 +29,7 @@ CLAUDE_PROJECT.md
 
 # CodeGraph index (local, per machine)
 .codegraph/
+
+# Rust Cargo workspace build output and packaged crate tarballs
+target/
+*.crate

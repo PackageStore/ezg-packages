@@ -1,0 +1,44 @@
+[package]
+name = "figcraft-bevy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Bevy UI runtime plugin and spawner for FigCraft exported screens and components."
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = [
+    "async_executor",
+    "bevy_asset",
+    "bevy_color",
+    "bevy_image",
+    "bevy_log",
+    "bevy_picking",
+    "bevy_render",
+    "bevy_shader",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_ui_render",
+    "bevy_ui_widgets",
+    "bevy_window",
+    "png",
+    "std",
+    "ui_picking",
+] }
+figcraft-bevy-schema.workspace = true
+# The version of bevy_text, which hands out its font context.
+parley = { version = "0.11", default-features = false, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+# The version of bevy_text, which hands out its scaler.
+swash = "0.2.11"
+
+[dev-dependencies]
+# A font for the tests that need one.
+bevy = { version = "0.20.1", default-features = false, features = ["default_font"] }
+figcraft-bevy-cli = { path = "../figcraft-bevy-cli" }
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+tempfile.workspace = true
+wesl = { version = "0.6.0", features = ["eval"] }
+zip.workspace = true
