@@ -250,7 +250,7 @@ namespace FigCraftBridge.Editor.Nodes
                             image.sprite = sprite;
                             screenChanged++;
                         }
-                        if (screenChanged > 0) PrefabUtility.SaveAsPrefabAsset(contents, screen);
+                        if (screenChanged > 0) Utils.StableSave.Run(screen, () => PrefabUtility.SaveAsPrefabAsset(contents, screen));
                     }
                     finally
                     {

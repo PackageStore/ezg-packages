@@ -55,6 +55,7 @@ Fixture frames (each one a class of bridge defect met before; add a frame when f
   Reg-SkinGrid     skin onto a game grid of one template cell: repeated cells (tagged alike, or only their children
                    tagged) add no decor and measure the GridLayoutGroup; an art instance tagged `skin: rect` onto a
                    node the game lacks gets its art, also when skinned again (0.1.53)
+More frames, and the repeat import check, are in `figcraft_regress_parity.py`.
 """
 import argparse
 import glob
@@ -70,6 +71,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import figcraft_import as fi  # noqa: E402
+import figcraft_regress_parity as parity  # noqa: E402
 
 PACKAGE = "com.ezg.figcraft-bridge"
 FIXTURE_VERSION = 1
@@ -82,6 +84,7 @@ OUT_ROOT = "Assets/_BridgeRegress"
 DISPLAY_FONT = "Cinzel"
 BODY_FONT = "EB Garamond"
 BODY_STYLE = "SemiBold"  # --body-style: a project passes the weight its body font ships
+DISPLAY_STYLE = "Bold"  # --display-style: the same for its display font
 BG = "#14100D"
 GOLD = "#E5BE45"
 INK = "#F2E6C8"
@@ -158,7 +161,7 @@ class Steps:
 
     def text(self, name, parent, x, y, text, display=False, style=None, size=30, fill=INK, **props):
         family = self.display if display else self.body
-        base = {"fontFamily": family, "fontStyle": style or ("Bold" if display else BODY_STYLE), "fontSize": size,
+        base = {"fontFamily": family, "fontStyle": style or (DISPLAY_STYLE if display else BODY_STYLE), "fontSize": size,
                 "fill": fill, "features": NO_KERN}
         base.update(props)
         return self.node("text", name, parent, x, y, props=base, text=text)
@@ -358,6 +361,7 @@ def build_steps(art, lib_path, display, body, near_w):
     s.add("image.place", {"path": art, "parent": {"$ref": am}, "x": 0, "y": 0, "width": 160, "height": 200, "name": "Img"},
           "artImg")
     s.add("component.create", {"ids": [{"$ref": am}]})
+    parity_refs = parity.masters(s)
     s.add("page.select", {"id": 1})
 
     # 0 glyph ink
@@ -659,6 +663,7 @@ def build_steps(art, lib_path, display, body, near_w):
     s.add("node.set", {"ids": [{"$ref": doll}], "pluginData": {"unity": "Doll"}})
     s.add("instance.create", {"component": {"$ref": am}, "parent": {"$ref": doll}, "x": 10, "y": 90}, "lord")
     s.add("node.set", {"ids": [{"$ref": "lord"}], "pluginData": {"unity": "Lord", "skin": "rect"}})
+    parity.frames(s, frame, parity_refs, art, 26)
     s.wrap_leaves()
     return s.steps
 
@@ -695,14 +700,17 @@ def figcraft_run(steps, out):
 
 
 def fixture_key(args):
-    with open(os.path.abspath(__file__), "rb") as fh:
-        script = hashlib.sha256(fh.read()).hexdigest()[:12]
+    script = hashlib.sha256()
+    for path in (os.path.abspath(__file__), parity.__file__):
+        with open(path, "rb") as fh:
+            script.update(fh.read())
     art = ""
     if args.panel_art:
         with open(args.panel_art, "rb") as fh:
             art = hashlib.sha256(fh.read()).hexdigest()[:12]
-    return {"version": FIXTURE_VERSION, "display": args.display_font, "body": args.body_font, "bodyStyle": args.body_style, "panelArt": art,
-            "script": script}
+    return {"version": FIXTURE_VERSION, "display": args.display_font, "body": args.body_font, "bodyStyle": args.body_style, "displayStyle": args.display_style,
+            "panelArt": art,
+            "script": script.hexdigest()[:12]}
 
 
 def build_fixture(project, args, force=False):
@@ -1342,11 +1350,18 @@ def zero_rect_images(path):
 
 
 def check_zero_line(project):
-    """Reg-ZeroLine: no sprite Image of the imported prefab is 0 tall or wide."""
+    """Reg-ZeroLine: both lines have an Image (a line layer had none), and no sprite Image is 0 tall or wide."""
     path = find_prefab(project, lambda f: f == "Reg-ZeroLine.prefab")
     if not path:
         return ["no imported prefab Reg-ZeroLine"]
-    return [f"sprite Image with rect {n}" for n in zero_rect_images(path)]
+    speakers, images = set(), set()
+    for cls, fid, body in split_yaml(path):
+        if cls == "1" and re.search(r"^\s*m_Name: Speaker$", body, re.M):
+            speakers.add(fid)
+        elif cls == "114" and re.search(r"m_Sprite: \{fileID: [1-9]", body):
+            images.add(re.search(r"m_GameObject: \{fileID: (-?\d+)\}", body).group(1))
+    bad = [f"{len(speakers & images)} of 2 lines have a sprite"] if len(speakers & images) != 2 else []
+    return bad + [f"sprite Image with rect {n}" for n in zero_rect_images(path)]
 
 
 def check_text_opacity(project):
@@ -1520,9 +1535,16 @@ def cmd_run(project, args):
         pill_bad = check_resized_pill(project)
         report_checks("Reg-ResizedPill", pill_bad, "the resized pill keeps its sprite")
         zero_bad = check_zero_line(project)
-        report_checks("Reg-ZeroLine", zero_bad, "no sprite Image is 0 tall or wide")
+        report_checks("Reg-ZeroLine", zero_bad, "both lines have a sprite, none is 0 tall or wide")
         opacity_bad = check_text_opacity(project)
         report_checks("Reg-TextOpacity", opacity_bad, "faded text has a CanvasGroup, hidden text is off")
+
+        parity_bad = parity.check_deep_override(project) + parity.check_text_runs(project)
+        report_checks("Reg-DeepOverride, Reg-TextRuns", parity_bad, "nested override kept, runs become tags")
+        first = parity.object_ids(project)
+        run_import(project, args, fixture, os.path.join(out_dir, "repeat.json"))
+        repeat_bad = parity.check_repeat(first, parity.object_ids(project))
+        report_checks("repeat import", repeat_bad, "every prefab keeps its object ids")
 
         proof_dir = args.proof_dir if os.path.isabs(args.proof_dir) else os.path.join(project, args.proof_dir)
         proof = sheet(rows, os.path.join(proof_dir, f"{label}.webp"))
@@ -1530,6 +1552,7 @@ def cmd_run(project, args):
                        "fixtureKey": fixture_key(args), "passed": passed, "total": len(screens),
                        "containers": containers, "dirtyFonts": fonts, "hiddenTwins": twin_bad, "skinIgnore": skin_bad,
                        "skinLine": line_bad, "skinGrid": grid_bad, "resizedPill": pill_bad, "zeroLine": zero_bad, "textOpacity": opacity_bad,
+                       "parity": parity_bad, "repeatImport": repeat_bad,
                        "proof": proof, "seconds": round(time.time() - t_all, 1)})
         with open(report_json, "w", encoding="utf-8") as fh:
             json.dump(result, fh, ensure_ascii=False, indent=1)
@@ -1538,7 +1561,8 @@ def cmd_run(project, args):
             + (f" · sheet {proof}" if proof else ""))
         if args.baseline and screens:
             ok = compare(containers, args.baseline, out_dir)
-        ok = ok and not (fonts or twin_bad or skin_bad or line_bad or grid_bad or pill_bad or zero_bad or opacity_bad)
+        ok = ok and not (fonts or twin_bad or skin_bad or line_bad or grid_bad or pill_bad or zero_bad or opacity_bad
+                         or parity_bad or repeat_bad)
     finally:
         if not args.keep_manifest:
             git("checkout", "-q", "-f", "--", "Packages", cwd=project, check=False)
@@ -1547,13 +1571,14 @@ def cmd_run(project, args):
 
 
 def main():
-    global BODY_STYLE
+    global BODY_STYLE, DISPLAY_STYLE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("bridge", help="`build`, a registry version, or a com.ezg.figcraft-bridge package folder")
     ap.add_argument("--baseline", help="label of a baseline run (e.g. 0.1.48): exit 0 when no container got worse")
     ap.add_argument("--project", help="Unity project root, a git repo (default: the git top of the current folder)")
     ap.add_argument("--keep-manifest", action="store_true", help=f"leave the manifest and {OUT_ROOT} as this run left them")
-    ap.add_argument("--display-font", default=DISPLAY_FONT, help=f"display font family (default {DISPLAY_FONT}; Bold)")
+    ap.add_argument("--display-font", default=DISPLAY_FONT, help=f"display font family (default {DISPLAY_FONT})")
+    ap.add_argument("--display-style", default=DISPLAY_STYLE, help=f"display font weight (default {DISPLAY_STYLE})")
     ap.add_argument("--body-font", default=BODY_FONT, help=f"body font family (default {BODY_FONT})")
     ap.add_argument("--body-style", default=BODY_STYLE, help=f"body font weight (default {BODY_STYLE})")
     ap.add_argument("--panel-art", help="72 px 9-slice panel image, border 24 (default: one drawn by this script)")
@@ -1566,6 +1591,7 @@ def main():
     ap.add_argument("--clean", action="append", default=[], help="path deleted before and after each Unity run")
     args = ap.parse_args()
     BODY_STYLE = args.body_style
+    DISPLAY_STYLE = args.display_style
     project = os.path.abspath(args.project) if args.project else git("rev-parse", "--show-toplevel").strip()
     if args.bridge == "build":
         build_fixture(project, args, force=True)

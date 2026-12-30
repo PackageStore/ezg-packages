@@ -28,7 +28,7 @@ namespace FigCraftBridge.Editor
     /// <summary>
     ///  Manages Figma importing and document creation
     /// </summary>
-    public static class FigCraftBridgeImporter
+    public static partial class FigCraftBridgeImporter
     {
         /// <summary>Package version, written into sidecars so a stale one can be told apart.</summary>
         public const string PACKAGE_VERSION = "0.3.1";
@@ -772,37 +772,18 @@ namespace FigCraftBridge.Editor
                 s_SceneCanvas = CreateCanvas(false);
             }
 
+            StableInstanceIds.Begin();
             try
             {
                 FigmaAssetGenerator.BuildFigmaFile(s_SceneCanvas, figmaBridgeProcessData);
-                if (s_FigCraftBridgeSettings.CompensateLinearAlpha && LinearAlphaCompensation.IsNeeded)
-                {
-                    FigmaImportTimer.Begin("Linear alpha textures");
-                    var screenPaths = figmaBridgeProcessData.ScreenPrefabs.Where(prefab => prefab != null)
-                        .Select(AssetDatabase.GetAssetPath).ToList();
-                    var prefabPaths = figmaBridgeProcessData.ComponentData.AllComponentPrefabs
-                        .Concat(figmaBridgeProcessData.PagePrefabs).Concat(figmaBridgeProcessData.ScreenPrefabs)
-                        .Where(prefab => prefab != null).Select(AssetDatabase.GetAssetPath).Distinct().ToList();
-                    var (textures, images) = LinearAlphaTextures.Apply(screenPaths, prefabPaths);
-                    FigmaImportTimer.SetDetail("Linear alpha textures", $"{textures} soft texture(s), {images} image(s) repointed; {LinearAlphaTextures.LastTiming}");
-
-                    FigmaImportTimer.Begin("Linear alpha compensation");
-                    var corrected = 0;
-                    foreach (var screenPrefab in figmaBridgeProcessData.ScreenPrefabs)
-                        corrected += LinearAlphaCompensation.Apply(AssetDatabase.GetAssetPath(screenPrefab));
-                    FigmaImportTimer.SetDetail("Linear alpha compensation",
-                        $"{corrected} layer(s) in {figmaBridgeProcessData.ScreenPrefabs.Count} screen(s)");
-
-                    FigmaImportTimer.Begin("Linear alpha textures per use");
-                    var (useCopies, useImages) = LinearAlphaTextures.ApplyPerUse(screenPaths);
-                    FigmaImportTimer.SetDetail("Linear alpha textures per use", $"{useCopies} copies, {useImages} image(s); {LinearAlphaTextures.LastTiming}");
-                }
+                CompensateLinearAlpha(figmaBridgeProcessData);
             }
             catch (Exception e)
             {
                 ReportError("Error generating the FigCraft document. Check log for details", e.ToString());
                 EditorUtility.ClearProgressBar();
                 CleanUpPostGeneration();
+                StableInstanceIds.End();
                 return;
             }
 
@@ -857,6 +838,7 @@ namespace FigCraftBridge.Editor
             }
             CleanUpPostGeneration();
             EditorUtility.ClearProgressBar();
+            KeepInstanceIds();
             AssetDatabase.Refresh();
         }
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using FigCraftBridge.Editor.Nodes;
 using FigCraftBridge.Runtime.UI;
 using TMPro;
 using UnityEngine.TextCore;
@@ -1558,7 +1559,7 @@ namespace FigCraftBridge.Editor.Skin
             // A text case style imports as UpperCase and holds for the game's strings; a sample typed in capitals
             // without one would not, so it gets UpperCase too (the game's localized strings are mixed case)
             dst.fontStyle = src.fontStyle;
-            var sample = src.text ?? string.Empty;
+            var sample = TextRuns.WithoutTags(src.text ?? string.Empty);
             if (sample != sample.ToLowerInvariant() && sample == sample.ToUpperInvariant() && (dst.fontStyle & FontStyles.SmallCaps) == 0)
                 dst.fontStyle |= FontStyles.UpperCase;
             dst.alignment = src.alignment;

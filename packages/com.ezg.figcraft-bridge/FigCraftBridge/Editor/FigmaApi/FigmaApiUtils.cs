@@ -211,7 +211,7 @@ namespace FigCraftBridge.Editor.FigmaApi
                     var sourcePath = new Uri(downloadItem.Url).LocalPath;
                     var directoryPath = Path.GetDirectoryName(downloadItem.FilePath);
                     if (!Directory.Exists(directoryPath)) Directory.CreateDirectory(directoryPath);
-                    File.Copy(sourcePath, downloadItem.FilePath, true);
+                    BridgeFiles.WriteBytesIfChanged(downloadItem.FilePath, File.ReadAllBytes(sourcePath));
                     downloadedBytes += new FileInfo(downloadItem.FilePath).Length;
                     writtenItems.Add(downloadItem);
                 }

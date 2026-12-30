@@ -76,7 +76,7 @@ namespace FigCraftBridge.Editor.Nodes
                         if (graphic != null) graphic.color = color;
                     }
                 }
-                PrefabUtility.SaveAsPrefabAsset(contents, screenPrefabPath);
+                Utils.StableSave.Run(screenPrefabPath, () => PrefabUtility.SaveAsPrefabAsset(contents, screenPrefabPath));
             }
             finally
             {

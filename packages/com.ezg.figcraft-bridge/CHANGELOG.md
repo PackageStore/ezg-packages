@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.1.54] - 2026-12-30
+Fixes figma-bridge had after this package was cloned from it (its 0.8.21 – 0.8.45).
+### Fixed
+- **Placed components keep their object ids on a re-import.** Every import gave the component instances in a prefab new
+  random ids, so a screen that was not imported with a component lost its overrides on it, and two imports of one file
+  never wrote the same prefab. Instances, and the objects a save adds, now take the id their place had before the import,
+  else one made from the prefab and the place (`StableInstanceIds`, `StableObjectIds`, `StableSave`). So does a component
+  added to a placed instance, such as the CanvasGroup of a layer opacity, which figma-bridge 0.8.45 does not cover. From
+  the second import on, an unchanged file writes the same bytes. The first import of a new prefab still takes Unity's
+  ids. Off switch: EditorPrefs `FigCraftBridge.StableSave` = false.
+- **An override two instances deep stays in the component prefab.** A card that sets a text size inside a component of a
+  component showed the master's size when the card came first on the page. Components are now connected innermost first,
+  the ones an instance swaps in or holds in a slot included.
+- **An instance recoloured by a variable mode draws its own image.** Placed straight in a frame or a variant, it took its
+  component's image in the default colours. It is now compared with its component, and with the same instance in the
+  nearest component around it.
+- **Cropped image fills.** A fill in crop mode showed the whole image. It now gets a `_crop-` copy of the part FigCraft
+  shows, clear where the crop reaches past the image edge.
+- **Style runs of a text.** A run of another size, colour, weight or slant became plain characters in the layer's style.
+  It is now a rich text tag, and the text component takes the style of the first character. A gradient run takes its
+  average colour; a run in another family keeps the component's font.
+- **A line layer** imported without an Image and drew nothing. It is now rendered like a vector path.
+- **A prefab holding a Missing Script** can be replaced again: its dead components go before the ids are matched.
+
+### Changed
+- **`figcraft_bridge_regress.py`:** frames `Reg-DeepOverride`, `Reg-ModeRecolour`, `Reg-CropPast`, `Reg-TextRuns` and a
+  repeat import check (object ids), in `figcraft_regress_parity.py`. `--display-style` sets the display font weight.
+
 ## [0.1.53] - 2026-12-22
 ### Fixed
 - **Skin: repeated cells of a template are not decor.** A grid drawn in FigCraft as N cells (instances of one or two

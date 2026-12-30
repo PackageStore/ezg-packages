@@ -180,11 +180,11 @@ python3 <bridge>/Tools~/figcraft_kitlib.py restore before.figcraft Design/Kit.fi
 
 ## Regression suite before a version raise
 
-`Tools~/figcraft_bridge_regress.py` imports a fixed fixture of 25 frames (one per class of bridge defect met so far:
+`Tools~/figcraft_bridge_regress.py` imports a fixed fixture of 30 frames (one per class of bridge defect met so far:
 glyph ink, wrap, kerning, 9-slice, bevels, paint, glow, rotation, constraints, auto layout, gamma, hidden layers,
 library masters, round plates, zero-height lines, text opacity, icon scale, near wrap, `[ignore]` groups, slots,
-resized pills, two skins) with one bridge version, runs the visual check plus prefab checks, and compares against a
-baseline run. Raise the version a project pins only when the new one passes.
+resized pills, three skins, deep overrides, variable modes, image crops, text runs) with one bridge version, runs the
+visual check plus prefab checks, imports a second time to check the object ids, and compares against a baseline run. Raise the version a project pins only when the new one passes.
 
 ```bash
 python3 <bridge>/Tools~/figcraft_bridge_regress.py 0.1.48                                  # baseline run
@@ -272,8 +272,13 @@ These are on by default and shape the output:
   (or swaps the art behind) the sprites that were there before it.
 - **Stable object ids on re-import.** A component, screen or page prefab keeps the object id of
   each node that stayed at its place (same name path, same order among same-named siblings), even
-  when many nodes share one name, so overrides other prefabs hold on it stay on that node. Placed
-  instances carry no override that only repeats the component's own value.
+  when many nodes share one name, so overrides other prefabs hold on it stay on that node. The
+  component instances placed in it keep their ids too. Placed instances carry no override that only
+  repeats the component's own value.
+- **Text style runs.** Characters in another size, colour, weight or slant than the first one become
+  TextMeshPro rich text tags; the component itself has the first character's style.
+- **Image crops.** A FILL or crop-mode image fill that shows part of its image gets a cropped copy
+  beside the fill (`_cover-…`, `_crop-…`).
 - **`[ignore]` nodes.** A node whose name contains `[ignore]` (any case) is dropped from the
   document with its whole subtree before anything else runs: no sprite, no server render, no
   GameObject, not in the screen list. An ignored component master leaves its instances in place;

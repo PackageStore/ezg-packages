@@ -17,7 +17,7 @@ namespace FigCraftBridge.Editor.NineSlice
     /// </summary>
     internal static class FigmaNineSlice
     {
-        private static readonly Regex SliceName = new(@"^slice_(.+)_(.+)$", RegexOptions.Compiled);
+        internal static readonly Regex SliceName = new(@"^slice_(.+)_(.+)$", RegexOptions.Compiled);
 
         internal readonly struct Result
         {

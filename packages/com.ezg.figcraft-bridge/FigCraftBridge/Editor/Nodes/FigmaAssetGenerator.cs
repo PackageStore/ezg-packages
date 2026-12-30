@@ -97,7 +97,7 @@ namespace FigCraftBridge.Editor.Nodes
 
             FigmaImportTimer.Begin("Remove temporary components");
             // Remove all temporary components that were created along the way
-            ComponentManager.RemoveAllTemporaryNodeComponents(figmaImportProcessData);
+            TemporaryNodeComponents.RemoveAll(figmaImportProcessData);
             
             FigmaImportTimer.Begin("Bind behaviours");
             // At the very end, we want to apply figmaNode behaviour where required

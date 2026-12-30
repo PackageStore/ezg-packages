@@ -288,7 +288,7 @@ namespace FigCraftBridge.Editor.PrototypeFlow
                 // Write prefab with changes
                 if (prefabChanged)
                 {
-                    PrefabUtility.SaveAsPrefabAsset(instantiatedPrefab, prefabAssetPath);
+                    Utils.StableSave.Run(prefabAssetPath, () => PrefabUtility.SaveAsPrefabAsset(instantiatedPrefab, prefabAssetPath));
                     changedPrefabCount++;
                 }
                 PrefabUtility.UnloadPrefabContents(instantiatedPrefab);

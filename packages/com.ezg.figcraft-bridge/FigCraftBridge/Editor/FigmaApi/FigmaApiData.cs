@@ -507,7 +507,8 @@ namespace FigCraftBridge.Editor.FigmaApi
 
         /// <summary>
         /// FigCraft style runs of the text (read from the archive), with the family each run sets; null when the
-        /// whole text has the layer's style. The import draws one font per text: the runs only feed the font check.
+        /// whole text has the layer's style. The import draws one font per text, so the family only
+        /// feeds the font check; size, colour and weight come through styleOverrideTable.
         /// </summary>
         public FigCraftTextRun[] figcraftRuns;
 
@@ -518,11 +519,9 @@ namespace FigCraftBridge.Editor.FigmaApi
         /// </summary>
         public int[] characterStyleOverrides;
 
-        // TODO- Overrides
-        // styleOverrideTableMap<Number,TypeStyle>
-         //   Map from ID to TypeStyle for looking up style overrides 
+        /// <summary>Map from the ids in characterStyleOverrides to the whole style of those characters.</summary>
+        public Dictionary<string, TypeStyle> styleOverrideTable;
 
-         
         // FOR INSTANCE
         /// <summary>
         /// ID of component that this instance came from, refers to components table (see endpoints section below)
@@ -1082,19 +1081,13 @@ namespace FigCraftBridge.Editor.FigmaApi
         public Color color; //Color attached to corresponding position
     }
 
-    /// <summary>One FigCraft style run: code points [start, end) and the family it sets (empty = the layer's).</summary>
-    public class FigCraftTextRun
-    {
-        public int start;
-        public int end;
-        public string fontFamily;
-    }
-
     /// <summary>
     /// Metadata for character formatting
     /// </summary>
     public class TypeStyle
     {
+        public TypeStyle ShallowCopy() => (TypeStyle)MemberwiseClone();
+
         /// <summary>FigCraft kerns by default; a layer with the kern feature off sets it false.</summary>
         public bool kern = true;
 
