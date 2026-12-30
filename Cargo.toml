@@ -9,13 +9,13 @@ members = [
 [workspace.package]
 version = "0.1.1"
 edition = "2024"
-rust-version = "1.99.1"
+rust-version = "1.101.0"
 license = "MIT OR Apache-2.0"
 publish = ["ezg"]
 
 [workspace.metadata.toolchain]
 figcraft = "0.21.0"
-rust = "1.99.1"
+rust = "1.101.0"
 bevy = "0.20.1"
 
 [workspace.dependencies]
