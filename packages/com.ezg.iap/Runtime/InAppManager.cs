@@ -282,6 +282,12 @@ namespace Ezg.Feature.IAP
             _ledger = ledger;
         }
 
+        /// <summary>
+        /// Cheat mua giả đang bật (chỉ có tác dụng khi <see cref="IIapProfile.IsCheatEnabled"/>). Host dùng để không tính quà của
+        /// lượt mua giả là doanh thu.
+        /// </summary>
+        public bool IsTestIAP => isTestIAP;
+
         public void SetIsTestIAP(bool isTest)
         {
             isTestIAP = isTest;
@@ -381,7 +387,7 @@ namespace Ezg.Feature.IAP
                 if (m_StoreController == null)
                 {
                     Debug.LogError("Purchasing is not initialized");
-                    FailBeforeStore(PurchaseFailureReason.PurchasingUnavailable, unSuccess);
+                    FailBeforeStore(productID, PurchaseFailureReason.PurchasingUnavailable, unSuccess);
                     return;
                 }
 
@@ -389,7 +395,7 @@ namespace Ezg.Feature.IAP
                 {
                     // Products chưa fetch xong (store chưa sẵn sàng) khác với SKU không có trên store.
                     Debug.LogError("No product has id " + productID);
-                    FailBeforeStore(IsInitialized()
+                    FailBeforeStore(productID, IsInitialized()
                         ? PurchaseFailureReason.ProductUnavailable
                         : PurchaseFailureReason.PurchasingUnavailable, unSuccess);
                     return;
@@ -446,7 +452,7 @@ namespace Ezg.Feature.IAP
                 // (nhánh "purchase in progress") thì không đụng tới.
                 if (flagSetHere && m_PurchaseInProgress)
                 {
-                    FailBeforeStore(PurchaseFailureReason.Unknown, unSuccess);
+                    FailBeforeStore(productID, PurchaseFailureReason.Unknown, unSuccess);
                 }
             }
         }
@@ -721,14 +727,14 @@ namespace Ezg.Feature.IAP
                 // không callback nào được gọi: nút mua treo + mọi lần bấm sau bị chặn "purchase in progress".
                 Debug.Log(
                     "BuyProductID: FAIL. Not purchasing product, either is not found or is not available for purchase");
-                FailBeforeStore(PurchaseFailureReason.ProductUnavailable, unSuccess);
+                FailBeforeStore(productId, PurchaseFailureReason.ProductUnavailable, unSuccess);
                 return;
             }
 
             // ... report the fact Purchasing has not succeeded initializing yet. FailBeforeStore thử kết nối lại
             // để lần bấm sau mua được khi mạng / store đã về.
             Debug.Log("BuyProductID FAIL. Not initialized.");
-            FailBeforeStore(PurchaseFailureReason.PurchasingUnavailable, unSuccess);
+            FailBeforeStore(productId, PurchaseFailureReason.PurchasingUnavailable, unSuccess);
         }
 
         /// <summary>
@@ -737,7 +743,7 @@ namespace Ezg.Feature.IAP
         /// tracking, nhả khoá UI) — bản cũ im lặng. Store chưa sẵn sàng thì thử kết nối lại. Không bao giờ ném ra ngoài.
         /// KHÔNG dùng cho nhánh "đơn khác đang chạy" (đơn đó vẫn còn sống).
         /// </summary>
-        private void FailBeforeStore(PurchaseFailureReason reason, Action unSuccess)
+        private void FailBeforeStore(string failedProductId, PurchaseFailureReason reason, Action unSuccess)
         {
             m_PurchaseInProgress = false;
             callbackPay = null;
@@ -758,9 +764,42 @@ namespace Ezg.Feature.IAP
                 Debug.LogError(e);
             }
 
+            ReportFailure(failedProductId, reason.ToString(), null);
+
             try
             {
                 _purchasing?.OnPurchaseFailed?.Invoke(reason.ToString());
+            }
+            catch (Exception e)
+            {
+                Debug.LogError(e);
+            }
+        }
+
+        /// <summary>
+        /// Báo lượt mua thất bại cho <see cref="IIapFailureReporter"/> (nếu host implement). Không bao giờ ném ra ngoài: tracking
+        /// hỏng không được chặn luồng mua.
+        /// </summary>
+        private void ReportFailure(string failedProductId, string reason, string details)
+        {
+            if (!(_reporter is IIapFailureReporter failureReporter))
+            {
+                return;
+            }
+
+            try
+            {
+                var metadata = string.IsNullOrEmpty(failedProductId)
+                    ? null
+                    : m_StoreController?.GetProductById(failedProductId)?.metadata;
+                failureReporter.OnPurchaseFailed(new IapPurchaseInfo
+                {
+                    ProductId = failedProductId,
+                    Source = sourcePurchase,
+                    SourceId = sourcePurchaseId,
+                    LocalizedPrice = metadata != null ? metadata.localizedPrice : 0m,
+                    IsoCurrencyCode = metadata?.isoCurrencyCode
+                }, reason, details);
             }
             catch (Exception e)
             {
@@ -1558,6 +1597,7 @@ namespace Ezg.Feature.IAP
                 // 0.3.3: nhả cờ TRƯỚC khi gọi host — handler của host ném lỗi thì cờ không bị kẹt cả phiên.
                 callbackPay = null;
                 m_PurchaseInProgress = false;
+                ReportFailure(product != null ? product.definition.id : productId, order.FailureReason.ToString(), order.Details);
                 _purchasing.OnPurchaseFailed?.Invoke(order.FailureReason.ToString());
             }
             catch (Exception e)

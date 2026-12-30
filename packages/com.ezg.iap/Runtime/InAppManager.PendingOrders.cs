@@ -105,6 +105,7 @@ namespace Ezg.Feature.IAP
                 }
 
                 _manager.callbackPay = null;
+                _manager.ReportFailure(productId, PurchaseFailureReason.ExistingPurchasePending.ToString(), null);
                 try
                 {
                     _manager._purchasing?.OnPurchaseFailed?.Invoke(PurchaseFailureReason.ExistingPurchasePending.ToString());
@@ -120,8 +121,10 @@ namespace Ezg.Feature.IAP
                 _manager.callbackPay = null;
             }
 
-            public void ReportRejected()
+            public void ReportRejected(string productId)
             {
+                _manager.ReportFailure(productId, PurchaseFailureReason.ValidationFailure.ToString(), null);
+
                 // Báo cho UI biết đơn bị từ chối — người chơi không thấy như "bấm mua không ra gì".
                 _manager._purchasing?.OnPurchaseFailed?.Invoke(PurchaseFailureReason.ValidationFailure.ToString());
             }

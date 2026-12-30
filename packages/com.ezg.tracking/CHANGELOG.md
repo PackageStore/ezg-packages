@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.4.0] - 2026-12-30
+
+Adds the EZG CORE event set. Purely additive: nothing is sent until the game calls `CoreTracking`, so a project that only
+upgrades the package keeps sending exactly what it sent before.
+
+### Added
+- `CoreTracking`: the 9 CORE events of the sheet "EZG | Event tracking template" (`tutorial`, `progression`, `resource_earn`,
+  `resource_buy`, `resource_spend`, `feature_unlock`, `button_click`, `ad_impression`, `iap_purchase`) with fixed names,
+  parameters and types. Call `CoreTracking.Initialize()` once per launch after the save has loaded.
+  - Events raised before `Initialize()` or before Firebase is ready are queued (up to 256) instead of being dropped.
+  - Resource events of the same item and source within 1.5 s are merged into one (`value` = total, `remain_value` = last
+    balance). `untilSessionEnd` accumulates resources that grow on their own and sends them when the app goes to background.
+  - `progression`: `play_index` and `duration` are computed (time in background is not counted). A run left behind when the
+    app is killed is sent as `quit` on the next launch; a run in background for more than 30 minutes is sent as `quit` on return.
+  - `CurrentProgression`: highest main progression, for the `current_progression` user property.
+  - Respects `TrackingService.IsTracking`. `CoreTracking.Log` keeps the last 200 events; `Verbose` prints them.
+- `ButtonClickTracker` (`Ezg.Tracking.UI`): sends `button_click` for every clickable uGUI object, with no component on the
+  buttons. Off until `ButtonClickTracker.Enable(...)`.
+- `Schema/core-events.json`: machine-readable copy of the CORE part of the sheet. The EditMode tests check every event against
+  it; the web package `@ezg/tracking` uses the same file.
+- First EditMode tests of the package (`Tests/Editor`). Add `"testables": ["com.ezg.tracking"]` to the project manifest to run them.
+
+### Changed
+- `TrackingButtonController` stays silent for `button_click` while `ButtonClickTracker` is running, so old prefabs do not send
+  the event twice. Without the global tracker it behaves as before.
+
 ## [0.3.1] - 2026-12-11
 
 ### Added

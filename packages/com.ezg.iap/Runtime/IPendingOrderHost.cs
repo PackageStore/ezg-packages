@@ -43,7 +43,7 @@ namespace Ezg.Feature.IAP
         void DropBuyCallback();
 
         /// <summary>Báo UI đơn bị từ chối (receipt không hợp lệ).</summary>
-        void ReportRejected();
+        void ReportRejected(string productId);
 
         /// <summary>Đơn đang giữ vì catalog chưa có product — catalog về thì fetch lại.</summary>
         void OnAwaitingCatalog();

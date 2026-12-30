@@ -176,7 +176,7 @@ namespace Ezg.Feature.IAP
             {
                 _host.DropBuyCallback();
                 _log("[IAP] Invalid receipt, not unlocking content.");
-                _host.ReportRejected();
+                _host.ReportRejected(_host.GetProductId(order));
             }
             finally
             {

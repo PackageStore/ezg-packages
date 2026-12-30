@@ -16,6 +16,7 @@ interfaces (the *seam*) and injected at startup — the package references **no 
 | `Runtime/IPurchasing.cs` | Seam: danh mục product + các Action vòng đời mua |
 | `Runtime/IIapProfile.cs` | Seam: `AccountId`, `IsCheatEnabled`, `RecordPurchase(price)` |
 | `Runtime/IIapReporter.cs` | Seam: `OnPurchaseClick`, `OnPurchaseValidated`, `OnConversionData`, `RequestSync` |
+| `Runtime/IIapFailureReporter.cs` | Tuỳ chọn, implement thêm trên class `IIapReporter`: `OnPurchaseFailed(info, reason, details)` — biết gói nào mua thất bại và vì sao |
 | `Runtime/IIapOrderLedger.cs` | Seam (tuỳ chọn): sổ giao dịch bền vững chống cấp quà 2 lần khi store giao lại đơn |
 | `Runtime/IIapRestoreListener.cs` | Seam (tuỳ chọn, 0.3.3): nhận kết quả Restore kèm danh sách product, thay cho `OnTransactionRestored` |
 | `Runtime/IIapGrantHandler.cs` | Seam (tuỳ chọn): cấp quà kèm kết quả (`TryGrantPurchase` → `false` = chưa cấp, đơn giữ pending), thay cho `OnPurchaseComplete` |

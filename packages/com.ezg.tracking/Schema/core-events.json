@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "source": "EZG | Event tracking template / tab Event Custom / Even type = CORE",
+  "checkedAt": "2026-12-30",
+  "rules": {"resourceMergeSeconds": 1.5, "quitAfterBackgroundSeconds": 1800, "paramMaxLength": 100},
+  "events": [
+    {
+      "name": "tutorial",
+      "params": [
+        {"name": "tut_category", "type": "string", "required": true, "values": ["tutorial_start", "tutorial_end"]},
+        {"name": "tut_name", "type": "string", "required": true},
+        {"name": "tut_index", "type": "int64", "required": true, "min": 1}
+      ]
+    },
+    {
+      "name": "progression",
+      "allowCustomParams": true,
+      "params": [
+        {"name": "category", "type": "string", "required": true},
+        {"name": "progression1", "type": "string", "required": true},
+        {"name": "progression2", "type": "string"},
+        {"name": "progression3", "type": "int64"},
+        {"name": "play_index", "type": "int64", "required": true, "min": 1},
+        {"name": "status", "type": "string", "required": true, "values": ["start", "win", "lose", "complete", "quit"]},
+        {"name": "duration", "type": "int64", "min": 0}
+      ]
+    },
+    {
+      "name": "resource_earn",
+      "params": [
+        {"name": "item_type", "type": "string", "required": true, "values": ["currency", "item"]},
+        {"name": "item_name", "type": "string", "required": true},
+        {"name": "source_type", "type": "string", "required": true},
+        {"name": "source_id", "type": "string"},
+        {"name": "value", "type": "double", "required": true, "min": 0},
+        {"name": "remain_value", "type": "double", "required": true}
+      ]
+    },
+    {
+      "name": "resource_buy",
+      "params": [
+        {"name": "item_type", "type": "string", "required": true, "values": ["currency", "item"]},
+        {"name": "item_name", "type": "string", "required": true},
+        {"name": "source_type", "type": "string", "required": true},
+        {"name": "source_id", "type": "string"},
+        {"name": "value", "type": "double", "required": true, "min": 0},
+        {"name": "remain_value", "type": "double", "required": true}
+      ]
+    },
+    {
+      "name": "resource_spend",
+      "params": [
+        {"name": "item_type", "type": "string", "required": true, "values": ["currency", "item"]},
+        {"name": "item_name", "type": "string", "required": true},
+        {"name": "source_type", "type": "string", "required": true},
+        {"name": "source_id", "type": "string"},
+        {"name": "value", "type": "double", "required": true, "min": 0},
+        {"name": "remain_value", "type": "double", "required": true}
+      ]
+    },
+    {
+      "name": "feature_unlock",
+      "params": [
+        {"name": "feature_category", "type": "string", "required": true, "values": ["feature", "monetization", "event", "zone", "store"]},
+        {"name": "feature_name", "type": "string", "required": true}
+      ]
+    },
+    {
+      "name": "button_click",
+      "params": [
+        {"name": "screen_name", "type": "string", "required": true},
+        {"name": "button_name", "type": "string", "required": true}
+      ]
+    },
+    {
+      "name": "ad_impression",
+      "params": [
+        {"name": "ad_platform", "type": "string", "required": true},
+        {"name": "ad_network", "type": "string", "required": true},
+        {"name": "ad_format", "type": "string", "required": true, "values": ["native", "banner", "interstitial", "video_rewarded"]},
+        {"name": "ad_unit_id", "type": "string", "required": true},
+        {"name": "currency", "type": "string", "required": true},
+        {"name": "value", "type": "double", "required": true, "min": 0},
+        {"name": "placement", "type": "string"}
+      ]
+    },
+    {
+      "name": "iap_purchase",
+      "params": [
+        {"name": "product_id", "type": "string", "required": true},
+        {"name": "trigger_type", "type": "string", "required": true, "values": ["popup", "click"]},
+        {"name": "purchase_status", "type": "int64", "required": true, "values": ["1", "0"]},
+        {"name": "price", "type": "double", "min": 0},
+        {"name": "currency", "type": "string"},
+        {"name": "fail_reason", "type": "string"},
+        {"name": "error_code", "type": "string", "required": true}
+      ]
+    }
+  ]
+}

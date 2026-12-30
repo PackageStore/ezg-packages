@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.7] - 2026-12-30
+
+Drop-in update from 0.3.6: no public API was removed or changed. Adds one optional interface.
+
+### Added
+- `IIapFailureReporter` (optional). Implement it on the `IIapReporter` class to learn **which** purchase failed and why:
+  `OnPurchaseFailed(IapPurchaseInfo info, string reason, string details)` carries the product id, source, localized price (when
+  the store has returned one), the Unity IAP `PurchaseFailureReason` name and the raw store details.
+  `IPurchasing.OnPurchaseFailed` only passes the reason string, so a game could not log a failed purchase per product. It is
+  called right before `IPurchasing.OnPurchaseFailed`, on every path that calls it (rejected before the store, store failure
+  including a player cancel, receipt rejected, order still settling). An exception from it is logged and never reaches the
+  purchase flow. Hosts that do not implement it behave exactly as before.
+- `InAppManager.IsTestIAP`: reads the flag set by `SetIsTestIAP`, so a host can keep fake (cheat) purchases out of its revenue
+  tracking.
+
 ## [0.3.6] - 2026-12-11
 
 ### Added

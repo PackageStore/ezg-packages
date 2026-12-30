@@ -126,7 +126,7 @@ namespace Ezg.Feature.IAP.Tests
             DroppedBuyCallbacks++;
         }
 
-        public void ReportRejected()
+        public void ReportRejected(string productId)
         {
             RejectedReports++;
         }
