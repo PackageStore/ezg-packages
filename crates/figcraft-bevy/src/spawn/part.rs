@@ -17,12 +17,14 @@ use crate::clip::RoundClip;
 use crate::color::LIGHT;
 use crate::filter::{Filtered, UiImageFilter, UiImageFilterMaterial};
 use crate::gifts::Later;
+use crate::inner_shadow::{InnerShadowMaterial, InnerShadows};
 use crate::layer::{Layer, LayerMaterial};
 use crate::nodes::{Known, Slot};
 use crate::opacity::{Faded, UiOpacity};
 use crate::paint::Above;
 use crate::picture::{UiPictureFit, UiPictureLayers, UiPictureRoom};
 use crate::place::Parent;
+use crate::stroke::{GradientStroke, StrokeMaterial};
 use crate::text::UiText;
 use crate::variant::{UiVariantHost, UiVariantState};
 
@@ -200,6 +202,8 @@ type Content = (
         RoundClip,
     ),
     (UiArc, MaterialNode<ArcMaterial>),
+    (GradientStroke, MaterialNode<StrokeMaterial>),
+    (InnerShadows, MaterialNode<InnerShadowMaterial>),
     (Layer, MaterialNode<LayerMaterial>, Faded),
     (UiText, UiVariantHost, UiVariantState),
 );

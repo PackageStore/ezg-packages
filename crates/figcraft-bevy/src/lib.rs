@@ -11,7 +11,9 @@ mod dress;
 mod filter;
 mod flow;
 mod gifts;
+mod gradient;
 mod hooks;
+mod inner_shadow;
 mod layer;
 mod layer_pass;
 mod line;
@@ -26,6 +28,7 @@ mod scale;
 mod shader;
 mod shadow;
 mod spawn;
+mod stroke;
 mod text;
 mod trail;
 mod untyped;
@@ -84,6 +87,8 @@ impl Plugin for FigCraftUiPlugin {
                 arc::plugin,
                 filter::plugin,
                 shadow::plugin,
+                inner_shadow::plugin,
+                stroke::plugin,
                 layer::plugin,
                 layer_pass::plugin,
             ))
@@ -107,11 +112,14 @@ impl Plugin for FigCraftUiPlugin {
                         arc::write_materials,
                         filter::write_materials,
                         shadow::write_materials,
+                        inner_shadow::write_materials,
+                        (stroke::measure, stroke::write_materials).chain(),
                         (layer::measure, layer::write_materials).chain(),
                     )
                         .chain()
                         .after(UiSystems::Layout)
                         .before(AssetEventSystems),
+                    stroke::unclip.after(UiSystems::PostLayout),
                     line::measure
                         .after(variant::show_variants)
                         .after(load_font_assets_into_font_collection)

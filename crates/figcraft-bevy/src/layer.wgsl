@@ -8,17 +8,6 @@ struct Fade {
 @group(1) @binding(0) var<uniform> fade: Fade;
 @group(1) @binding(1) var picture: texture_2d<f32>;
 
-// `veil_alpha_for_linear` of figcraft-bevy-schema. A test compares the two.
-fn alpha_in_linear(luma: f32, alpha: f32, ground: f32) -> f32 {
-    let mixed = mix(ground, luma, alpha);
-    let linear = to_linear(vec3<f32>(ground, luma, mixed));
-    let reach = linear.x - linear.y;
-    if abs(reach) < 0.0001 {
-        return alpha;
-    }
-    return clamp((linear.x - linear.z) / reach, 0.0, 1.0);
-}
-
 @fragment
 fn fragment(in: Vertex) -> @location(0) vec4<f32> {
     // The picture has the pixels of the screen, multiplied by their alpha.

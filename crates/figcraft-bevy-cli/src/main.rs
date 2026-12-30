@@ -136,6 +136,7 @@ fn export_design(args: ExportArgs) -> Result<ExitCode> {
     let options = export::Options {
         out_layout: args.out_layout,
         out_assets: args.out_assets,
+        frame: args.frame.0,
         screens: args.screens,
         components: args.components,
         exclude_layers: args.exclude_layers,

@@ -49,6 +49,7 @@ fn file_of(name: &str) -> String {
     let options = Options {
         out_layout: folder.path().join("ui"),
         out_assets: folder.path().join("ui/img"),
+        frame: DESIGN_FRAME,
         screens: Vec::new(),
         components: true,
         exclude_layers: Vec::new(),

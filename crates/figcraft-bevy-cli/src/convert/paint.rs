@@ -2,9 +2,9 @@
 
 use anyhow::Result;
 use figcraft_bevy_schema::{
-    BoxShadowSpec, Constraints, FillSpec, GradientStop, HConstraint, ImageFilterSpec,
-    ImageScaleMode, LayoutSpec, NineSliceSpec, Rect, StrokeSpec, UiNode, UiNodeKind, VConstraint,
-    is_ink,
+    BoxShadowSpec, Constraints, FillSpec, HConstraint, ImageFilterSpec, ImageScaleMode,
+    InnerShadowSpec, LayoutSpec, NineSliceSpec, Rect, StrokePaint, StrokeSpec, UiNode, UiNodeKind,
+    VConstraint, is_ink,
 };
 
 use super::{Converter, named};
@@ -12,7 +12,7 @@ use crate::assets::Source;
 use crate::drawing::{Drawing, plain_arc};
 use crate::images::ImageRef;
 use crate::nine_slice::Plate;
-use crate::raw::RawFill;
+use crate::raw::{RawEffect, RawFill};
 use crate::resolve::Layer;
 
 const WHOLE_PICTURE: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -38,20 +38,11 @@ impl Converter<'_> {
         if let Some(image) = ImageRef::of(fill) {
             return self.picture(fill, image, layer).map(Some);
         }
-        let is_linear = fill.gradient_kind.as_deref() == Some("linear");
-        let (Some(from), Some(to), true) = (fill.from, fill.to, is_linear) else {
+        let Some((from, to, stops)) = fill.linear_gradient() else {
             self.notes.add("gradient that is not linear", &layer.node);
             return Ok(None);
         };
-        let stops = fill.stops.iter().map(|stop| GradientStop {
-            position: stop.position,
-            srgb: stop.color.srgb(fill.opacity),
-        });
-        Ok(Some(FillSpec::LinearGradient {
-            from,
-            to,
-            stops: stops.collect(),
-        }))
+        Ok(Some(FillSpec::LinearGradient { from, to, stops }))
     }
 
     /// `None` when the layer is no arc or needs a picture of it.
@@ -119,22 +110,24 @@ impl Converter<'_> {
         let Some(top) = paints.last() else {
             return Ok(None);
         };
+        let paint = stroke_paint(top);
         let lost = [
             ("dashed stroke", !stroke.dashes.is_empty()),
             ("stroke of another weight on a side", stroke.sides.is_some()),
+            ("stroke with several paints", paints.len() > 1),
             (
-                "stroke with several paints or a gradient",
-                paints.len() > 1 || top.solid().is_none(),
+                "stroke of a picture or a gradient that is not linear",
+                paint.is_none(),
             ),
         ];
         self.notes.add_all(&layer.node, &lost);
-        let Some(srgb) = top.solid() else {
+        let Some(paint) = paint else {
             return Ok(None);
         };
         Ok(Some(StrokeSpec {
             weight: stroke.weight as f32,
             align: named(&stroke.align)?,
-            srgb,
+            paint,
         }))
     }
 
@@ -182,14 +175,20 @@ impl Converter<'_> {
     }
 }
 
+fn stroke_paint(paint: &RawFill) -> Option<StrokePaint> {
+    if let Some(srgb) = paint.solid() {
+        return Some(StrokePaint::Solid { srgb });
+    }
+    let (from, to, stops) = paint.linear_gradient()?;
+    Some(StrokePaint::LinearGradient { from, to, stops })
+}
+
 /// Those a box throws. Without a paint of its own its children throw them, which no box can.
 pub(super) fn shadows(layer: &Layer, node: &UiNode) -> Vec<BoxShadowSpec> {
     if node.fills.is_empty() && node.stroke.is_none() {
         return Vec::new();
     }
-    let effects = layer.node.effects.iter().flatten();
-    effects
-        .filter(|it| it.is_seen() && it.effect_type == "dropShadow")
+    seen_effects(layer, "dropShadow")
         .map(|shadow| {
             let color_srgb = shadow.color.srgb(1.0);
             let [r, g, b, _] = color_srgb;
@@ -202,6 +201,23 @@ pub(super) fn shadows(layer: &Layer, node: &UiNode) -> Vec<BoxShadowSpec> {
             }
         })
         .collect()
+}
+
+/// Those the outline of a box throws into it, whether or not it has a paint.
+pub(super) fn inner_shadows(layer: &Layer) -> Vec<InnerShadowSpec> {
+    seen_effects(layer, "innerShadow")
+        .map(|shadow| InnerShadowSpec {
+            offset: shadow.offset,
+            blur: shadow.radius,
+            spread: shadow.spread,
+            color_srgb: shadow.color.srgb(1.0),
+        })
+        .collect()
+}
+
+fn seen_effects<'a>(layer: &'a Layer, kind: &'a str) -> impl Iterator<Item = &'a RawEffect> {
+    let effects = layer.node.effects.iter().flatten();
+    effects.filter(move |it| it.is_seen() && it.effect_type == kind)
 }
 
 /// Whether a colour of the layer is ink that what is under it shows through.

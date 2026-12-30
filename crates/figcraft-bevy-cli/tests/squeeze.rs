@@ -7,7 +7,7 @@ use std::fs;
 
 use common::{Picture, layer, open, picture, plate_pixels, slices};
 use figcraft_bevy_cli::export::{Exported, MANIFEST, Options, export};
-use figcraft_bevy_schema::{BridgeManifest, FillSpec, NineSliceSpec, UiTree};
+use figcraft_bevy_schema::{BridgeManifest, DESIGN_FRAME, FillSpec, NineSliceSpec, UiTree};
 use image::{GenericImageView, Rgba, RgbaImage};
 use serde_json::json;
 use tempfile::{TempDir, tempdir};
@@ -73,6 +73,7 @@ fn run(art: &Picture, corner: f64, scale: f64, boxes: &[[f64; 2]], out: &TempDir
     let options = Options {
         out_layout: out.path().into(),
         out_assets: out.path().into(),
+        frame: DESIGN_FRAME,
         screens: Vec::new(),
         components: false,
         exclude_layers: Vec::new(),

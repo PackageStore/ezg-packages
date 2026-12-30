@@ -123,11 +123,7 @@ fn a_stroke_takes_room_only_where_it_counts() {
             },
         );
         card.fills = vec![solid(RED)];
-        card.stroke = Some(StrokeSpec {
-            weight: 8.0,
-            align: StrokeAlign::Inside,
-            srgb: INK,
-        });
+        card.stroke = Some(StrokeSpec::solid(8.0, StrokeAlign::Inside, INK));
         card
     };
     for (strokes_included, wanted, layers) in [(true, 118.0, 0), (false, 110.0, 2)] {

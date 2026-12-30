@@ -11,6 +11,7 @@ use clap::ValueEnum;
 
 mod buttons;
 mod portraits;
+mod strokes;
 mod text;
 mod tree;
 
@@ -39,6 +40,8 @@ pub enum Check {
     PortraitSize,
     /// Texts of a colour stand on a ground they contrast with, and no layer on a ground it may not be on
     TextOnPlate,
+    /// No box has a stroke, for a style without outlines
+    NoBoxStroke,
 }
 
 impl fmt::Display for Check {
@@ -107,6 +110,9 @@ pub fn check(document: &RawDocument, options: &Options) -> Result<Vec<Report>> {
                     portraits::portrait_size(&screen, &options.portraits, report);
                 }
                 Check::TextOnPlate => text::text_on_plate(&screen, &rules, report),
+                Check::NoBoxStroke => {
+                    strokes::no_box_stroke(&screen, &options.buttons.picture_prefixes, report);
+                }
             }
         }
     }

@@ -228,6 +228,20 @@ fn a_contained_picture_stands_whole_in_the_box_of_the_design() {
     }
 }
 
+#[test]
+fn only_a_picture_that_fills_its_box_ends_under_the_stroke() {
+    let mut app = app(1080, 2400);
+    let mut node = frame("Art", [10.0, 10.0, 44.0, 44.0]);
+    node.fills = vec![art(ImageScaleMode::Fill, None, default())];
+    node.stroke = Some(StrokeSpec::solid(4.0, StrokeAlign::Inside, INK));
+    let ui = spawn(&mut app, component(node));
+    let layer = get::<Children>(&app, ui.root)[0];
+    for (is_whole, border) in [(true, 0), (false, 2), (true, 0)] {
+        give(&mut app, &ui, "Art", [40, 80], is_whole);
+        assert_eq!(get::<Node>(&app, layer).border, px(border).into());
+    }
+}
+
 /// An auto layout of `size` that centres `children`.
 fn centred(name: &str, size: [f32; 2], children: Vec<UiNode>) -> UiNode {
     let [width, height] = size;

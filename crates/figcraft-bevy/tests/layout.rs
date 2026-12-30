@@ -179,11 +179,7 @@ fn auto_layout_becomes_flex() {
 #[test]
 fn a_border_does_not_move_the_children() {
     let mut card = frame("Card", [100.0, 100.0, 400.0, 300.0]);
-    card.stroke = Some(StrokeSpec {
-        weight: 8.0,
-        align: StrokeAlign::Inside,
-        srgb: INK,
-    });
+    card.stroke = Some(StrokeSpec::solid(8.0, StrokeAlign::Inside, INK));
     card.children = vec![
         frame("Title", [24.0, 24.0, 200.0, 40.0]),
         pinned(

@@ -33,6 +33,17 @@ struct Design {
     is_counted_save: bool,
 }
 
+impl Design {
+    /// Screens may stand upright or lie.
+    fn frame(&self) -> [f32; 2] {
+        let document = &self.archive.document;
+        let roots = document.roots().unwrap();
+        let screen = roots.iter().find(|root| root.name.starts_with("Screen-"));
+        let screen = document.node(screen.unwrap().id).unwrap();
+        screen.size().map(|side| side as f32)
+    }
+}
+
 fn design() -> Option<Design> {
     let path: PathBuf = env::home_dir()?.join(DESIGN);
     let Ok(bytes) = fs::read(&path) else {
@@ -225,6 +236,7 @@ fn a_whole_export_is_complete_and_a_second_one_writes_nothing() {
     let options = export::Options {
         out_layout: assets.join("layout"),
         out_assets: assets.join("sprites"),
+        frame: design.frame(),
         screens: Vec::new(),
         components: true,
         exclude_layers: Vec::new(),
@@ -288,6 +300,7 @@ fn an_export_of_one_screen_has_all_it_points_to_and_nothing_else() {
     let options = export::Options {
         out_layout: out.path().join("layout"),
         out_assets: out.path().join("sprites"),
+        frame: design.frame(),
         screens: vec![screen.unwrap().name.clone()],
         components: true,
         exclude_layers: Vec::new(),

@@ -9,6 +9,7 @@ use figcraft_bevy_cli::archive::FigCraftArchive;
 use figcraft_bevy_cli::export::{Options, export};
 use figcraft_bevy_cli::images::{ImageRef, PictureStore};
 use figcraft_bevy_cli::mcp::FigCraftMcpClient;
+use figcraft_bevy_schema::DESIGN_FRAME;
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -181,6 +182,7 @@ fn shapes_are_drawn_in_white_or_with_their_strokes() {
     let options = Options {
         out_layout: out.path().into(),
         out_assets: out.path().into(),
+        frame: DESIGN_FRAME,
         screens: Vec::new(),
         components: false,
         exclude_layers: Vec::new(),

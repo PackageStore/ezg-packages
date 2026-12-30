@@ -5,10 +5,16 @@ mod arc;
 #[path = "visual_parity/arch.rs"]
 mod arch;
 mod common;
+#[path = "visual_parity/gradient_stroke.rs"]
+mod gradient_stroke;
+#[path = "visual_parity/inner_shadow.rs"]
+mod inner_shadow;
 #[path = "../examples/render_tree/offscreen.rs"]
 mod offscreen;
 #[path = "visual_parity/shrunk.rs"]
 mod shrunk;
+#[path = "visual_parity/stroke.rs"]
+mod stroke;
 #[path = "visual_parity/text.rs"]
 mod text;
 #[path = "visual_parity/veil.rs"]

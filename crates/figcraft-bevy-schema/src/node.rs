@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::{CornerRadii, LayoutSpec, TransformSpec};
-use crate::paint::{BoxShadowSpec, FillSpec, StrokeSpec};
+use crate::paint::{BoxShadowSpec, FillSpec, InnerShadowSpec, StrokeSpec};
 use crate::tokens::{TextOutlineSpec, TextStyleToken};
 use crate::variant::VariantProps;
 use crate::{is_default, is_on, on};
@@ -63,6 +63,9 @@ pub struct UiNode {
     /// Bottom first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shadows: Vec<BoxShadowSpec>,
+    /// Bottom first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inner_shadows: Vec<InnerShadowSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<TextSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,6 +104,7 @@ impl UiNode {
             fills: Vec::new(),
             stroke: None,
             shadows: Vec::new(),
+            inner_shadows: Vec::new(),
             text: None,
             bind: None,
             component_set_path: None,

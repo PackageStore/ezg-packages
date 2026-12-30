@@ -32,7 +32,7 @@ impl Room {
     }
 
     /// `filling`, a node as large as this one, as large as `texture` in the box and around the same
-    /// middle.
+    /// middle. Its edges are not under a stroke, so it has no border that hides them there.
     pub fn hold(&self, texture: Vec2, filling: &Node) -> Node {
         let size = texture * (self.picture / texture).min_element();
         let edge = (self.node - size) * 0.5;
@@ -50,6 +50,7 @@ impl Room {
             flex_grow: 0.0,
             flex_shrink: 0.0,
             flex_basis: auto(),
+            border: UiRect::ZERO,
             margin: UiRect {
                 left: margin(filling.margin.left, edge.x),
                 right: margin(filling.margin.right, edge.x),
@@ -84,7 +85,8 @@ fn slot_for(parent: &UiNode, spec: &UiNode) -> Option<Vec2> {
     is_alone.then(|| size_of(parent) - around)
 }
 
-/// Gives `node` the size of `other` and leaves it all else, which the game may have changed.
+/// Gives `node` the size and the border of `other` and leaves it all else, which the game may have
+/// changed.
 pub fn resize(mut node: Mut<Node>, other: &Node) {
     let new = Node {
         width: other.width,
@@ -96,6 +98,7 @@ pub fn resize(mut node: Mut<Node>, other: &Node) {
         flex_grow: other.flex_grow,
         flex_shrink: other.flex_shrink,
         flex_basis: other.flex_basis,
+        border: other.border,
         margin: other.margin,
         ..node.clone()
     };

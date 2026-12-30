@@ -14,7 +14,7 @@ use super::{Source, names, parse_rgb};
 pub struct UiArgs {
     #[command(flatten)]
     pub source: Source,
-    /// Only these checks. Else all of them, text-on-plate when --text-contrast or --forbid-on is given
+    /// Only these checks. Else all but no-box-stroke, and text-on-plate when --text-contrast or --forbid-on is given
     #[arg(long = "check", value_name = "NAME", value_delimiter = ',')]
     checks: Vec<Check>,
     /// Check only the pages of these names
@@ -46,7 +46,7 @@ pub struct UiArgs {
     /// button-parts: parts that may move, such as the knob of a toggle
     #[arg(long, value_name = "SET:PART", value_delimiter = ',', value_parser = parse_pair)]
     allow_move: Vec<(String, String)>,
-    /// button-parts: components whose name starts with one of these are pictures. A state may swap or resize one, and nothing in it is checked
+    /// button-parts, no-box-stroke: components whose name starts with one of these are pictures. A state may swap or resize one, and nothing in it is checked
     #[arg(long, value_name = "PREFIX", value_delimiter = ',')]
     picture_prefix: Vec<String>,
 
@@ -105,7 +105,11 @@ impl UiArgs {
     fn checks(&self) -> Vec<Check> {
         let has_plate_rule = !self.text_contrast.is_empty() || !self.forbid_on.is_empty();
         let is_active = |check: &Check| match self.checks.as_slice() {
-            [] => *check != Check::TextOnPlate || has_plate_rule,
+            [] => match check {
+                Check::TextOnPlate => has_plate_rule,
+                Check::NoBoxStroke => false,
+                _ => true,
+            },
             asked => asked.contains(check),
         };
         let all = Check::value_variants().iter().copied();
@@ -184,6 +188,7 @@ mod tests {
         let with_rule = ["--check", "font-size", "--text-contrast", "#FF8000"];
         assert_eq!(checks(&with_rule), [Check::FontSize]);
         assert_eq!(checks(&["--check", "text-on-plate"]), [Check::TextOnPlate]);
+        assert_eq!(checks(&["--check", "no-box-stroke"]), [Check::NoBoxStroke]);
         assert!(options(&["--check", "font"]).is_err());
     }
 

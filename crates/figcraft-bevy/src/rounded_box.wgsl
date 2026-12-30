@@ -37,6 +37,20 @@ fn coverage(point: vec2<f32>, size: vec2<f32>, radius_x: vec4<f32>, radius_y: ve
     return min(clamp(0.5 + inside, 0.0, 1.0), min(top, bottom));
 }
 
+// Share of a pixel inside the border of the rounded box.
+fn coverage_within(
+    point: vec2<f32>,
+    size: vec2<f32>,
+    border: vec4<f32>,
+    radius_x: vec4<f32>,
+    radius_y: vec4<f32>,
+) -> f32 {
+    let middle = 0.5 * (border.xy - border.zw);
+    let inner_x = max(radius_x - border.xzzx, vec4<f32>(0.0));
+    let inner_y = max(radius_y - border.yyww, vec4<f32>(0.0));
+    return coverage(point - middle, size - border.xy - border.zw, inner_x, inner_y);
+}
+
 // A box with round corners that cuts what is drawn in it.
 struct Clip {
     // Corners of what is drawn, for those that Bevy makes smaller. In the order of `radii`.
@@ -50,14 +64,18 @@ struct Clip {
     radii: vec4<f32>,
 }
 
+// `point`, which is relative to the middle of what is drawn, relative to that of the box.
+fn seen_from(clip: Clip, point: vec2<f32>) -> vec2<f32> {
+    return clip.place.xy + clip.turn.xy * point.x + clip.turn.zw * point.y;
+}
+
 // Share of the pixel at `point` that the box leaves. `point` is relative to the middle of what is
 // drawn.
 fn left_by(clip: Clip, point: vec2<f32>) -> f32 {
     if clip.place.z <= 0.0 {
         return 1.0;
     }
-    let at = clip.place.xy + clip.turn.xy * point.x + clip.turn.zw * point.y;
-    return coverage(at, clip.place.zw, clip.radii, clip.radii);
+    return coverage(seen_from(clip, point), clip.place.zw, clip.radii, clip.radii);
 }
 
 const LUMA = vec3<f32>(0.2126, 0.7152, 0.0722);
@@ -70,4 +88,15 @@ fn to_linear(c: vec3<f32>) -> vec3<f32> {
 fn to_srgb(c: vec3<f32>) -> vec3<f32> {
     let curve = 1.055 * pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4)) - 0.055;
     return select(curve, c * 12.92, c <= vec3<f32>(0.0031308));
+}
+
+// `veil_alpha_for_linear` of figcraft-bevy-schema. A test compares the two.
+fn alpha_in_linear(luma: f32, alpha: f32, ground: f32) -> f32 {
+    let mixed = mix(ground, luma, alpha);
+    let linear = to_linear(vec3<f32>(ground, luma, mixed));
+    let reach = linear.x - linear.y;
+    if abs(reach) < 0.0001 {
+        return alpha;
+    }
+    return clamp((linear.x - linear.z) / reach, 0.0, 1.0);
 }

@@ -311,5 +311,6 @@ fn layer_of(spec: &UiNode, opacity: f32) -> Option<Layer> {
     if let Some(text) = &spec.text {
         return is_pile(text).then(|| Layer::new(opacity, ground_of(text.color_srgb)));
     }
-    (!spec.children.is_empty()).then(|| Layer::new(opacity, LIGHT))
+    let is_pile = !spec.children.is_empty() || !spec.inner_shadows.is_empty();
+    is_pile.then(|| Layer::new(opacity, LIGHT))
 }

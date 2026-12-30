@@ -16,11 +16,7 @@ fn spawn_alone(node: UiNode) -> (App, Entity) {
 }
 
 fn stroke(align: StrokeAlign) -> Option<StrokeSpec> {
-    Some(StrokeSpec {
-        weight: 4.0,
-        align,
-        srgb: INK,
-    })
+    Some(StrokeSpec::solid(4.0, align, INK))
 }
 
 fn color([r, g, b, a]: [f32; 4]) -> Color {
@@ -149,7 +145,8 @@ fn stacked_fills_lie_under_the_children() {
         panic!("{children:?}");
     };
     assert_eq!(get::<BackgroundColor>(&app, red).0, color(RED));
-    assert!(app.world().get::<ImageNode>(coin).is_some());
+    let is_cut = app.world().get::<Filtered>(coin).is_some();
+    assert!(is_cut, "the material ends it under the stroke");
     assert_eq!(
         *get::<BorderColor>(&app, ring),
         BorderColor::all(color(INK))
@@ -158,6 +155,50 @@ fn stacked_fills_lie_under_the_children() {
     for layer in [red, coin, ring] {
         assert_eq!(place(&app, layer), place(&app, ui.root));
     }
+}
+
+/// The borders of the nodes that draw `fill` and a stroke of 4 over it, and what the first shows.
+fn borders(fill: FillSpec, alpha: f32, opacity: f32) -> ([UiRect; 2], Option<VisualBox>) {
+    let mut node = frame("Card", [0.0, 0.0, 400.0, 200.0]);
+    let [r, g, b, _] = INK;
+    node.fills = vec![solid(RED), fill];
+    node.stroke = Some(StrokeSpec::solid(
+        4.0,
+        StrokeAlign::Inside,
+        [r, g, b, alpha],
+    ));
+    node.opacity = opacity;
+    let (app, card) = spawn_alone(node);
+    let layers = get::<Children>(&app, card);
+    let [_, fill, ring] = layers[..] else {
+        panic!("{layers:?}");
+    };
+    let picture = app.world().get::<ImageNode>(fill);
+    let borders = [fill, ring].map(|layer| get::<Node>(&app, layer).border);
+    (borders, picture.map(|it| it.visual_box))
+}
+
+#[test]
+fn a_fill_ends_under_the_middle_of_an_opaque_stroke() {
+    let wide = |width: f32| UiRect::all(px(width));
+    let tiles = |mode| {
+        let mut tiles = image("tile.png", default());
+        if let FillSpec::Image { scale_mode, .. } = &mut tiles {
+            *scale_mode = mode;
+        }
+        tiles
+    };
+    let tucked = [wide(2.0), wide(4.0)];
+    assert_eq!(borders(solid(RED), 1.0, 1.0), (tucked, None));
+    let inside = Some(VisualBox::PaddingBox);
+    let tiled = borders(tiles(ImageScaleMode::Tile), 1.0, 1.0);
+    assert_eq!(tiled, (tucked, inside));
+
+    let whole = [wide(0.0), wide(4.0)];
+    assert_eq!(borders(solid(RED), 0.5, 1.0), (whole, None), "shows below");
+    assert_eq!(borders(solid(RED), 1.0, 0.5), (whole, None), "fades");
+    let fitted = borders(tiles(ImageScaleMode::Fit), 1.0, 1.0);
+    assert_eq!(fitted.0, whole, "has edges of its own");
 }
 
 #[test]

@@ -127,7 +127,7 @@ fn is_flat(spec: &UiNode) -> bool {
 
 /// Width of the stroke inside the box. The others lie around it.
 pub(crate) fn inside_stroke(node: &UiNode) -> f32 {
-    match node.stroke {
+    match &node.stroke {
         Some(stroke) if stroke.align == StrokeAlign::Inside => stroke.weight,
         _ => 0.0,
     }

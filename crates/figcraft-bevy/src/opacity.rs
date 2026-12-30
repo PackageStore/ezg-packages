@@ -6,8 +6,10 @@ use bevy::ui::{BackgroundGradient, Gradient};
 
 use crate::arc::UiArc;
 use crate::filter::Filtered;
+use crate::inner_shadow::InnerShadows;
 use crate::layer::Layer;
 use crate::shadow::CutShadow;
+use crate::stroke::GradientStroke;
 
 /// Opacity of a node and all below it, from 0 to 1. Those of nested nodes multiply.
 ///
@@ -39,10 +41,12 @@ pub(crate) struct Inks {
     picture: Option<&'static mut ImageNode>,
     filtered: Option<&'static mut Filtered>,
     arc: Option<&'static mut UiArc>,
+    stroke: Option<&'static mut GradientStroke>,
     text: Option<&'static mut TextColor>,
     text_shadow: Option<&'static mut TextShadow>,
     shadow: Option<&'static mut BoxShadow>,
     cut_shadow: Option<&'static mut CutShadow>,
+    inner_shadows: Option<&'static mut InnerShadows>,
 }
 
 impl InksItem<'_, '_> {
@@ -83,6 +87,9 @@ impl InksItem<'_, '_> {
         if let Some(arc) = &mut self.arc {
             visit(&mut arc.color);
         }
+        for (_, color) in self.stroke.iter_mut().flat_map(|it| &mut it.gradient.stops) {
+            visit(color);
+        }
         if let Some(text) = &mut self.text {
             visit(&mut text.0);
         }
@@ -93,6 +100,9 @@ impl InksItem<'_, '_> {
             visit(&mut shadow.color);
         }
         if let Some(shadow) = &mut self.cut_shadow {
+            visit(&mut shadow.color);
+        }
+        for shadow in self.inner_shadows.iter_mut().flat_map(|it| &mut it.shadows) {
             visit(&mut shadow.color);
         }
     }

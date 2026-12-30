@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{is_default, is_on, on};
 
-/// Portrait design frame. Its `y = 0` is the top edge of the safe area.
+/// Portrait design frame, the one of an export that names no other. Its `y = 0` is the top edge of the safe area.
 pub const DESIGN_FRAME: [f32; 2] = [1080.0, 2400.0];
 
 /// Relative to the parent node.

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use common::{Picture, image_fill, layer, open, picture};
 use figcraft_bevy_cli::archive::FigCraftArchive;
 use figcraft_bevy_cli::export::{Exported, MANIFEST, Options, TOKENS, export};
-use figcraft_bevy_schema::{BridgeManifest, DocumentDeps, TokenSet, UiTree};
+use figcraft_bevy_schema::{BridgeManifest, DESIGN_FRAME, DocumentDeps, TokenSet, UiTree};
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
@@ -28,6 +28,7 @@ impl Export {
         Options {
             out_layout: self.folder.path().join("ui/layout"),
             out_assets: self.folder.path().join("ui/sprites"),
+            frame: DESIGN_FRAME,
             screens: screens.iter().map(|name| name.to_string()).collect(),
             components: true,
             exclude_layers: Vec::new(),
@@ -53,7 +54,11 @@ fn art() -> Picture {
 }
 
 fn frame(id: u64, name: &str, art: u64) -> Value {
-    let size = [1200.0 * id as f64, 0.0, 1080.0, 2400.0];
+    framed(id, name, art, DESIGN_FRAME)
+}
+
+fn framed(id: u64, name: &str, art: u64, [width, height]: [f32; 2]) -> Value {
+    let size = [1200.0 * id as f64, 0.0, width.into(), height.into()];
     layer(id, "frame", name, size, json!({"children": [art]}))
 }
 
@@ -187,6 +192,33 @@ fn a_file_that_went_missing_is_written_again() {
     assert_eq!(again.written, ["screen-home.ui.json"]);
     assert_eq!(again.images_written, 1);
     assert!(picture.is_file());
+}
+
+#[test]
+fn the_screens_have_the_frame_that_is_asked_for() {
+    let out = Export::new();
+    let wide = [2400.0, 1080.0];
+    let art = art();
+    let layers = vec![
+        framed(2, "Screen-Wide", 3, wide),
+        shown(3, 2, &art, 0.0),
+        frame(4, "Screen-Upright", 5),
+        shown(5, 4, &art, 0.0),
+    ];
+    let options = Options {
+        frame: wide,
+        ..out.options(&[])
+    };
+    let exported = export(&open(layers, &[&art]), "small.figcraft", &options).unwrap();
+    assert_eq!(exported.other_frames, ["Screen-Upright"]);
+
+    let manifest = out.manifest();
+    assert_eq!(manifest.design_frame, wide);
+    let names: Vec<_> = manifest.screens.iter().map(|entry| &*entry.name).collect();
+    assert_eq!(names, ["Screen-Wide"]);
+    let tree = fs::read(out.file("screen-wide.ui.json")).unwrap();
+    let tree: UiTree = serde_json::from_slice(&tree).unwrap();
+    assert_eq!(tree.design_size, wide);
 }
 
 #[test]

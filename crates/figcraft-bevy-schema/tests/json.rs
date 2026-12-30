@@ -110,11 +110,7 @@ fn plate() -> UiNode {
             linear_veil_ink: true,
         },
     ];
-    node.stroke = Some(StrokeSpec {
-        weight: 4.0,
-        align: StrokeAlign::Outside,
-        srgb: WHITE,
-    });
+    node.stroke = Some(StrokeSpec::solid(4.0, StrokeAlign::Outside, WHITE));
     node
 }
 
@@ -157,6 +153,14 @@ fn a_component_set_round_trips() {
         color_srgb: WHITE,
         linear_veil_ink: false,
     }];
+    root.inner_shadows = [[0.0, 6.0], [0.0, -8.0]]
+        .map(|offset| InnerShadowSpec {
+            offset,
+            blur: 12.0,
+            spread: -2.0,
+            color_srgb: WHITE,
+        })
+        .into();
     root.children = vec![plate(), label()];
     let variant = UiVariant {
         id: "4".into(),
@@ -181,6 +185,8 @@ fn a_component_set_round_trips() {
     assert_eq!(layout["pin"]["safe_area_anchor"], "bottom");
     assert_eq!(layout["limits"], json!({"max_width": 1200.0}));
     assert_eq!(layout["strokes_included"], false);
+    let shadows = &json["root"]["inner_shadows"];
+    assert_eq!(shadows[1]["offset"], json!([0.0, -8.0]), "bottom first");
 }
 
 #[test]

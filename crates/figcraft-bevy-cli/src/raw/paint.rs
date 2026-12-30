@@ -1,5 +1,6 @@
 //! Paints, strokes and effects of a layer. The ones FigCraft draws again are written back as it wrote them.
 
+use figcraft_bevy_schema::GradientStop;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -95,6 +96,17 @@ impl RawFill {
     pub fn solid(&self) -> Option<[f32; 4]> {
         let color = self.color.filter(|_| self.fill_type == "solid")?;
         Some(color.srgb(self.opacity))
+    }
+
+    /// Start, end and stops of a linear gradient.
+    pub fn linear_gradient(&self) -> Option<([f32; 2], [f32; 2], Vec<GradientStop>)> {
+        let is_linear = self.gradient_kind.as_deref() == Some("linear");
+        let (from, to) = (self.from.filter(|_| is_linear)?, self.to?);
+        let stops = self.stops.iter().map(|stop| GradientStop {
+            position: stop.position,
+            srgb: stop.color.srgb(self.opacity),
+        });
+        Some((from, to, stops.collect()))
     }
 }
 

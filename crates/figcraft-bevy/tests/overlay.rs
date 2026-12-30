@@ -39,11 +39,7 @@ fn painted(name: &str, rect: [f32; 4]) -> UiNode {
     dot.fills = vec![solid(RED)];
     let mut node = frame(name, rect);
     node.fills = vec![solid(INK), solid(RED)];
-    node.stroke = Some(StrokeSpec {
-        weight: 4.0,
-        align: StrokeAlign::Inside,
-        srgb: INK,
-    });
+    node.stroke = Some(StrokeSpec::solid(4.0, StrokeAlign::Inside, INK));
     node.shadows = vec![BoxShadowSpec {
         offset: [0.0, 4.0],
         blur: 8.0,

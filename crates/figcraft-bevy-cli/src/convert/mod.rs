@@ -28,7 +28,7 @@ use crate::resolve::Layer;
 use crate::shapes::own_radii;
 
 /// Types whose box is what they draw. An ellipse is a round one.
-const BOXES: [&str; 5] = ["frame", "rectangle", "component", "instance", "ellipse"];
+pub(crate) const BOXES: [&str; 5] = ["frame", "rectangle", "component", "instance", "ellipse"];
 /// Types that draw nothing of their own.
 const HOLDERS: [&str; 3] = ["group", "section", "slice"];
 
@@ -172,6 +172,7 @@ impl<'a> Converter<'a> {
             return Ok(());
         }
         node.shadows = paint::shadows(layer, node);
+        node.inner_shadows = paint::inner_shadows(layer);
         Ok(())
     }
 
@@ -228,7 +229,8 @@ impl<'a> Converter<'a> {
         let seen = raw.effects.iter().flatten().filter(|it| it.is_seen());
         let text = node.text.as_ref();
         let has_text_shadow = text.is_some_and(|text| text.style.shadow.is_some());
-        let shown = node.shadows.len() + usize::from(has_text_shadow);
+        let of_box = node.shadows.len() + node.inner_shadows.len();
+        let shown = of_box + usize::from(has_text_shadow);
         self.notes
             .add_all(raw, &[("shadow or blur", seen.count() > shown)]);
     }

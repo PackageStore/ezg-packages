@@ -30,11 +30,7 @@ fn icon() -> UiTreeAsset {
     let mut ring = frame("Ring", [8.0, 16.0, 40.0, 24.0]);
     ring.radii = CornerRadii::all(12.0);
     ring.fills = vec![solid(RED)];
-    ring.stroke = Some(StrokeSpec {
-        weight: 4.0,
-        align: StrokeAlign::Inside,
-        srgb: INK,
-    });
+    ring.stroke = Some(StrokeSpec::solid(4.0, StrokeAlign::Inside, INK));
     let mut word = text("Word", "II");
     word.layout = LayoutSpec::absolute(rect([8.0, 44.0, 40.0, 16.0]), default());
     let mut art = frame("Group-Art", [300.0, 20.0, 64.0, 64.0]);
@@ -49,11 +45,7 @@ fn icon() -> UiTreeAsset {
 fn slot(name: &str, rect: [f32; 4]) -> UiNode {
     let mut slot = frame(name, rect);
     slot.fills = vec![solid(RED)];
-    slot.stroke = Some(StrokeSpec {
-        weight: 6.0,
-        align: StrokeAlign::Inside,
-        srgb: INK,
-    });
+    slot.stroke = Some(StrokeSpec::solid(6.0, StrokeAlign::Inside, INK));
     slot.children = vec![text("Old", "x")];
     slot
 }

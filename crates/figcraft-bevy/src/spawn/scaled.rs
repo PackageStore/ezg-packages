@@ -1,8 +1,8 @@
 //! A node and all that is in it, drawn smaller or larger.
 
 use figcraft_bevy_schema::{
-    AxisSizing, BoxShadowSpec, CornerRadii, Edges, FillSpec, LayoutSpec, LetterSpacingSpec,
-    LineHeightSpec, Rect, SizeLimits, TextSpec, UiNode,
+    AxisSizing, CornerRadii, Edges, FillSpec, LayoutSpec, LetterSpacingSpec, LineHeightSpec, Rect,
+    SizeLimits, TextSpec, UiNode,
 };
 
 pub(super) fn scaled(node: &UiNode, by: f32) -> UiNode {
@@ -21,7 +21,10 @@ fn scale(node: &mut UiNode, by: f32) {
         stroke.weight *= by;
     }
     for shadow in &mut node.shadows {
-        scale_shadow(shadow, by);
+        scale_shadow(&mut shadow.offset, &mut shadow.blur, &mut shadow.spread, by);
+    }
+    for shadow in &mut node.inner_shadows {
+        scale_shadow(&mut shadow.offset, &mut shadow.blur, &mut shadow.spread, by);
     }
     if let Some(text) = &mut node.text {
         scale_text(text, by);
@@ -108,10 +111,10 @@ fn scale_fill(fill: &mut FillSpec, by: f32) {
     }
 }
 
-fn scale_shadow(shadow: &mut BoxShadowSpec, by: f32) {
-    shadow.offset = shadow.offset.map(|offset| offset * by);
-    shadow.blur *= by;
-    shadow.spread *= by;
+fn scale_shadow(offset: &mut [f32; 2], blur: &mut f32, spread: &mut f32, by: f32) {
+    *offset = offset.map(|offset| offset * by);
+    *blur *= by;
+    *spread *= by;
 }
 
 /// Shares of the font size follow it.

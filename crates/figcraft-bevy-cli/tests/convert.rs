@@ -2,13 +2,13 @@
 
 mod common;
 
-use common::{image_fill, layer, open, picture, plate_pixels, slices, solid};
+use common::{image_fill, layer, merge, open, picture, plate_pixels, slices, solid};
 use figcraft_bevy_cli::archive::FigCraftArchive;
 use figcraft_bevy_cli::assets::Assets;
 use figcraft_bevy_cli::convert::Converter;
 use figcraft_bevy_schema::{
-    AxisSizing, BoxShadowSpec, Edges, FillSpec, FlexDir, LayoutSpec, MainAlign, SizeLimits, UiNode,
-    UiNodeKind, UiTree, UiTreeKind,
+    AxisSizing, BoxShadowSpec, Edges, FillSpec, FlexDir, InnerShadowSpec, LayoutSpec, MainAlign,
+    SizeLimits, UiNode, UiNodeKind, UiTree, UiTreeKind,
 };
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
@@ -265,6 +265,60 @@ fn a_box_throws_its_shadow_and_an_empty_one_none() {
     let notes = converter.notes.to_string();
     assert!(notes.contains("shadow or blur"), "{notes}");
     assert!(notes.contains("first Empty in Screen"), "{notes}");
+}
+
+/// The clay of a button: a warm light at the top over a dark roll at the bottom.
+#[test]
+fn a_box_keeps_the_shadows_in_it_whether_or_not_it_has_a_fill() {
+    let shadow = |kind: &str, y: f64, more: Value| {
+        let mut shadow = json!({
+            "type": kind, "color": {"r": 1.0, "g": 0.9, "b": 0.8, "a": 0.5}, "offset": [0.0, y],
+            "radius": 12.0, "spread": -2.0, "visible": true,
+        });
+        merge(&mut shadow, more);
+        shadow
+    };
+    let effects = json!([
+        shadow("innerShadow", -8.0, json!({})),
+        shadow("dropShadow", 4.0, json!({})),
+        shadow("innerShadow", 6.0, json!({})),
+        shadow("innerShadow", 9.0, json!({"visible": false})),
+    ]);
+    let at = [0.0, 0.0, 60.0, 40.0];
+    let button = json!({"fills": solid(), "effects": effects});
+    let well = json!({"effects": [shadow("innerShadow", 6.0, json!({}))]});
+    let blurred = json!([
+        shadow("innerShadow", 6.0, json!({})),
+        shadow("layerBlur", 0.0, json!({}))
+    ]);
+    let layers = |blurred: Value| {
+        screen(vec![
+            layer(10, "frame", "Button", at, button.clone()),
+            layer(11, "ellipse", "Well", at, well.clone()),
+            layer(12, "frame", "Blurred", at, json!({"effects": blurred})),
+        ])
+    };
+    let archive = open(layers(json!([])), &[]);
+    let mut sound = converter(&archive);
+    let tree = sound.tree(SCREEN, UiTreeKind::Screen).unwrap().unwrap();
+    let [button, well, _] = tree.root.children.as_slice() else {
+        panic!("three boxes");
+    };
+    let wanted = [-8.0, 6.0].map(|y| InnerShadowSpec {
+        offset: [0.0, y],
+        blur: 12.0,
+        spread: -2.0,
+        color_srgb: [1.0, 0.9, 0.8, 0.5],
+    });
+    assert_eq!(button.inner_shadows, wanted, "bottom first");
+    assert_eq!(button.shadows.len(), 1);
+    assert_eq!(well.inner_shadows, wanted[1..]);
+    assert_eq!(sound.notes.count("shadow or blur"), 0, "{}", sound.notes);
+
+    let archive = open(layers(blurred), &[]);
+    let mut lossy = converter(&archive);
+    lossy.tree(SCREEN, UiTreeKind::Screen).unwrap();
+    assert_eq!(lossy.notes.count("shadow or blur"), 1, "the blur");
 }
 
 #[test]

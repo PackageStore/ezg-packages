@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
-use figcraft_bevy_schema::{BoxShadowSpec, CornerRadii, FillSpec, StrokeAlign, UiNode};
+use figcraft_bevy_schema::{BoxShadowSpec, CornerRadii, FillSpec, StrokeSpec, UiNode};
 
 use crate::clip::outgrows_bevy;
 use crate::color::{color, veil};
@@ -56,6 +56,7 @@ impl UiMaterial for ShadowMaterial {
 pub(crate) fn plugin(app: &mut App) {
     let source = concat!(
         include_str!("rounded_box.wgsl"),
+        include_str!("soft_box.wgsl"),
         include_str!("shadow.wgsl")
     );
     add_shader(app, &shader::SHADOW, "shadow.wgsl", source);
@@ -74,7 +75,7 @@ pub(crate) fn cast(
     opacity: f32,
 ) -> Vec<Entity> {
     let shadows = spec.shadows.iter();
-    let outset = outset(spec);
+    let outset = spec.stroke.as_ref().map_or(0.0, StrokeSpec::outset);
     let is_as_large = shadows.clone().all(|it| it.spread + outset == 0.0);
     let is_bevys = is_as_large && opacity == 1.0 && is_filled(spec) && !outgrows_bevy(spec);
     if !spec.clip_children && !is_bevys {
@@ -101,18 +102,6 @@ fn ink(shadow: &BoxShadowSpec, opacity: f32) -> Color {
     ink(shadow.color_srgb, opacity)
 }
 
-/// How far the stroke reaches out of the box.
-fn outset(spec: &UiNode) -> f32 {
-    let Some(stroke) = spec.stroke else {
-        return 0.0;
-    };
-    match stroke.align {
-        StrokeAlign::Inside => 0.0,
-        StrokeAlign::Center => 0.5 * stroke.weight,
-        StrokeAlign::Outside => stroke.weight,
-    }
-}
-
 /// Whether nothing shows through the box.
 fn is_filled(spec: &UiNode) -> bool {
     spec.fills.iter().any(|fill| match fill {
@@ -137,7 +126,7 @@ fn cut(spec: &UiNode, shadow: &BoxShadowSpec, outset: f32, opacity: f32) -> impl
         border: px(reach).into(),
         ..default()
     };
-    let ring = match spec.stroke {
+    let ring = match &spec.stroke {
         Some(stroke) if spec.fills.is_empty() => stroke.weight,
         _ => 0.0,
     };

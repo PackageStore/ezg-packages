@@ -38,7 +38,7 @@ swash = "0.2.11"
 # A font for the tests that need one.
 bevy = { version = "0.20.1", default-features = false, features = ["default_font"] }
 figcraft-bevy-cli = { path = "../figcraft-bevy-cli" }
-naga = { version = "30.0.2", features = ["wgsl-in"] }
+naga = { version = "30.0.2", features = ["glsl-out", "wgsl-in"] }
 tempfile.workspace = true
 wesl = { version = "0.6.0", features = ["eval"] }
 zip.workspace = true

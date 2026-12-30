@@ -27,8 +27,9 @@ pub(crate) fn outgrows_bevy(spec: &UiNode) -> bool {
 /// Cuts the picture of its node to its own corners and to those of `by`, a box above it or the node
 /// itself.
 ///
-/// A picture that stretches takes it, and a plain colour, which is drawn as one. All others keep the
-/// corners that stick out: texts, strokes, gradients and sliced or tiled pictures.
+/// A picture that stretches takes it, a plain colour, which is drawn as one, an arc, a stroke in a
+/// gradient and the shadows in a box. All others keep the corners that stick out: texts, strokes of one colour, fills in a
+/// gradient and sliced or tiled pictures.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 pub(crate) struct RoundClip {
     by: Entity,
@@ -54,20 +55,22 @@ pub(crate) struct ClipShape {
 }
 
 impl ClipShape {
-    /// `from_node` leads from the middle of the picture, with corners of `own`, to the middle of
-    /// `clip`.
-    fn new(own: Vec4, (node, clip): (&Node, &ComputedNode), from_node: Affine2) -> Self {
+    /// The box of `clip` as a node at `at` sees it: from the middle of the one to that of the other.
+    pub fn seen_from(
+        at: &UiGlobalTransform,
+        (node, clip, clip_at): (&Node, &ComputedNode, &UiGlobalTransform),
+    ) -> Option<Self> {
         let Affine2 {
             matrix2,
             translation,
-        } = from_node;
+        } = clip_at.try_inverse()? * Affine2::from(*at);
         let place = (translation * STEPS).round() / STEPS;
-        Self {
-            own,
+        Some(Self {
+            own: Vec4::ZERO,
             turn: Vec4::from((matrix2.x_axis, matrix2.y_axis)),
             place: Vec4::from((place, clip.size())),
             radii: drawn_radii(node, clip),
-        }
+        })
     }
 }
 
@@ -95,16 +98,15 @@ pub(crate) fn measure(
     boxes: Query<(&Node, &ComputedNode, &UiGlobalTransform)>,
 ) {
     for (mut clip, node, computed, at) in &mut clipped {
-        let Ok((box_node, box_computed, box_at)) = boxes.get(clip.by) else {
+        let by = clip.by;
+        let Ok(clip_box) = boxes.get(by) else {
             continue;
         };
-        let Some(into_box) = box_at.try_inverse() else {
+        let Some(seen) = ClipShape::seen_from(at, clip_box) else {
             continue;
         };
         let own = drawn_radii(node, computed);
-        let from_node = into_box * Affine2::from(*at);
-        let shape = ClipShape::new(own, (box_node, box_computed), from_node);
-        let by = clip.by;
+        let shape = ClipShape { own, ..seen };
         clip.set_if_neq(RoundClip { by, shape });
     }
 }

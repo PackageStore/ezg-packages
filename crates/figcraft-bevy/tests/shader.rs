@@ -2,11 +2,20 @@
 
 #[path = "shader/arc.rs"]
 mod arc;
+#[path = "shader/inner_shadow.rs"]
+mod inner_shadow;
+#[path = "shader/stroke.rs"]
+mod stroke;
 
 use arc::ARC;
 use figcraft_bevy::schema::{CornerRadii, ImageFilterSpec, veil_alpha_for_linear};
+use inner_shadow::INNER_SHADOW;
+use naga::ShaderStage;
+use naga::back::glsl;
 use naga::front::wgsl;
+use naga::proc::BoundsCheckPolicies;
 use naga::valid::{Capabilities, ValidationFlags, Validator};
+use stroke::STROKE;
 use wesl::syntax::{Expression, TranslationUnit};
 
 const IMAGE_FILTER: &str = concat!(
@@ -15,6 +24,7 @@ const IMAGE_FILTER: &str = concat!(
 );
 const SHADOW: &str = concat!(
     include_str!("../src/rounded_box.wgsl"),
+    include_str!("../src/soft_box.wgsl"),
     include_str!("../src/shadow.wgsl")
 );
 const LAYER: &str = concat!(
@@ -22,13 +32,36 @@ const LAYER: &str = concat!(
     include_str!("../src/layer.wgsl")
 );
 
+/// Also as the GLSL ES 3.00 that a browser with WebGL2 gets, which is where an array or a loop may be
+/// one that it has not.
 #[test]
 fn the_shaders_are_valid() {
-    for shader in [IMAGE_FILTER, SHADOW, LAYER, ARC] {
+    for shader in [IMAGE_FILTER, SHADOW, INNER_SHADOW, LAYER, ARC, STROKE] {
         let module = wgsl::parse_str(shader);
         let module = module.unwrap_or_else(|e| panic!("{}", e.emit_to_string(shader)));
         let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
-        validator.validate(&module).expect("a valid shader");
+        let info = validator.validate(&module).expect("a valid shader");
+
+        let version = glsl::Version::Embedded {
+            version: 300,
+            is_webgl: true,
+        };
+        let options = glsl::Options {
+            version,
+            ..Default::default()
+        };
+        let pipeline = glsl::PipelineOptions {
+            shader_stage: ShaderStage::Fragment,
+            entry_point: "fragment".into(),
+            multiview: None,
+        };
+        let mut text = String::new();
+        let bounds = BoundsCheckPolicies::default();
+        let writer = glsl::Writer::new(&mut text, &module, &info, &options, &pipeline, bounds);
+        let written = writer.and_then(|mut writer| writer.write());
+        written.expect("a shader for WebGL2");
+        assert!(text.starts_with("#version 300 es"), "{text}");
+        assert!(!text.contains("buffer "), "WebGL2 has no storage buffers");
     }
 }
 

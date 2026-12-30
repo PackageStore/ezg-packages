@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, Subcommand};
 use figcraft_bevy_cli::archive::FigCraftArchive;
 use figcraft_bevy_cli::concentric::{DEFAULT_TOLERANCE, Options};
@@ -176,6 +176,9 @@ pub struct ExportArgs {
     /// Folder of the PNGs
     #[arg(long)]
     pub out_assets: PathBuf,
+    /// Size of the screens, WIDTHxHEIGHT; the manifest says it too
+    #[arg(long, default_value = "1080x2400", value_parser = parse_frame)]
+    pub frame: Frame,
     /// Only the screens of these names, separated by commas; the others stay as they were exported
     #[arg(long, value_delimiter = ',')]
     pub screens: Vec<String>,
@@ -188,6 +191,17 @@ pub struct ExportArgs {
     /// Write every file again
     #[arg(long)]
     pub force: bool,
+}
+
+/// A type of its own, for clap takes an array for a list of values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Frame(pub [f32; 2]);
+
+fn parse_frame(text: &str) -> Result<Frame> {
+    let sides = text.split_once('x').context("a frame is WIDTHxHEIGHT")?;
+    let (width, height): (u32, u32) = (sides.0.trim().parse()?, sides.1.trim().parse()?);
+    ensure!(width > 0 && height > 0, "the frame is empty");
+    Ok(Frame([width as f32, height as f32]))
 }
 
 fn parse_rgb(hex: &str) -> Result<[u8; 3]> {
@@ -243,6 +257,28 @@ mod tests {
         let args = concentric(&["--picture-prefix", "Icon-,Art-", "ui.figcraft"]).unwrap();
         assert_eq!(args.source.file, PathBuf::from("ui.figcraft"));
         assert_eq!((args.source.attach, args.source.document), (None, None));
+    }
+
+    #[test]
+    fn the_frame_of_an_export_is_upright_unless_asked() {
+        let frame = |more: &[&str]| {
+            let folders = ["--out-layout", "ui", "--out-assets", "ui/img"];
+            let line = [
+                &["figcraft-bevy", "export", "ui.figcraft"],
+                &folders[..],
+                more,
+            ]
+            .concat();
+            match Cli::try_parse_from(line).ok()?.command {
+                Command::Export(args) => Some(args.frame.0),
+                _ => None,
+            }
+        };
+        assert_eq!(frame(&[]), Some(figcraft_bevy_schema::DESIGN_FRAME));
+        assert_eq!(frame(&["--frame", "2400x1080"]), Some([2400.0, 1080.0]));
+        for wrong in ["2400", "2400x", "0x1080", "wide"] {
+            assert_eq!(frame(&["--frame", wrong]), None, "{wrong}");
+        }
     }
 
     #[test]

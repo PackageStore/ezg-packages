@@ -50,11 +50,7 @@ fn an_opaque_box_throws_the_shadow_of_bevy() {
 fn a_shadow_that_would_show_through_has_a_node_of_its_own() {
     let glass = vec![solid([1.0, 0.0, 0.0, 0.3])];
     let mut ring = card(Vec::new(), 6.0);
-    ring.stroke = Some(StrokeSpec {
-        weight: 12.0,
-        align: StrokeAlign::Inside,
-        srgb: INK,
-    });
+    ring.stroke = Some(StrokeSpec::solid(12.0, StrokeAlign::Inside, INK));
     // Three deviations of 8, the offset of 5 and a pixel, with a spread of 6 in the others.
     for (card, reach) in [
         (card(glass, 0.0), 30.0),

@@ -1947,7 +1947,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-bevy"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bevy",
  "figcraft-bevy-cli",
@@ -1964,7 +1964,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-bevy-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "base64",
@@ -1980,7 +1980,7 @@ dependencies = [
 
 [[package]]
 name = "figcraft-bevy-schema"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

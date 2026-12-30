@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use figcraft_bevy_schema::{
-    BridgeManifest, DESIGN_FRAME, DocumentDeps, DocumentEntry, SCHEMA_VERSION, UiTreeKind,
-    document_file_name, document_slug,
+    BridgeManifest, DocumentDeps, DocumentEntry, SCHEMA_VERSION, UiTreeKind, document_file_name,
+    document_slug,
 };
 
 use crate::archive::FigCraftArchive;
@@ -23,6 +23,8 @@ pub use figcraft_bevy_schema::{MANIFEST, TOKENS};
 pub struct Options {
     pub out_layout: PathBuf,
     pub out_assets: PathBuf,
+    /// Width and height of the screens. A game has one, upright or not.
+    pub frame: [f32; 2],
     /// Names of the screens to export. Every screen when empty.
     pub screens: Vec<String>,
     /// Components and component sets too. With `screens` only the sets that these point to, for all else is in them.
@@ -72,7 +74,10 @@ pub fn export(archive: &FigCraftArchive, source_file: &str, options: &Options) -
     let folder = way_between(&options.out_layout, &options.out_assets)?;
     let mut converter = Converter::new(archive, Assets::new(folder));
     let mut exported = Exported::default();
-    let mut manifest = BridgeManifest::new(source_file);
+    let mut manifest = BridgeManifest {
+        design_frame: options.frame,
+        ..BridgeManifest::new(source_file)
+    };
 
     converter.exclude_layers = options.excluded();
     let jobs = jobs(&archive.document, options, &mut exported.other_frames)?;
@@ -143,7 +148,7 @@ fn jobs(
     other_frames: &mut Vec<String>,
 ) -> Result<BTreeMap<String, Job>> {
     let mut jobs = BTreeMap::new();
-    for screen in screens(document, &options.screens, other_frames)? {
+    for screen in screens(document, options, other_frames)? {
         add_job(&mut jobs, screen)?;
     }
     if options.components {
@@ -185,9 +190,10 @@ impl Job {
 /// The frames on a page as large as the design frame, or the ones with these names, whatever their size.
 fn screens(
     document: &RawDocument,
-    wanted: &[String],
+    options: &Options,
     other_frames: &mut Vec<String>,
 ) -> Result<Vec<Job>> {
+    let wanted = &options.screens;
     let mut frames = Vec::new();
     for root in document.roots()? {
         let node = document.node(root.id)?;
@@ -202,7 +208,7 @@ fn screens(
     let mut screens = Vec::new();
     for frame in frames {
         let is_named = wanted.iter().any(|name| name == frame.name());
-        let is_screen = frame.size().map(|side| side as f32) == DESIGN_FRAME;
+        let is_screen = frame.size().map(|side| side as f32) == options.frame;
         if is_named || wanted.is_empty() && is_screen {
             screens.push(Job::new(frame, UiTreeKind::Screen));
         } else if wanted.is_empty() {

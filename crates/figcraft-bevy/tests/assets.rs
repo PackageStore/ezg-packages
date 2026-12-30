@@ -251,6 +251,7 @@ fn export_to(assets: &Path) {
     let options = Options {
         out_layout: assets.join("ui"),
         out_assets: assets.join("ui/img"),
+        frame: DESIGN_FRAME,
         screens: Vec::new(),
         components: true,
         exclude_layers: Vec::new(),

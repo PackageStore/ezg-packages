@@ -7,7 +7,7 @@ use std::path::Path;
 use common::{Picture, image_fill, layer, open, picture, plate_pixels, radius, slices, solid};
 use figcraft_bevy_cli::archive::FigCraftArchive;
 use figcraft_bevy_cli::export::{Exported, MANIFEST, Options, export};
-use figcraft_bevy_schema::{BridgeManifest, CornerRadii, FillSpec, UiNode, UiTree};
+use figcraft_bevy_schema::{BridgeManifest, CornerRadii, DESIGN_FRAME, FillSpec, UiNode, UiTree};
 use image::{Rgba, RgbaImage};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -98,6 +98,7 @@ fn run_without(
     let options = Options {
         out_layout: folder.join("layout"),
         out_assets: folder.join("sprites"),
+        frame: DESIGN_FRAME,
         screens: names(screens),
         components: true,
         exclude_layers: names(exclude_layers),
@@ -273,7 +274,7 @@ fn painted(id: u64, tags: Value, picture: &Picture, children: Value) -> Value {
 fn assert_unpainted(node: &UiNode) {
     assert_eq!(node.radii, CornerRadii::from([24.0; 4]));
     assert!(node.clip_children);
-    assert_eq!(node.stroke.map(|stroke| stroke.weight), Some(4.0));
+    assert_eq!(node.stroke.as_ref().map(|it| it.weight), Some(4.0));
     assert!(node.fills.is_empty() && node.shadows.is_empty());
 }
 

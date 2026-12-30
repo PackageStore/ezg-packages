@@ -69,7 +69,7 @@ fn fragment(in: Vertex) -> @location(0) vec4<f32> {
     let is_clipped = material.clip.place.z > 0.0;
     let radius_x = select(in.radius_x, material.clip.own, is_clipped);
     let radius_y = select(in.radius_y, material.clip.own, is_clipped);
-    let own = coverage(point, in.size, radius_x, radius_y);
+    let own = coverage_within(point, in.size, in.border, radius_x, radius_y);
     let share = min(own, left_by(material.clip, point));
     return vec4<f32>(rgb, texel.a * share) * material.color;
 }

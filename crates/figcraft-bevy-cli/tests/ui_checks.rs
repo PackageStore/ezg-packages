@@ -57,6 +57,45 @@ fn a_portrait_as_large_as_its_main_component_is_found_behind_its_mask() {
 }
 
 #[test]
+fn an_outline_of_a_box_is_found_and_no_other_stroke() {
+    let mut options = Options {
+        checks: vec![Check::NoBoxStroke],
+        ..Options::default()
+    };
+    options.buttons.picture_prefixes = vec!["Icon-".into()];
+    let stroke = |weight: f64, visible: bool| {
+        json!({
+            "strokes": [{"type": "solid", "color": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0}, "visible": visible}],
+            "stroke": {"weight": weight, "align": "inside"},
+        })
+    };
+    let place = [0.0, 0.0, 40.0, 40.0];
+    let icon = copy(
+        "Icon-Gem",
+        place,
+        vec![frame("Facet", stroke(2.0, true), vec![])],
+    );
+    let sound = vec![
+        words("GO", 40.0, stroke(4.0, true)),
+        nested::node("vector", "Tick", place, stroke(4.0, true), vec![]),
+        frame("Hidden", stroke(4.0, false), vec![]),
+        frame("Thin", stroke(0.0, true), vec![]),
+        icon,
+    ];
+    let of = |inside: Vec<Value>| report(vec![frame("Screen", json!({}), inside)], &options);
+    let clean = of(sound.clone());
+    assert!(clean.passes(), "{clean}");
+    assert_eq!(clean.seen, 3, "the screen and two boxes in it");
+
+    let round = nested::node("ellipse", "Badge", place, stroke(3.0, true), vec![]);
+    let outlined = vec![frame("Card", stroke(6.0, true), vec![round])];
+    let report = of([sound, outlined].concat());
+    let says: Vec<_> = report.faults.iter().map(|it| it.says.as_str()).collect();
+    let wanted = ["Card has a stroke of 6 px", "Badge has a stroke of 3 px"];
+    assert_eq!(says, wanted);
+}
+
+#[test]
 fn a_check_that_finds_nothing_fails() {
     let report = report(vec![frame("Screen", json!({}), vec![])], &font_size());
     assert_eq!((report.seen, report.faults.len()), (0, 0));

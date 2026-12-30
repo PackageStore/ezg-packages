@@ -101,11 +101,62 @@ pub enum ImageScaleMode {
     Tile,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StrokeSpec {
     pub weight: f32,
     pub align: StrokeAlign,
-    pub srgb: [f32; 4],
+    /// In JSON its fields stand beside the others.
+    #[serde(flatten)]
+    pub paint: StrokePaint,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum StrokePaint {
+    Solid {
+        srgb: [f32; 4],
+    },
+    /// `from` and `to` are fractions of the box, also where the stroke stands out of it.
+    LinearGradient {
+        from: [f32; 2],
+        to: [f32; 2],
+        stops: Vec<GradientStop>,
+    },
+}
+
+impl StrokeSpec {
+    pub fn solid(weight: f32, align: StrokeAlign, srgb: [f32; 4]) -> Self {
+        Self {
+            weight,
+            align,
+            paint: StrokePaint::Solid { srgb },
+        }
+    }
+
+    pub fn is_gradient(&self) -> bool {
+        matches!(self.paint, StrokePaint::LinearGradient { .. })
+    }
+
+    /// How far it reaches out of the box.
+    pub fn outset(&self) -> f32 {
+        match self.align {
+            StrokeAlign::Inside => 0.0,
+            StrokeAlign::Center => 0.5 * self.weight,
+            StrokeAlign::Outside => self.weight,
+        }
+    }
+
+    /// Whether it hides all that is under it where it is drawn at `opacity`.
+    pub fn is_opaque(&self, opacity: f32) -> bool {
+        let least = match &self.paint {
+            StrokePaint::Solid { srgb } => srgb[3],
+            StrokePaint::LinearGradient { stops, .. } => {
+                let alphas = stops.iter().map(|stop| stop.srgb[3]);
+                alphas.reduce(f32::min).unwrap_or(0.0)
+            }
+        };
+        least * opacity >= 1.0
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,4 +180,16 @@ pub struct BoxShadowSpec {
     /// Dark ink: it goes through `veil_linear_rgba`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub linear_veil_ink: bool,
+}
+
+/// Shadow that the outline of a box throws into it: over its fills, under its stroke and its children.
+/// Nothing of it leaves the box. A box without a fill has one too.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct InnerShadowSpec {
+    pub offset: [f32; 2],
+    /// Twice the standard deviation of the blur.
+    pub blur: f32,
+    /// How much further into the box it reaches, on every side.
+    pub spread: f32,
+    pub color_srgb: [f32; 4],
 }
