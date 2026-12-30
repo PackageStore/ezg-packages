@@ -1138,11 +1138,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "CLAUDE.md.zip",
-      "sha256": "0dc466062489de757b27a8566e7fd4222ce84b6f9e5852d25b2c1c23e2074813",
-      "size": 8690,
+      "sha256": "318f62e6cc25188e9af612e67ef500cc88bc5dc32abfd878ec0eb9809b7daf2f",
+      "size": 8744,
       "ownership": "base",
       "fileHashes": {
-        "CLAUDE.md": "16152340bbfdd8348db12356809b5e35ba8f9886cb264fd56fb5d46669671162"
+        "CLAUDE.md": "349e9a978b66183a33ef98db1a28b210c3e5184bf4fdfd95ab6514ea3602feff"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Config/CLAUDE.md.zip"
     },
@@ -2056,11 +2056,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "tracking-attribution.zip",
-      "sha256": "1ce0344503c9a7e4ebfad51d14a9edd2690ee2d356874d3ee555e3086124ced4",
-      "size": 2248,
+      "sha256": "f54bc7f049bba9cac367099ca50365de47c7041ec7e6417008d589d38ad6fb66",
+      "size": 2910,
       "ownership": "base",
       "fileHashes": {
-        ".claude/rules/tracking-attribution.md": "78da02c1654f5b7f3bae56147baf21eed9363b6d464dc3bd574cb2468f863978"
+        ".claude/rules/tracking-attribution.md": "5d297f42ad0ed0681fa7037fab45ffde3c7dad18b450a101fdc48fa8eebe571a"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Rules/tracking-attribution.zip"
     },
@@ -6380,11 +6380,11 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "rewards-service.zip",
-      "sha256": "8b7bbb6e20dd57af18986ec40c27e6dee1e1d1e96d8f64af5161fb2c7bde9ebf",
-      "size": 2064,
+      "sha256": "de0f45519469834c41a0f4eb27a35ef7dadef9f69407410e3f8d80239ed31a26",
+      "size": 2226,
       "ownership": "base",
       "fileHashes": {
-        ".claude/skills/rewards-service/SKILL.md": "81735125b2b64f6314281e32b7c8d900caf9d6ceae6613ad98c26e3192ec87c7"
+        ".claude/skills/rewards-service/SKILL.md": "24e53a045f36d481fb3c2156534e7ecdaa5cda47505ab9f8b421abd64697207c"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/rewards-service.zip"
     },
@@ -6807,14 +6807,14 @@
       "installedByDefault": false,
       "source": "defaultsetup",
       "fileName": "validate-release.zip",
-      "sha256": "5bdebd07502a4a5d113edd6f44813a69a9327f9716b4d8f76e1b7bc24671d3be",
-      "size": 23503,
+      "sha256": "65338adbd96259b2a585bcd7321b0b9e5cbfe535b18ceb0e92086644b244ebd7",
+      "size": 24279,
       "ownership": "base",
       "fileHashes": {
         ".claude/skills/validate-release/SKILL.md": "0032afb393d256b2589597f0a79806d989ba9ccfcc81941d1ea63877a254f8cd",
         ".claude/skills/validate-release/config/default-rules.json": "9a72eb589d9ffd5e0168020c4cda8217bbffe55a7d6d4d9e6122e97695062345",
-        ".claude/skills/validate-release/references/checks.md": "44ee92c0c2c089e5da03fcf31ba93f8bad4065cf98623e065209ea24607e9260",
-        ".claude/skills/validate-release/scripts/validate_release.py": "3fbc94870bf4223710ba1e33cdfbee58e86aeac96901c952c48b9a2e90df2dad"
+        ".claude/skills/validate-release/references/checks.md": "4b9e90e66e82d4d1848431fa74d5e88226c235c116d22aa1b0f2f46d37b19bee",
+        ".claude/skills/validate-release/scripts/validate_release.py": "31b19cc2adaace63ff9a0168618281f02cc072f09eb14a71e6fe444579ef8de6"
       },
       "url": "https://upm-registry-worker.developer-a1f.workers.dev/template/ai/files/Skills/validate-release.zip"
     },
