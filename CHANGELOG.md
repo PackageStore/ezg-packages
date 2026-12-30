@@ -4,6 +4,16 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-30
+
+**Added**
+- 9 event CORE của sheet tracking bắn sẵn trong project mới: `com.ezg.tracking` 0.4.0 (`CoreTracking`, `ButtonClickTracker`),
+  `com.ezg.iap` 0.3.7 (`IIapFailureReporter`), base `ezg.base.features` mới; gói optional `ezg.base.core-tracking` cho project đang
+  chạy. Chi tiết: `templates/unity-project/CHANGELOG.md`.
+- `npm/`: package npm scope `@ezg` cho game web / Capacitor, phát hành bằng `scripts/publish-npm.mjs` + CI `publish-npm.yml` lên cùng
+  registry. Package đầu tiên: `@ezg/tracking` 0.1.0.
+- `scripts/patch-unitypackage.py`: `-<path>` để bỏ một file khỏi package.
+
 ## 2026-12-11
 
 **Added**

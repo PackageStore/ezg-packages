@@ -1,0 +1,38 @@
+name: Publish npm packages
+
+# npm/<tên> (scope @ezg, cho game web / Capacitor) → cùng bucket R2 với package UPM. Version đã có thì bỏ qua.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'npm/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install publish tooling
+        working-directory: scripts
+        run: npm install
+
+      - name: Build, test and publish new versions to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: company-upm-registry
+          REGISTRY_URL: https://upm-registry-worker.developer-a1f.workers.dev
+        run: node scripts/publish-npm.mjs

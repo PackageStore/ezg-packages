@@ -14,9 +14,12 @@ packages/
     package.json
     Runtime/Ezg.Sample.asmdef
   com.ezg.core/              # do skill /package-module đẩy vào
+npm/
+  tracking/                  # @ezg/tracking — package npm cho game web bọc Capacitor (README trong thư mục)
 scripts/
   registry-lib.mjs           # helper R2/util dùng chung
   publish.mjs                # pack + ký (upm) + gen metadata + upload R2
+  publish-npm.mjs            # build + test + upload npm/* (scope @ezg) lên cùng registry; CI: publish-npm.yml
   validate.mjs               # lint package.json trước publish (gác cổng CI)
   list.mjs                   # xem package/version trên registry
   unpublish.mjs              # gỡ version/package khỏi metadata (mặc định giữ tarball)

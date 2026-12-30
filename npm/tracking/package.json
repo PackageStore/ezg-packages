@@ -1,0 +1,24 @@
+{
+  "name": "@ezg/tracking",
+  "version": "0.1.0",
+  "description": "Bộ event CORE của EZG cho game web bọc Capacitor: cài, chạy init, điền key là tự bắn. Cùng schema với com.ezg.tracking (Unity).",
+  "type": "module",
+  "license": "UNLICENSED",
+  "main": "./dist/ezg-tracking.js",
+  "module": "./src/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./src/index.js", "default": "./dist/ezg-tracking.js" },
+    "./schema": "./schema/core-events.json",
+    "./package.json": "./package.json"
+  },
+  "bin": { "ezg-tracking": "bin/cli.js" },
+  "files": ["src", "dist", "bin", "schema", "index.d.ts", "README.md", "CHANGELOG.md"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --format=iife --global-name=__ezgTracking --target=es2019 --charset=utf8 --legal-comments=none --outfile=dist/ezg-tracking.js",
+    "test": "node --test",
+    "prepack": "npm run build && npm test"
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
