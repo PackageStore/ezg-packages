@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.55] - 2026-12-30
+### Fixed
+- **A render smaller than its layout box keeps its shape.** An arc, a pie slice or an open path draws in a part of its
+  layout box, and FigCraft exports only that part. The bridge could place only a render larger than the box, so the
+  image was stretched over the whole box. Such a render is now placed by its pixels too, wider but shorter ones
+  included, and the image takes the size and place of the part that draws (`RenderBoundsFit`).
+- **An instance keeps the render bounds of its component.** A screen set the layout box over the size its component
+  prefab held, for a render that is larger or smaller than its box. A layer that draws its component's render now takes
+  the component's bounds (`RenderBoundsShare`).
+- **Thin lines at a fractional position** are placed: the two exports differ along the edges, which was read as no match.
+- **A resized box that paints nothing itself and pins its children to its edges** (a group of sparkles over a card) gets a
+  render of its own. The component's render was squashed to the new size. Each such instance adds a sprite.
+
+### Changed
+- The render cache format is 8: the first import after the update fetches every render again.
+
 ## [0.1.54] - 2026-12-30
 Fixes figma-bridge had after this package was cloned from it (its 0.8.21 – 0.8.45).
 ### Fixed

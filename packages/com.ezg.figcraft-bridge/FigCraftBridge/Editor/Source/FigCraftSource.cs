@@ -37,6 +37,7 @@ namespace FigCraftBridge.Editor.Source
         Dictionary<string, JObject> _restNodes = new Dictionary<string, JObject>();
         Dictionary<string, float[]> _outsets = new Dictionary<string, float[]>();
         JObject _restFile;
+        Node _root;
 
         public FigCraftSource(FigCraftBridgeSettings settings)
         {
@@ -97,6 +98,8 @@ namespace FigCraftBridge.Editor.Source
             var figmaFile = FigmaApiUtils.ReadDocument(FigmaApiUtils.CachedDocumentPath);
             _nodes = new Dictionary<string, Node>();
             Index(figmaFile.document);
+            _root = figmaFile.document;
+            if (RenderBoundsShare.Fill(_root, _nodes, _restNodes, _outsets) > 0) WriteCachedDocument();
             Debug.Log($"[FigCraftBridge] Read '{DocumentName}' from {(_kind == FigCraftSourceKind.App ? $"the app (port {_appPort})" : _filePath)}: " +
                       $"{_layerIds.Count} layers in {(DateTime.UtcNow - started).TotalSeconds:0.0} s");
             return figmaFile;
@@ -143,21 +146,14 @@ namespace FigCraftBridge.Editor.Source
                 if (RenderBoundsFit.Fit(fullPath, boxPath, scale, out var outsets))
                 {
                     _outsets[nodeId] = outsets;
-                    if (_restNodes.TryGetValue(nodeId, out var restNode)) RenderBoundsFit.Apply(restNode, outsets);
-                    if (_nodes.TryGetValue(nodeId, out var node) && node.absoluteBoundingBox != null)
-                        node.absoluteRenderBounds = new Rectangle
-                        {
-                            x = node.absoluteBoundingBox.x - outsets[0],
-                            y = node.absoluteBoundingBox.y - outsets[1],
-                            width = node.absoluteBoundingBox.width + outsets[0] + outsets[2],
-                            height = node.absoluteBoundingBox.height + outsets[1] + outsets[3],
-                        };
+                    RenderBoundsShare.Set(nodeId, outsets, _nodes, _restNodes);
                 }
                 else unplaced.Add(nodeId);
             }
             if (misfits.Count > 0)
             {
                 RenderBoundsFit.Save(_outsets);
+                RenderBoundsShare.Fill(_root, _nodes, _restNodes, _outsets);
                 WriteCachedDocument();
             }
             if (unplaced.Count > 0)

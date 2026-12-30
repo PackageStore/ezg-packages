@@ -57,7 +57,8 @@ namespace FigCraftBridge.Editor.FigmaApi
         ///     A vector shape, or an image or pattern fill, rendered at the component's size and drawn at
         ///     another size distorts, so an instance that resizes such a node needs a render at its own size.
         ///     So does a box whose children scale with it: FigCraft scales their geometry but keeps their stroke
-        ///     widths, which neither a sliced nor a scaled render draws. The node is a layer inside an instance
+        ///     widths, which neither a sliced nor a scaled render draws. So does a box that paints nothing itself
+        ///     and pins its children to its edges: they move, and a scaled render squashes them. The node is a layer inside an instance
         ///     (compared with the component's layer) or an instance placed on its own (compared with its component).
         /// </summary>
         internal static bool IsStretchedUnsliceable(Node node, Dictionary<string, Node> nodeLookup)
@@ -76,13 +77,24 @@ namespace FigCraftBridge.Editor.FigmaApi
             var hasBitmapFill = node.fills != null && node.fills.Any(fill => fill != null && fill.visible &&
                 (fill.type == Paint.PaintType.IMAGE || fill.type == Paint.PaintType.PATTERN || IsShaderPaint(fill)));
             var isRectangleLike = node.type is NodeType.RECTANGLE or NodeType.FRAME or NodeType.COMPONENT or NodeType.INSTANCE;
-            return hasBitmapFill || !isRectangleLike || HasScalingChild(node, stretchedX, stretchedY);
+            return hasBitmapFill || !isRectangleLike || HasScalingChild(node, stretchedX, stretchedY) ||
+                   IsBareBoxOfPinnedChildren(node, stretchedX, stretchedY);
         }
 
         private static bool HasScalingChild(Node node, bool stretchedX, bool stretchedY) =>
             node.children != null && node.children.Any(child => child?.constraints != null &&
                 (stretchedX && child.constraints.horizontal == LayoutConstraint.HorizontalLayoutConstraint.SCALE ||
                  stretchedY && child.constraints.vertical == LayoutConstraint.VerticalLayoutConstraint.SCALE));
+
+        private static bool IsBareBoxOfPinnedChildren(Node node, bool stretchedX, bool stretchedY)
+        {
+            var paints = (node.fills ?? System.Array.Empty<Paint>()).Concat(node.strokes ?? System.Array.Empty<Paint>());
+            if (paints.Any(paint => paint != null && paint.visible) ||
+                node.effects != null && node.effects.Any(effect => effect != null && effect.visible)) return false;
+            return node.children != null && node.children.Any(child => child?.constraints != null && child.visible &&
+                (stretchedX && child.constraints.horizontal != LayoutConstraint.HorizontalLayoutConstraint.LEFT_RIGHT ||
+                 stretchedY && child.constraints.vertical != LayoutConstraint.VerticalLayoutConstraint.TOP_BOTTOM));
+        }
 
         /// <summary>
         ///     Whether an instance sublayer drawn as one render needs a render of its own. The node is

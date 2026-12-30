@@ -33,6 +33,20 @@ namespace FigCraftBridge.Tests
         }
 
         [Test]
+        public void BareBoxWithCornerChildrenNeedsItsOwnRender()
+        {
+            var corner = new LayoutConstraint
+            {
+                horizontal = LayoutConstraint.HorizontalLayoutConstraint.RIGHT, vertical = LayoutConstraint.VerticalLayoutConstraint.TOP,
+            };
+            var lookup = Lookup(Icon("10", NodeType.COMPONENT, 160, corner));
+            Assert.IsTrue(FigmaDataUtils.IsStretchedUnsliceable(Instance("20", "10", 240, corner), lookup));
+            var plate = Instance("20", "10", 240, corner);
+            plate.fills = new[] { new Paint { type = Paint.PaintType.SOLID, visible = true } };
+            Assert.IsFalse(FigmaDataUtils.IsStretchedUnsliceable(plate, lookup), "a painted plate is sliced");
+        }
+
+        [Test]
         public void NestedInstanceScaledWithScaleChildrenNeedsItsOwnRender()
         {
             var lookup = Lookup(Icon("10", NodeType.INSTANCE, 160, Scale));
