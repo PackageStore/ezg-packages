@@ -54,6 +54,7 @@ rồi cắt đúng nested class tương ứng trong file ad-unit bằng cách đ
 |---|---|---|---|
 | `tracking.appsflyer-key` | ✗ | Hằng `AppsFlyerId` / `IOSAppId` rỗng hoặc placeholder | Không thấy hằng đó |
 | `tracking.gameanalytics-key` | ✗ | `Assets/Resources/GameAnalytics/Settings.asset` không khai platform build, hoặc game/secret key của platform đó rỗng — GA không đếm install/event nào trên platform ấy. Một dòng mỗi platform | Không có GameAnalytics SDK |
+| `tracking.core-events` | ✗ / ! | ✗ khi không gọi `CoreTracking.Initialize` (mọi event CORE kẹt trong hàng đợi); ! khi game chưa gọi `ProgressionStart` / `ProgressionEnd` hoặc `TutorialStart` / `TutorialEnd` (base không tự biết lúc vào / hết màn, lúc hiện step) | Project không dùng `CoreTracking` |
 | `tracking.facebook-appid` | ✗ | App ID lệch giữa `FacebookSettings` và `AndroidManifest` | Không có Facebook SDK |
 | `tracking.facebook-provider` | ✗ | `FacebookContentProvider<id>` sai → crash lúc khởi động | như trên |
 | `tracking.facebook-token` | ✗ | Client Token lệch giữa settings và manifest | như trên |

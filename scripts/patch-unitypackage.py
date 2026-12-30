@@ -4,7 +4,8 @@
   list  <pkg> [filter]                      — print guid + pathname of entries
   diff  <pkg> <projectRoot> path...         — compare package asset bytes with the project files
   patch <pkg> <out> <projectRoot> path...   — rebuild <out> with the listed project files replacing
-                                              (or adding, when a .meta sits next to the file) entries
+                                              (or adding, when a .meta sits next to the file) entries;
+                                              a path written as `-<path>` is removed from the package
 
 Entries are written in the original order (asset.meta → asset → pathname) in GNU tar format,
 which is what Unity's importer expects.
@@ -93,6 +94,13 @@ def cmd_patch(pkg, out, root, paths):
     # template TarInfo for brand-new entries: copy ownership/mode from any existing file entry
     template = next(m for _, m, _ in entries if m.isfile())
 
+    removed = {by_path.get(p[1:]) for p in paths if p.startswith("-")}
+    if None in removed:
+        raise SystemExit(f"to remove but not in package: {[p for p in paths if p.startswith('-') and p[1:] not in by_path]}")
+    for p in (p for p in paths if p.startswith("-")):
+        print(f"remove   {p[1:]}  ({by_path[p[1:]]})")
+    paths = [p for p in paths if not p.startswith("-")]
+
     replace = {}   # guid -> {"asset": bytes, "asset.meta": bytes}
     add = []       # (guid, path, asset bytes, meta bytes)
     for p in paths:
@@ -128,6 +136,8 @@ def cmd_patch(pkg, out, root, paths):
             parts = name.strip("./").split("/")
             guid = parts[0] if len(parts) >= 2 else None
             kind = parts[1] if len(parts) >= 2 else None
+            if name.strip("./").split("/")[0] in removed:
+                continue
             if guid in replace and kind in replace[guid]:
                 data = replace[guid][kind]
                 ti = make_info(name, len(data), m)

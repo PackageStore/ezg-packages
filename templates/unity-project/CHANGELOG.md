@@ -4,6 +4,26 @@ Các thay đổi đáng chú ý của template Unity (`templates/unity-project/`
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-30
+
+**Added** — 9 event CORE của sheet tracking bắn sẵn trong mọi project mới
+- `ezg.base.features` + `com.ezg.tracking` 0.4.0 + `com.ezg.iap` 0.3.7: `resource_earn` / `resource_buy` / `resource_spend`, `button_click`,
+  `ad_impression` (mọi format), `iap_purchase` (cả mua lỗi) và `feature_unlock` (feature trong CSV `UnlockFeature`) tự bắn, không cần
+  cấu hình. `progression` và `tutorial`: game gọi một dòng `CoreTracking`. User property cơ bản đi kèm.
+- `/validate-release`: check `tracking.core-events`, cảnh báo khi game chưa gọi `progression` / `tutorial`.
+
+**Changed** — base thôi bắn event ngoài sheet: `purchase_click`, `quit_game`, `ad_click`. Project đã sinh không đổi gì cho tới khi tự
+cập nhật các file `_Shared/Analytics`, `RewardsService`, `GameIapHost`… (nâng riêng hai package thì event giữ nguyên như cũ).
+
+**Fixed** — doanh thu quảng cáo -1 (mạng không trả số) không còn bị gửi thành doanh thu âm; `IsTracking = false` chặn cả event CORE.
+
+**Package** — `ezg.base.features` `e5caf38b… → 8b0bd179…` (key `ezg.base.features-8b0bd179.unitypackage`): 25 file code thay, thêm
+`ResourceTracker.cs`, bỏ `UserPropertyConfig.cs`; mọi file còn lại giữ nguyên từng byte, GUID giữ nguyên. Các mục `ezg.base.*` cũ trong
+Feature Hub không đổi.
+- Feature Hub: gói optional `ezg.base.core-tracking` cho project sinh từ 2026-12-11 → 2026-12-30. Gói ghi đè 25 file code của base:
+  commit trước, cài xong xem `git diff` và trả lại phần game đã tự sửa.
+- Game web / Capacitor: package npm `@ezg/tracking` (`npm/tracking/README.md`) bắn cùng bộ event, cùng tên và tham số.
+
 ## 2026-12-29
 
 **Changed** — `/campaign-simple` 1.5.0: mỗi task chỉ chạy test của mình, cả bộ test do controller chạy

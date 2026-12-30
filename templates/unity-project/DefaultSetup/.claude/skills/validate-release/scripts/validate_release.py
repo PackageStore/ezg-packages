@@ -279,12 +279,14 @@ def scan_sources(ctx: Ctx) -> None:
     re_play_link = re.compile(r'play\.google\.com/store/apps/details\?id=([A-Za-z0-9_.]+)')
     re_appstore_link = re.compile(r'apps\.apple\.com/(?:[a-z]{2}/)?app/(?:[^/]+/)?id(\d+)')
     re_const_str = re.compile(r'\b(\w+)\s*=\s*"([^"]*)"\s*;')
+    re_core_call = re.compile(r'\bCoreTracking\.(\w+)\s*\(')
+    re_line_comment = re.compile(r'//[^\n]*')
 
     markers = cfg["remote"]["scopeMarkers"]
     out = {
         "webhooks": [], "debug_flags": [], "remote_keys": set(), "bundle_literals": {},
         "play_links": {}, "appstore_links": {}, "consts": {}, "active_ads_impl": None,
-        "uses_firebase": False, "cs_count": 0,
+        "uses_firebase": False, "cs_count": 0, "core_tracking_calls": set(),
     }
 
     def at(text, pos):
@@ -318,6 +320,8 @@ def scan_sources(ctx: Ctx) -> None:
             m = re_active_ads.search(text)
             if m:
                 out["active_ads_impl"] = m.group(1)
+        if "CoreTracking." in text:
+            out["core_tracking_calls"].update(re_core_call.findall(re_line_comment.sub("", text)))
         for m in re_const_str.finditer(text):
             out["consts"].setdefault(m.group(1), (m.group(2), relp, at(text, m.start())))
 
@@ -597,6 +601,7 @@ def check_tracking(ctx: Ctx) -> None:
             ctx.ok("tracking.appsflyer-key", label, value, file=relp)
 
     check_gameanalytics_keys(ctx)
+    check_core_events(ctx)
 
     fb_settings = ctx.glob(["Assets/**/FacebookSettings.asset"])
     manifests = [p for p in ctx.glob(["Assets/Plugins/Android/**/AndroidManifest.xml"])
@@ -673,6 +678,35 @@ def check_gameanalytics_keys(ctx: Ctx) -> None:
             ctx.item(cid, label, "blocker", "game key / secret key rỗng", file=GA_SETTINGS_FILE)
         else:
             ctx.ok(cid, label, game_key, file=GA_SETTINGS_FILE)
+
+
+# Event CORE mà base không tự bắn được: chỉ gameplay mới biết lúc nào vào / hết màn, lúc nào hiện step tutorial.
+CORE_EVENTS_FROM_GAME = {
+    "progression": (("ProgressionStart", "ProgressionEnd"),
+                    "Gọi CoreTracking.ProgressionStart(\"<level>\") khi vào màn và ProgressionEnd(ProgressionResult.Win/Lose/…) khi hết màn."),
+    "tutorial": (("TutorialStart", "TutorialEnd"),
+                 "Gọi CoreTracking.TutorialStart(\"<nhóm>\", index) khi step hiện ra và TutorialEnd(…) khi xong step."),
+}
+
+
+def check_core_events(ctx: Ctx) -> None:
+    """9 event CORE của sheet tracking: 7 event base tự bắn sau CoreTracking.Initialize, 2 event game phải gọi."""
+    cid = "tracking.core-events"
+    calls = ctx.scan.get("core_tracking_calls", set())
+    if not calls:
+        ctx.skip(cid, "Event CORE", "project không dùng CoreTracking (com.ezg.tracking < 0.4.0)")
+        return
+    if "Initialize" not in calls:
+        ctx.item(cid, "Event CORE đã bật", "blocker", "không thấy CoreTracking.Initialize: mọi event CORE nằm trong hàng đợi",
+                 fix="Gọi GameTrackingBootstrap.StartCoreEvents() ở Splash sau khi save đã nạp.")
+        return
+    for event, (methods, fix) in CORE_EVENTS_FROM_GAME.items():
+        label = f"Event CORE {event}"
+        missing = [m for m in methods if m not in calls]
+        if missing:
+            ctx.item(cid, label, "warn", f"game chưa gọi {' / '.join(missing)}", fix=fix)
+        else:
+            ctx.ok(cid, label)
 
 
 def check_flags(ctx: Ctx) -> None:

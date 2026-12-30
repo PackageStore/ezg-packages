@@ -139,10 +139,12 @@ Convert it to `Resource` yourself (the template ships no helper for this) and ha
 | `GetFinalRewardsBonus()` | Calculate stage-based bonuses |
 
 ## Analytics Tracking
-Tracking is automatic when using `ReceiveReward`/`ReceiveRewards`. Events sent:
-- `buy_resource`: For IAP purchases
-- `earn_resource`: For free/currency rewards
-- Includes source, placement, item details, and remaining balance
+Tracking is automatic when using `ReceiveReward`/`ReceiveRewards` (CORE events, `com.ezg.tracking` >= 0.4.0). Events sent:
+- `resource_buy`: IAP purchases
+- `resource_earn`: free / ad / conversion rewards (`source_type` ends with `_ads` when a video was watched)
+- `resource_spend`: sent when a balance is spent, not by this service
+- Params: `item_type`, `item_name`, `source_type`, `source_id`, `value`, `remain_value`. Same item + source within 1.5 s is merged into one event
+- `source` = a `SourceTracking` constant (feature name, no id); the id goes in `sourceId`
 
 ## Best Practices
 1. Always provide `source` and `sourceId` for analytics clarity

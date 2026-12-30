@@ -36,6 +36,19 @@ bước dài thì người chơi thoát app khi splash còn chạy sẽ có trê
   `SetUAProperties(null)` không đè dữ liệu đã về.
 - Event một-lần (`af_first_open`…) chỉ gửi **sau** `startSDK`.
 
+**Bộ event CORE (Firebase) — base tự bắn, đừng bắn tay lần nữa:**
+- `CoreTracking` (`com.ezg.tracking` ≥ 0.4.0) + `GameTrackingBootstrap.StartCoreEvents()` ở Splash lo `resource_earn` /
+  `resource_buy` / `resource_spend`, `button_click`, `ad_impression`, `iap_purchase`, và `feature_unlock` cho feature trong CSV
+  `UnlockFeature`. Tên + param + kiểu: `Schema/core-events.json` của package.
+- **Game phải gọi:** `CoreTracking.ProgressionStart("1-12")` khi vào màn / `ProgressionEnd(ProgressionResult.Win)` khi hết màn;
+  `CoreTracking.TutorialStart("first_battle", 1)` khi step hiện ra / `TutorialEnd(…)` khi xong step;
+  `CoreTracking.FeatureUnlock(name, CoreEventValues.UNLOCK_MONETIZATION)` cho gói bán / event mở lần đầu.
+  Không gọi `ProgressionStart` lúc quay lại từ nền: package tự xử lý.
+- Tài nguyên cấp / tiêu ngoài `RewardsService` + `PurchaseManager` → truyền `source` / `sourceId` (hằng ở `SourceTracking`) để
+  event có đúng `source_type`. `source_type` / `item_name` / placement mới → ghi vào tab "Từ điển giá trị" của sheet tracking trước khi lên `main`.
+- `/validate-release` (check `tracking.core-events`) cảnh báo khi game chưa gọi `progression` / `tutorial`.
+- Game web bọc Capacitor: package npm `@ezg/tracking` (`npx ezg-tracking init`), cùng schema.
+
 **Doanh thu quảng cáo (MAX → AppsFlyer):**
 - `Revenue < 0` (MAX trả -1 khi không có số) → **không** `logAdRevenue` (gửi -1 là trừ doanh thu).
 - `monetizationNetwork` = `adInfo.NetworkName`, không phải chuỗi mẫu của docs.
