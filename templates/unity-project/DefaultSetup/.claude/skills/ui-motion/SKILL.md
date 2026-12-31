@@ -84,7 +84,7 @@ In: Unity, module UI Motion (đường dẫn, bản), quy chuẩn, asset của p
 - **Màn người chơi ngồi xem** (mở rương, gacha, lên cấp, mở khoá, ghép, kết quả trận, quà ngày, vòng quay, mua gói, nhận
   thưởng, và màn tương tự): làm theo `reference/ceremony.md`. Tự chọn một kịch bản trong quy chuẩn 12.1 (không có thì viết theo năm nhịp ở 12.4), nói một
   câu, dựng, gửi GIF. **Không hỏi người dùng ý tưởng, không đưa nhiều phương án để họ chọn.**
-- Hiệu ứng ánh sáng / hạt trên UI thường (nút chính quét sáng, viền ô đang trang bị, tia khi nhận, coin có vệt sáng): quy chuẩn mục
+- Hiệu ứng ánh sáng / hạt trên UI thường (nút chính quét sáng, viền ô đang trang bị, tia khi nhận, coin có vệt sáng, sóng lan từ chỗ ngón chạm): quy chuẩn mục
   13; bật có chủ đích, một màn một khối tự quét sáng, không trong item của list.
 - Game art khối / pixel muốn popup / screen hiện có viền vỡ ô vuông thay vì chỉ mờ dần: component tuỳ chọn `UIMotionPixelEdge`
   trên khung (quy chuẩn mục 4, đoạn "Viền ô vuông"). Cell theo lưới art của chính game, Edge theo lời user; ghi khung nào có và

@@ -2,6 +2,17 @@
 
 Phiên bản ghi ở `UIMotionDefaults.Version`, hiện trên Inspector của UIMotionSettings.
 
+## 0.9.3 — 2026-12-31
+
+Sóng khi chạm: nút phản hồi ngay chỗ ngón vừa đặt xuống.
+
+**Nâng từ 0.9.2**: chép đè folder module. Tắt mặc định, nút đang chạy không đổi.
+
+- `UIMotionFx` thêm ô **Wave On Press**: một vòng sáng lan từ điểm chạm ra hết nút, cắt theo dáng nền, nằm dưới chữ và icon, màu tự
+  lấy từ nền nút, chạy cùng co / nảy. **Wave Cell** là cạnh ô vuông cho game khối / pixel; 0 là vòng tròn mượt. Gọi bằng code: `Wave(screen, camera)`.
+- Nút khoá, nền mang material riêng của game, và lúc bật giảm chuyển động thì không có sóng. Không thêm object con vào nút.
+- Quy chuẩn 13.1.1: cách gắn, chọn số, chỗ không hợp.
+
 ## 0.9.2 — 2026-12-28
 
 Khung nhận thưởng theo thang chữ chung.

@@ -100,6 +100,7 @@ coinTarget.GetComponent<UIMotionFlyTo>().FlyFrom(chestRect);           // coin b
 chestCeremony.Play(reward, onClosed);                                  // cả màn mở rương theo kịch bản (cộng thưởng TRƯỚC)
 UIMotionRecipes.OpenChest(chest, rewards, coinFly);                    // khối rương nhỏ trong screen đang mở
 fx.Shine(); fx.Burst(); fx.SetGlow(true);                              // UIMotionFx: quét sáng, tia bung, viền sáng
+                                                                       // sóng khi chạm: bật Wave On Press trên component
 inputField.GetComponent<UIMotionInputField>().ShowError();             // nhập sai: rung + đỏ
 navBar.GetComponent<UIMotionTabs>().Select(i);                         // game đổi tab: indicator trượt tới tab i
 ```

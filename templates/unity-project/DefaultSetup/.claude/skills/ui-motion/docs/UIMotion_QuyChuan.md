@@ -1,6 +1,6 @@
 # Quy chuẩn UI Motion
 
-Phiên bản 0.9 · 2026-12-28 · Khớp module `UIMotionDefaults.Version` = 0.9.2.
+Phiên bản 0.9 · 2026-12-31 · Khớp module `UIMotionDefaults.Version` = 0.9.3.
 Áp dụng cho UI uGUI trong Unity (prefab, scene), ghép tay hay sinh bằng tool; mọi cơ chế chạy phía Unity. Dùng được cho mọi
 project: quy chuẩn và module chỉ chứa luật chung, điều riêng của từng project nằm trong file riêng của project đó (mục 2.4).
 
@@ -850,11 +850,30 @@ Hiệu ứng hạt và ánh sáng **tắt hết theo mặc định**, bật có 
 | Muốn | Dùng |
 |---|---|
 | Nút chính mời bấm | `UIMotionFx` trên nút: **Tự quét sáng** 3 s, **Burst On Click** |
+| Nút phản hồi ngay chỗ ngón chạm | `UIMotionFx` bật **Wave On Press**: vòng sáng lan từ điểm chạm ra hết nút (13.1.1) |
 | Ô đồ đang trang bị, thẻ đang chọn | `UIMotionFx` → `SetGlow(true)`: viền sáng thở rất nhẹ |
 | Vừa nâng cấp, vừa đổi đồ tại chỗ | `UIMotionFx` → `Rise()` / `Burst()` |
 | Coin, gem bay về ví | `UIMotionFlyTo` bật **Glitter**: vệt sáng theo đồng, loé ở ví |
 | Thanh kinh nghiệm, năng lượng đang chạy | `UIMotionSlider` bật **Tip Spark**: tia ở đầu thanh lúc chạy |
 | Cả một màn diễn | mục 12 |
+
+#### 13.1.1 Sóng khi chạm
+
+Chạy lúc ngón **vừa chạm xuống**, không đợi nhả; nút vẫn co và nảy như thường. Vòng cắt theo dáng nền nút, nằm dưới chữ và icon,
+màu tự lấy từ nền nút: lam ra cyan, lục ra lá mạ, vàng ra trắng. Nút khoá thì không có sóng.
+
+| Ô | Mặc định | Chọn |
+|---|---|---|
+| Wave Cell | 27 | cạnh ô vuông, theo lưới art của game khối / pixel; **0 = vòng tròn mượt** cho game art thường |
+| Wave Width | 432 | bề dày vòng; dày hơn nút thì đọc như dải sáng quét qua |
+| Wave Seconds | 0,5 | thời gian lan |
+
+- Gắn `UIMotionFx` trên chính nút, hoặc trên mặt nút là con của nó. Mặt nút lấy theo thứ tự: **Shape**, ảnh Target Graphic của
+  Button, Image tại chỗ.
+- Cả game dùng một kiểu, một bộ số. Dùng được trong list vì chỉ chạy khi chạm.
+- Nền mang material riêng của game thì không có sóng (module không đụng material đó).
+- Nền gần trắng: sóng rất nhạt vì không còn sáng hơn được; nút loại này dựa vào co / nảy.
+- Chữ trắng không viền trên nút vàng, cam sẽ chìm lúc sóng đi qua: cho chữ viền hoặc màu đậm.
 
 ### 13.2 Luật
 
