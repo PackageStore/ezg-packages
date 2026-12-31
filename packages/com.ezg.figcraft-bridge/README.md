@@ -346,6 +346,8 @@ Settings worth knowing:
 | `FontOverride` | the project has one font and the design's family should never be downloaded. |
 | `FontAliases` | a design family is drawn in Unity with another font asset: a family extended for one language (`Cinzel Viet` → `Cinzel-Bold SDF`, whose fallback list holds the extra glyphs). |
 | `TextFitMode = FixedRectAutoSize` | the real font differs from the design's, so auto-resized labels need a padded fixed rect and TMP auto-size instead of a `ContentSizeFitter`. |
+| `StretchWrappedText` | the kit's texts are components of one text: game code sizes the component's box and the text follows, with no `ContentSizeFitter`. Needs `TextFitMode = ContentSizeFitter` and `EnableAutoLayout` off. |
+| `IconShapeLayer = "Shape"` | icons are components of one image layer with that name, drawn a margin inside the box: the layer covers the whole box, its sprite holds the margin, and a sprite set at run time fills the box. The margin is whole pixels of the image: art of fewer pixels than its box shows up to a third of a pixel off. |
 | `ButtonNamePattern = ""` | the project adds its own Button stack; the bridge must not guess buttons from names. |
 | `NumberDuplicateSiblings` | bindings resolve nodes by name and the design has two siblings with one name. |
 

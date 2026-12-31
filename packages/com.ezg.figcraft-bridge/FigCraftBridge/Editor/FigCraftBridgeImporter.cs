@@ -724,6 +724,7 @@ namespace FigCraftBridge.Editor
 
             FigmaImportTimer.Begin("Crop FILL image fills");
             ImageFillCover.Run(figmaFile, foundImageFills);
+            IconFrame.Run(figmaFile, foundImageFills, s_FigCraftBridgeSettings.IconShapeLayer);
 
             FigmaImportTimer.Begin("Fonts");
             // Generate font mapping data

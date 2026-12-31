@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.56] - 2026-12-31
+Two settings for kits whose components game code fills at run time. Both are off by default: an import without them is
+unchanged.
+### Added
+- **`StretchWrappedText`.** The text of a component that holds one text (auto layout, nothing else) covers the
+  component's box, with its pivot and no `ContentSizeFitter`, so a view sizes the box and the text follows. The insets
+  keep the glyphs where FigCraft draws them; a text that hugs its glyphs is aligned to the side its box holds it to
+  (`WrappedTextFit`).
+- **`IconShapeLayer`.** The image layer with this name in an icon component (its only layer, scaling with the box)
+  covers the icon box and keeps its aspect. Its sprite is a `_icon-` copy of the image with the margin as clear pixels,
+  so the icon looks the same and a sprite set at run time fills the whole box (`IconFrame`, `IconShapeFit`). An icon of
+  vectors only was already one image of the whole box.
+- Regression frames `Reg-WrappedText` and `Reg-IconFrame` (`figcraft_regress_kit.py`).
+
 ## [0.1.55] - 2026-12-30
 ### Fixed
 - **A render smaller than its layout box keeps its shape.** An arc, a pie slice or an open path draws in a part of its

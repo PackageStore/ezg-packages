@@ -138,9 +138,11 @@ namespace FigCraftBridge.Editor.Utils
         }
 
         /// <summary>A crop offset for a file name: "m" for minus, so a name never holds "--".</summary>
-        private static string Signed(int value) => value < 0 ? "m" + -value : value.ToString();
+        internal static string Signed(int value) => value < 0 ? "m" + -value : value.ToString();
 
-        private static bool WriteCrop(string fillPath, string cropPath, RectInt rect)
+        /// <param name="rect">The part of the fill the copy shows.</param>
+        /// <param name="frame">A box around that part, in its pixels: the copy takes the size of the box.</param>
+        internal static bool WriteCrop(string fillPath, string cropPath, RectInt rect, RectInt? frame = null)
         {
             var sourceBytes = File.ReadAllBytes(fillPath);
             var marker = CoverMarker + Md5(sourceBytes);
@@ -148,11 +150,13 @@ namespace FigCraftBridge.Editor.Utils
                 return false;
 
             var source = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            var crop = new Texture2D(rect.width, rect.height, TextureFormat.RGBA32, false);
+            var size = frame ?? rect;
+            var crop = new Texture2D(size.width, size.height, TextureFormat.RGBA32, false);
             try
             {
                 if (!source.LoadImage(sourceBytes)) return false;
-                crop.SetPixels32(Region(source.GetPixels32(), source.width, rect));
+                var pixels = Region(source.GetPixels32(), source.width, rect);
+                crop.SetPixels32(frame is { } box ? Region(pixels, rect.width, box) : pixels);
                 crop.Apply();
                 File.WriteAllBytes(cropPath, crop.EncodeToPNG());
             }
@@ -210,7 +214,7 @@ namespace FigCraftBridge.Editor.Utils
         }
 
         /// <summary>Width and height from the PNG header, so no fill has to be decoded to size it.</summary>
-        private static bool TryGetImageSize(string path, out Vector2Int size)
+        internal static bool TryGetImageSize(string path, out Vector2Int size)
         {
             if (s_SizeByPath.TryGetValue(path, out size)) return true;
             size = default;
@@ -228,7 +232,7 @@ namespace FigCraftBridge.Editor.Utils
         private static int BigEndian(byte[] bytes, int offset) =>
             (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
 
-        private static Paint TopVisibleFill(Node node)
+        internal static Paint TopVisibleFill(Node node)
         {
             if (node.fills == null) return null;
             for (var i = node.fills.Length - 1; i >= 0; i--)

@@ -165,6 +165,10 @@ namespace FigCraftBridge.Editor.Settings
                  "Ví dụ: nút bo góc 28 vẽ ở mọi kích thước instance mà góc không bị kéo méo.")]
         public bool SliceServerRenders = true;
 
+        [Tooltip("Tên layer hình trong component icon (layer duy nhất, có image fill, constraint Scale): kéo layer phủ hết khung icon, sprite có thêm lề trong suốt nên nhìn không đổi. Để trống = tắt.\n" +
+                 "Ví dụ: Shape: code game gắn sprite khác vào thì sprite phủ hết khung icon.")]
+        public string IconShapeLayer = "";
+
         [Tooltip("Gắn LayoutElement cho node nào. OnlyUnderAutoLayout: chỉ con của frame auto layout.\n" +
                  "Ví dụ: Always giữ nếp 0.2, mỗi node một LayoutElement.")]
         public LayoutElementMode AddLayoutElements = LayoutElementMode.Always;
@@ -188,6 +192,10 @@ namespace FigCraftBridge.Editor.Settings
         [Tooltip("ContentSizeFitter: rect bám chữ (nếp 0.2). FixedRectAutoSize: rect cố định có lề, chữ tự co, dư thì cắt bằng dấu ba chấm.\n" +
                  "Ví dụ: FixedRectAutoSize khi font thật khác font Figma.")]
         public TextFitMode TextFitMode = TextFitMode.ContentSizeFitter;
+
+        [Tooltip("Component chỉ chứa một text: kéo text phủ hết khung component, cùng pivot, bỏ ContentSizeFitter; chữ vẫn nằm đúng chỗ FigCraft vẽ. Chỉ có tác dụng khi TextFitMode = ContentSizeFitter và EnableAutoLayout tắt.\n" +
+                 "Ví dụ: Text-Template: code game chỉnh khung, chữ tự theo.")]
+        public bool StretchWrappedText = false;
 
         [Tooltip("Hệ số nới rộng rect chữ auto-size theo chiều ngang (FixedRectAutoSize).\nVí dụ: 1.25 = rộng thêm 25%.")]
         public float TextWidthPadding = 1.25f;

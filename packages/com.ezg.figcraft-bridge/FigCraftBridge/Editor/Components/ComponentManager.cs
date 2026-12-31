@@ -279,7 +279,7 @@ namespace FigCraftBridge.Editor.Components
                     matchingChildGameObject = SwapChangedComponent(childNode, matchingChildGameObject, figmaImportProcessData);
                     ApplyInstanceSideNameAndVisibility(childNode, matchingChildGameObject, figmaImportProcessData);
                     ApplyFigmaProperties(childNode, matchingChildGameObject, node, figmaImportProcessData);
-                    AutoLayout.ApplyChild(matchingChildGameObject, childNode, node, figmaImportProcessData);
+                    ChildLayout.Apply(matchingChildGameObject, childNode, node, figmaImportProcessData);
 
                 }
                 else if (!childNode.id.Contains(';'))
@@ -300,7 +300,7 @@ namespace FigCraftBridge.Editor.Components
             var built = FigmaAssetGenerator.BuildFigmaNode(childNode, (RectTransform)parentObject.transform, parentNode, 1,
                 figmaImportProcessData, true, false);
             if (built == null) return;
-            AutoLayout.ApplyChild(built, childNode, parentNode, figmaImportProcessData);
+            ChildLayout.Apply(built, childNode, parentNode, figmaImportProcessData);
             figmaImportProcessData.InstanceSources.TryGetValue(figmaImportProcessData.CurrentPrefabPath ?? "", out var sources);
             sources ??= new List<FigmaInstanceSource>();
             foreach (var placeholder in built.GetComponentsInChildren<FigmaComponentNodeMarker>(true))

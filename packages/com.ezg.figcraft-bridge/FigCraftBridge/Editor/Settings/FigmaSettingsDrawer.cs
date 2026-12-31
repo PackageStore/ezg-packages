@@ -30,7 +30,7 @@ namespace FigCraftBridge.Editor.Settings
             ("Text", new[]
             {
                 "FontOverride", "FontAliases", "EnableGoogleFontsDownloads", "TextFitMode",
-                "TextWidthPadding", "TextHeightPadding", "CharacterSpacing"
+                "TextWidthPadding", "TextHeightPadding", "StretchWrappedText", "CharacterSpacing"
             }),
             ("Sprites", new[]
             {
@@ -39,7 +39,7 @@ namespace FigCraftBridge.Editor.Settings
             }),
             ("Layout & Nine-Slice", new[]
             {
-                "CollapseSliceGrids", "SliceServerRenders", "AddLayoutElements",
+                "CollapseSliceGrids", "SliceServerRenders", "IconShapeLayer", "AddLayoutElements",
                 "EnableAutoLayout", "ClipContentAsMask", "ButtonNamePattern"
             }),
             ("Advanced", new[]
@@ -67,6 +67,9 @@ namespace FigCraftBridge.Editor.Settings
                 case "TextHeightPadding":
                     return Dependency(so, "TextFitMode",
                         p => p.enumValueIndex == (int)TextFitMode.FixedRectAutoSize);
+                case "StretchWrappedText":
+                    return Dependency(so, "TextFitMode",
+                        p => p.enumValueIndex == (int)TextFitMode.ContentSizeFitter);
                 case "MobileTextureFormat":
                 case "MobileCompressionQuality":
                     return Dependency(so, "OverrideMobileFormat", p => p.boolValue);
