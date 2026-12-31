@@ -49,6 +49,33 @@ namespace Ezg.Core.Adapter
         /// </summary>
         private CancellationTokenSource cts;
 
+        /// <summary>
+        ///     Play Asset Delivery: seconds without progress on any pack before a request counts as hung and is sent again.
+        /// </summary>
+        public static float PadStallSeconds = 60f;
+
+        /// <summary>
+        ///     Play Asset Delivery: how many times a bundle is requested before <see cref="LoadBundleAsync" /> returns false.
+        /// </summary>
+        public static int PadMaxAttempts = 3;
+
+        /// <summary>
+        ///     Play Asset Delivery: wait before the second request, in seconds; each later wait is longer by the same amount.
+        /// </summary>
+        public static float PadRetryDelaySeconds = 2f;
+
+#if USE_PAD && UNITY_ANDROID && !UNITY_EDITOR
+        /// <summary>
+        ///     Goes up whenever any PAD request moves.
+        /// </summary>
+        private int padActivity;
+
+        /// <summary>
+        ///     The Play confirmation dialog on screen, if any.
+        /// </summary>
+        private UniTaskCompletionSource<bool> padConfirmation;
+#endif
+
 #if USE_BUNDLE && UNITY_EDITOR
         /// <summary>
         ///     Path to asset bundles in the Unity Editor environment.
@@ -266,49 +293,193 @@ namespace Ezg.Core.Adapter
 #endif
 
 #if USE_PAD && UNITY_ANDROID && !UNITY_EDITOR
-    /// <summary>
-    /// Loads an asset bundle via Google Play Asset Delivery (PAD).
-    /// </summary>
-    /// <param name="bundleName">The name of the bundle.</param>
-    /// <param name="onProgress">Progress callback.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>A UniTask returning true if retrieved successfully; otherwise, false.</returns>
-    private async UniTask<bool> LoadBundlePAD(string bundleName, IProgress<float> onProgress, CancellationToken ct)
-    {
-        var req = PlayAssetDelivery.RetrieveAssetBundleAsync(bundleName.ToLower());
-        while (!req.IsDone)
+        /// <summary>
+        ///     Loads an asset bundle via Google Play Asset Delivery (PAD). A request that fails for a transient reason or
+        ///     hangs is cancelled and sent again, up to <see cref="PadMaxAttempts" /> times, so the caller always gets an answer.
+        /// </summary>
+        /// <param name="bundleName">The name of the bundle.</param>
+        /// <param name="onProgress">Progress callback.</param>
+        /// <param name="ct">Cancellation token.</param>
+        /// <returns>A UniTask returning true if retrieved successfully; otherwise, false.</returns>
+        private async UniTask<bool> LoadBundlePAD(string bundleName, IProgress<float> onProgress, CancellationToken ct)
         {
-            ct.ThrowIfCancellationRequested();
-
-            if (req.Status == AssetDeliveryStatus.WaitingForWifi)
+            for (var attempt = 1;; attempt++)
             {
-                var confirm = PlayAssetDelivery.ShowCellularDataConfirmation();
-                while (!confirm.IsDone) await UniTask.Yield(ct);
-                while (req.Status == AssetDeliveryStatus.WaitingForWifi) await UniTask.Yield(ct);
-                continue;
+                var (bundle, error, canRetry) = await RequestBundlePAD(bundleName, onProgress, ct);
+                if (bundle != null)
+                {
+                    RegisterBundle(bundleName, bundle);
+                    return true;
+                }
+
+                canRetry &= attempt < PadMaxAttempts;
+                Debug.LogWarning($"[AssetBundleManager] PAD failed '{bundleName}' (attempt {attempt}): {error}" +
+                                 (canRetry ? ", trying again" : ""));
+                if (!canRetry) return false;
+
+                // Also lets the "canceled" event of the dropped request pass before the pack is requested again.
+                await UniTask.Delay(TimeSpan.FromSeconds(PadRetryDelaySeconds * attempt), DelayType.UnscaledDeltaTime,
+                    cancellationToken: ct);
             }
-
-            if (req.Status == AssetDeliveryStatus.Failed)
-            {
-                Debug.LogWarning($"[AssetBundleManager] PAD failed '{bundleName}': {req.Error}");
-                return false;
-            }
-
-            if (req.Status == AssetDeliveryStatus.Retrieving)
-                onProgress?.Report(req.DownloadProgress);
-
-            await UniTask.Yield(ct);
         }
 
-        if (req.Status == AssetDeliveryStatus.Available)
+        /// <summary>
+        ///     Sends one PAD request and follows it until it succeeds, fails, is declined by the player or hangs.
+        /// </summary>
+        /// <param name="bundleName">The name of the bundle.</param>
+        /// <param name="onProgress">Progress callback.</param>
+        /// <param name="ct">Cancellation token.</param>
+        /// <returns>The bundle (null on failure), the reason of the failure and whether asking again can help.</returns>
+        private async UniTask<(AssetBundle bundle, string error, bool canRetry)> RequestBundlePAD(string bundleName,
+            IProgress<float> onProgress, CancellationToken ct)
         {
-            RegisterBundle(bundleName, req.AssetBundle);
-            return true;
+            PlayAssetBundleRequest req;
+            try
+            {
+                req = PlayAssetDelivery.RetrieveAssetBundleAsync(bundleName.ToLower());
+            }
+            catch (Exception e)
+            {
+                // Typically an ArgumentException: an earlier request for this bundle is still active in the plugin.
+                return (null, e.Message, false);
+            }
+
+            try
+            {
+                var status = req.Status;
+                var progress = req.DownloadProgress;
+                var seenActivity = ++padActivity;
+                var idle = 0f;
+                var confirmed = false;
+
+                while (!req.IsDone)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    if (req.Status != status || !Mathf.Approximately(req.DownloadProgress, progress))
+                    {
+                        if (req.Status != status) confirmed = false;
+                        status = req.Status;
+                        progress = req.DownloadProgress;
+                        padActivity++;
+                    }
+
+                    if (IsWaitingForPlayer(status) && !confirmed)
+                    {
+                        if (!await ConfirmDownloadPAD()) return (null, $"{status}, not confirmed by the player", false);
+                        confirmed = true;
+                        padActivity++;
+                        continue;
+                    }
+
+                    if (status == AssetDeliveryStatus.Retrieving) onProgress?.Report(progress);
+
+                    // Play downloads packs one after another: a pack waiting for its turn is idle only when no pack moves.
+                    // Clamped so that the time the app spends in the background does not count.
+                    if (seenActivity != padActivity)
+                    {
+                        seenActivity = padActivity;
+                        idle = 0f;
+                    }
+                    else
+                    {
+                        idle += Mathf.Min(Time.unscaledDeltaTime, 1f);
+                    }
+
+                    // A request that hangs while loading its bundle cannot be cancelled, so it cannot be sent again either.
+                    if (idle > PadStallSeconds)
+                        return (null, $"no progress for {PadStallSeconds:0} s ({status})",
+                            status != AssetDeliveryStatus.Loading);
+
+                    await UniTask.Yield(ct);
+                }
+
+                // A finished bundle request is Loaded; Available is the final status of an asset pack request only.
+                return req.AssetBundle != null
+                    ? (req.AssetBundle, null, false)
+                    : (null, req.Error.ToString(), IsTransientPAD(req.Error));
+            }
+            finally
+            {
+                // Hung, declined or cancelled: a request left active makes the next one for the same bundle throw.
+                AbandonRequestPAD(req);
+            }
         }
 
-        Debug.LogWarning($"[AssetBundleManager] PAD failed '{bundleName}': {req.Error}");
-        return false;
-    }
+        /// <summary>
+        ///     Checks if Play holds the download until Wi-Fi is back or the player agrees.
+        /// </summary>
+        private static bool IsWaitingForPlayer(AssetDeliveryStatus status)
+        {
+            return status == AssetDeliveryStatus.WaitingForWifi ||
+                   status == AssetDeliveryStatus.RequiresUserConfirmation;
+        }
+
+        /// <summary>
+        ///     Checks if the same request can succeed when sent again.
+        /// </summary>
+        private static bool IsTransientPAD(AssetDeliveryErrorCode error)
+        {
+            return error == AssetDeliveryErrorCode.NetworkError ||
+                   error == AssetDeliveryErrorCode.InternalError ||
+                   error == AssetDeliveryErrorCode.AccessDenied ||
+                   error == AssetDeliveryErrorCode.Canceled;
+        }
+
+        /// <summary>
+        ///     Cancels a request that is still running. One that is already loading its bundle cannot be cancelled: its bundle
+        ///     is unloaded as soon as it arrives.
+        /// </summary>
+        private static void AbandonRequestPAD(PlayAssetBundleRequest req)
+        {
+            if (req.IsDone) return;
+            req.AttemptCancel();
+            if (req.IsDone) return;
+            req.Completed += r =>
+            {
+                if (r.AssetBundle != null) r.AssetBundle.Unload(true);
+            };
+        }
+
+        /// <summary>
+        ///     Shows Play's confirmation dialog. It covers every waiting pack, so parallel loads share one dialog.
+        /// </summary>
+        /// <returns>A UniTask returning true if the download may go on; false if the player declined.</returns>
+        private async UniTask<bool> ConfirmDownloadPAD()
+        {
+            if (padConfirmation != null) return await padConfirmation.Task;
+
+            var tcs = padConfirmation = new UniTaskCompletionSource<bool>();
+            var accepted = false;
+            try
+            {
+                var dialog = PlayAssetDelivery.ShowConfirmationDialog();
+                // The app is paused under the dialog, so this only counts time after the player is back without an answer.
+                for (var idle = 0f; !dialog.IsDone && idle <= PadStallSeconds; idle += Mathf.Min(Time.unscaledDeltaTime, 1f))
+                    await UniTask.Yield();
+
+                if (!dialog.IsDone)
+                    Debug.LogWarning("[AssetBundleManager] PAD confirmation dialog: no answer from Play");
+                else if (dialog.IsSuccessful)
+                    accepted = dialog.GetResult() == ConfirmationDialogResult.Accepted;
+                else
+                {
+                    accepted = dialog.Error == AssetDeliveryErrorCode.ConfirmationNotRequired;
+                    Debug.LogWarning($"[AssetBundleManager] PAD confirmation dialog: {dialog.Error}");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[AssetBundleManager] PAD confirmation dialog: {e.Message}");
+            }
+            finally
+            {
+                padConfirmation = null;
+                tcs.TrySetResult(accepted);
+            }
+
+            return accepted;
+        }
 #endif
 
         /// <summary>

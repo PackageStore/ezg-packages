@@ -57,7 +57,7 @@ These are referenced by the `Ezg.Core` assembly but are **not** declared as pack
 ### Optional
 
 - **Odin Inspector** — all Odin attributes are guarded behind `#if ODIN_INSPECTOR`. Without Odin, the components still compile and run; only the custom inspector decoration is dropped.
-- **Google Play Asset Delivery** — only required if you enable the `USE_PAD` / `USE_BUNDLE` defines for `AssetBundleManager`.
+- **Google Play Asset Delivery** (`com.google.play.assetdelivery` 1.9.0+) — only required if you enable the `USE_PAD` define for `AssetBundleManager`. `LoadBundleAsync` returns false once its retries are used up or the player declines the download: check the result and offer a retry.
 
 ## Known debt
 

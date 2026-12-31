@@ -6,7 +6,9 @@
         "DOTween.Modules",
         "Cinemachine",
         "Ezg.Singleton",
-        "Newtonsoft.Json"
+        "Newtonsoft.Json",
+        "Google.Play.AssetDelivery",
+        "Google.Play.Common"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

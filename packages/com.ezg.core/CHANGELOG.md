@@ -4,6 +4,20 @@ All notable changes to `com.ezg.core` will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.8] - 2026-12-31
+
+Play Asset Delivery only (`USE_PAD`, Android player). Resources and `USE_BUNDLE` modes are unchanged.
+
+### Fixed
+- `USE_PAD` did not compile in an Android player: `Ezg.Core.asmdef` did not reference `Google.Play.AssetDelivery` / `Google.Play.Common`. Projects without the plugin, and iOS, still compile.
+- `AssetBundleManager.LoadBundleAsync` returned false for a bundle that downloaded and loaded fine, and never registered it: it waited for status `Available`, but a finished `PlayAssetBundleRequest` is `Loaded`.
+- A download could hang forever and hold the splash screen. No progress on any pack for `PadStallSeconds` (60 s, time in background not counted) now cancels the request and sends it again; `NetworkError`, `InternalError`, `AccessDenied` and `Canceled` are retried too. After `PadMaxAttempts` (3) `LoadBundleAsync` returns false.
+- `RequiresUserConfirmation` was ignored and hung. Play's `ShowConfirmationDialog` now covers it and `WaitingForWifi`; parallel loads share one dialog. If the player declines, `LoadBundleAsync` returns false (before: waited forever) and the next call asks again.
+- After `CancelAllTasks` / a cancelled token, loading the same bundle again threw "There is already an active request": the Play request is now cancelled as well.
+
+### Added
+- `AssetBundleManager.PadStallSeconds`, `PadMaxAttempts`, `PadRetryDelaySeconds` to tune the above.
+
 ## [0.1.7] - 2026-12-11
 
 ### Added

@@ -4,6 +4,13 @@ Tổng hợp thay đổi của cả repo. Chi tiết xem changelog riêng ở `t
 
 Định dạng mục: **Added** / **Changed** / **Fixed**, mới nhất ở trên cùng.
 
+## 2026-12-31
+
+**Fixed**
+- `com.ezg.core` 0.1.8: tải bundle qua Play Asset Delivery (`USE_PAD`) dùng được — trước đây bật define là không compile, tải xong vẫn báo
+  lỗi, mất mạng / chờ Wi-Fi thì treo mãi. Giờ tự gửi lại khi đứng, hỏi người chơi khi cần, hết lượt thì trả `false`. Project không bật
+  `USE_PAD` không đổi gì. Chi tiết: `packages/com.ezg.core/CHANGELOG.md`.
+
 ## 2026-12-30
 
 **Added**
