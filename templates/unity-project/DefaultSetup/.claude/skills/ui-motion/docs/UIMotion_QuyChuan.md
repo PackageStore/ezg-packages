@@ -1,6 +1,6 @@
 # Quy chuẩn UI Motion
 
-Phiên bản 0.9 · 2026-12-31 · Khớp module `UIMotionDefaults.Version` = 0.9.3.
+Phiên bản 0.9 · 2026-12-31 · Khớp module `UIMotionDefaults.Version` = 0.9.4.
 Áp dụng cho UI uGUI trong Unity (prefab, scene), ghép tay hay sinh bằng tool; mọi cơ chế chạy phía Unity. Dùng được cho mọi
 project: quy chuẩn và module chỉ chứa luật chung, điều riêng của từng project nằm trong file riêng của project đó (mục 2.4).
 
@@ -8,7 +8,7 @@ Người đọc: người ghép UI, tech art giữ 3 asset kiểm soát, dev. M�
 trong Unity. Bắt đầu nhanh: `README.md`. Claude làm việc này qua skill `ui-motion` (folder `Skill~/ui-motion` của module).
 
 **Đổi so với 0.8** (màn diễn và VFX UI): màn người chơi ngồi xem (rương, gacha, lên cấp, mở khoá, ghép, kết quả, quà ngày, vòng
-quay, mua gói, nhận thưởng) có kịch bản sẵn, dựng khung bằng menu, tool tự bỏ qua, gate **M-14** soát ráp thiếu (mục 12); hiệu ứng hạt và ánh
+quay, chào gói, mua gói, nhận thưởng) có kịch bản sẵn, dựng khung bằng menu, tool tự bỏ qua, gate **M-14** soát ráp thiếu (mục 12); hiệu ứng hạt và ánh
 sáng cho UI hằng ngày, bật có chủ đích (mục 13).
 
 **Đổi so với 0.7** (rút từ một game đã dựng xong UI meta trên module): list cuộn tái dùng ô tự bỏ qua cả nhánh (mục 3.4);
@@ -720,6 +720,7 @@ Gặp một trong các tình huống dưới đây thì **lấy luôn kịch b�
 | Kết quả trận | Thắng: sao đóng từng cái, cái sau nặng hơn, điểm chạy, quà vào hàng. Thua: cùng thứ tự, tiêu đề sụp, lạnh và im | `UIMotionResultCeremony` | `Play(win, stars, score, rewards, onClosed)`; `score` âm = ẩn dòng điểm |
 | Quà mỗi ngày, điểm danh, thẻ tháng | Đóng dấu hôm nay: chỉ ô hôm nay nhô lên, quà bật ra rồi về, dấu đập xuống, ô mai sáng nhẹ | `UIMotionDailyCeremony` | `Play(days, today, onClosed)`; `today` đếm từ 0 |
 | Vòng quay may mắn | Lấy đà ngược, quay, chậm dần, kim gõ từng nan, nan trúng sáng, quà bay ra | `UIMotionWheelCeremony` | `Play(slices, index, onClosed)` |
+| **Chào gói** (IAP): gói khởi đầu, gói nhiều ngày, thẻ tháng, gói nhiều mức, cửa hàng gói | Mở quầy: bảng trồi lên, vật chính vọt khỏi mép bảng, giá và nút đóng có ngay, tiêu đề đập xuống, quà bật từng món, nhãn giá trị đóng dấu mạnh nhất, vệt sáng qua nút giá rồi yên (12.5) | `UIMotionOfferCeremony` | `Play(offer, onClosed)` hoặc `Play(offers, index, onClosed, quick)` |
 | Mua gói thành công | Giao tận tay: gói rơi và mở ngay, món bay ra, món quý nhất cuối, dấu Đã nhận | `UIMotionPurchaseCeremony` | `Play(packName, items, onClosed)` |
 
 Ranh giới với hai cách khác:
@@ -766,6 +767,7 @@ Khung mỗi màn (con theo thứ tự vẽ). Mọi màn đều có: `Dim` (nền
 | Kết quả | `Stars` (ô trống trước, sao sáng sau); `TitleWin`; `TitleLose`; `Score`; `Rewards`; `SafeArea/Actions` | hai tiêu đề |
 | Quà ngày | `Panel` chứa các ô (`Visual` gồm nền, `Content`, `Ring`, `Stamp`); `Hero` | ô, Hero |
 | Vòng quay | `Board` gồm `Wheel` (nan 0 ở đỉnh, đếm theo chiều kim đồng hồ), `Shade`, `Hub`, `Pointer`; `HeroDim`; `FxHero`; `Hero`; `Name` | Wheel, icon từng nan, Hero |
+| Chào gói | `Board` gồm `Hero`, `FxHero`, `Panel`, `Title`, `Body/Content` (ô quà, cột ngày, dòng quyền lợi), `Timer`, `Buy` (`Visual` gồm `FxGlow`, `BtnBuy`), `Value`; `SafeArea/Close`. Kệ thẻ: nhiều thẻ mua thay cho `Body` và `Buy` | Board, Close, chỗ mua; bố cục một nút giá: Body, Content và ít nhất một loại ruột |
 | Mua gói | `Package` (tâm xoay ở đáy) gồm `Inside`, `Mouth`, `Body`, `Lid`, `Receipt`; `Items`; `Name` | Package, Mouth, Items |
 
 Hình cần có (cỡ theo canvas 1080, xuất gấp đôi nếu cần nét). Các lớp cùng một vật xuất **cùng khung, cùng cỡ** để chồng khít:
@@ -780,6 +782,7 @@ Hình cần có (cỡ theo canvas 1080, xuất gấp đôi nếu cần nét). C�
 | Kết quả | `star_slot`, `star_full`; `ribbon`, `ribbon_gray`; `panel` | sao 280 × 280 |
 | Quà ngày | `popup`, `cell`, `cell_ring`, `tick` | 9 mảnh; dấu 120 × 120 |
 | Vòng quay | `wheel_disc`, `wheel_rim`, `wheel_shade`, `wheel_hub`, `wheel_pointer` | 940 × 940, tâm 200, kim 138 × 184 |
+| Chào gói | `offer_hero` (nền trong), `popup`, `ribbon`, `btn`, `btn_gray`, `offer_value` (nhãn), `offer_close`, `offer_arrow`, `offer_clock`, `offer_spinner`, `cell`, `tick`; nhiều mức thêm `offer_backdrop`; kệ thẻ thêm `offer_strip`, `badge` | vật chính 1080 × 1080, phần chân bị bảng che; nhãn 304 × 304; nút 512 × 148; nền tràn màn |
 | Mua gói | `pack_body`, `pack_inside`, `pack_lid`, `stamp` | 600 × 525, dấu 420 × 170 |
 
 - Game có hơn ba bậc độ hiếm thì gộp: các bậc hay ra → Thường, bậc giữa → Hiếm, bậc cao nhất → Huyền thoại. Màu đổi trong config.
@@ -800,7 +803,7 @@ Hình cần có (cỡ theo canvas 1080, xuất gấp đôi nếu cần nét). C�
    đồ quý. Món quý nhất luôn ra cuối.
 4. **Màn gặp nhiều thì nhẹ.** Thứ tự lượng hiệu ứng (Fx Amount trong config), không màn nào được vượt màn đứng sau nó:
 
-   | Nhận thưởng | Quà ngày | Mua gói | Ghép, lên cấp | Vòng quay | Mở khoá | Kết quả | Rương, gacha huyền thoại |
+   | Nhận thưởng | Quà ngày | Chào gói, mua gói | Ghép, lên cấp | Vòng quay | Mở khoá | Kết quả | Rương, gacha huyền thoại |
    |---|---|---|---|---|---|---|---|
    | 0.3 | 0.35 | 0.5 | 0.6 | 0.7 | 0.8 | 0.85 | 1 |
 
@@ -838,6 +841,67 @@ không đưa ba bản cho người dùng chọn.
 - Dựng: class con của `UIMotionCeremony`, viết `Evaluate(t)` là hàm của thời điểm (không tween, không coroutine, không cộng dồn
   theo khung), `NextStop` trả điểm dừng khi chạm, `CollectProblems` khai khối bắt buộc. Mẫu ngắn nhất: `UIMotionUnlockCeremony`.
 - Test tối thiểu: bỏ qua ra đúng hình như chạy hết; đóng giữa chừng trả tư thế nghỉ; giảm chuyển động đứng yên; ngân sách hình.
+
+### 12.5 Chào gói (IAP)
+
+Màn bán hàng được phép bắt mắt hơn tính năng thường, nhưng người chơi ở lại để đọc và quyết định. Vì vậy nó khác các màn diễn còn
+lại: có nút bấm từ sớm, có trạng thái đứng yên lâu, có đổi gói, có chờ cửa hàng.
+
+**Chọn bố cục** theo số gói đem chào. Cả ba dùng một component, menu **Màn diễn/Chào gói: …**:
+
+| Đem chào | Bố cục | Sức chứa của khung |
+|---|---|---|
+| Một gói, hoặc vài gói khác loại xem lần lượt | **Một gói**: vật chính nhô khỏi mép bảng, một nút giá, mũi tên sang gói khác | ruột là 8 ô quà, hoặc 3 cột ngày × 4 món, hoặc 6 dòng quyền lợi, tự chọn theo nội dung gói |
+| Cùng một gói với 2–3 mức giá | **Nhiều mức**: tràn màn, dải thẻ mức ở đáy, tab ngày | 3 mức, 3 tab, 8 ô mỗi tab |
+| 2–3 gói để so với nhau | **Kệ thẻ**: mỗi thẻ là một nút mua, thấy hết giá cùng lúc | 3 thẻ × 4 món |
+
+Quà nhiều hơn sức chứa thì `Play` báo lỗi ngay, không giấu bớt món. Khối nào gói không có chữ thì tự ẩn.
+
+**Vòng đời:**
+
+| Lúc | Diễn gì |
+|---|---|
+| Vào, 1,3 s | giá, nút đóng hiện cùng vật chính và bấm được từ **0,3 s**; nhãn giá trị đóng dấu ở 1 s là cú nhấn mạnh nhất |
+| Đứng yên | nút giá thở và quét sáng mỗi 6 s, nhãn giá trị loé ngay sau vệt đó; hạt sáng bay chậm quanh vật chính; món quý nhất có viền sáng |
+| Đổi gói, đổi tab, 0,3 s | ruột trượt theo hướng bấm, quà mới loé nối nhau, bảng đứng yên; đổi gói thì vật chính và nhãn nổ lại. Chưa đổi xong thì chưa mua được: giá trên nút chưa chắc là giá của gói sắp hiện |
+| Bấm mua | sóng quanh nút, giá đổi thành vòng chờ, mọi lối khác mờ đi và khoá |
+| Huỷ, lỗi | trở lại như trước, không diễn gì |
+| Mua xong | thu bảng, **giữ nền tối**, nối thẳng sang `UIMotionPurchaseCeremony` |
+| Mở lại (`quick`) | mọi thứ vào cùng lúc, 0,35 s |
+| Đóng | nút X hoặc chạm nền tối; chạm vào bảng thì không đóng |
+
+**[DEV]** Gọi:
+
+```csharp
+offer.BuyRequested += index => store.Buy(ids[index], ok =>   // nối một lần
+{
+    if (!ok) { offer.CancelBuy(); return; }
+    inventory.Add(goods[index]); save.Flush();               // giao và lưu TRƯỚC
+    bought = true;
+    offer.CompleteBuy(purchase, () => purchase.Play(names[index], goods[index], GoBack));
+});
+bought = false;
+offer.Play(offers, 0, () => { if (!bought) GoBack(); }, quick: seenBefore);
+offer.SetCountdown("23:59:59");                              // mỗi giây; hết giờ: offer.Expire("Hết giờ")
+```
+
+`onClosed` của màn chào chạy mỗi lần màn đóng, **kể cả lúc mua xong**, ngay trước khi màn nhận đồ mở. Vì vậy chuyển màn ở đó phải
+chừa trường hợp vừa mua (`bought` ở trên), không thì game chuyển màn hai lần.
+
+**Luật riêng:**
+
+1. **Module không bịa gì.** Giá, giá cũ, %, số lượng, giờ, lượt mua đều do game đưa vào; giá lấy đúng chuỗi cửa hàng trả về. Giá cũ chỉ
+   đưa vào khi đã từng bán giá đó, đồng hồ chỉ hiện khi gói hết hạn thật.
+2. **Giá và nút đóng không bao giờ đến muộn.** Không trì hoãn, thu nhỏ hay làm mờ nút đóng để ép xem.
+3. **`CancelBuy` hoặc `CompleteBuy` phải được gọi ở mọi nhánh** của cửa hàng, kể cả lỗi mạng và hết giờ chờ, không thì màn khoá mãi.
+4. **Một nút giành mắt.** Chỉ nút giá thở và quét sáng. Kệ thẻ thì không nút nào thở, chỉ thẻ quý nhất có viền sáng.
+5. **Tia không cắt qua chữ.** Tia bật từ mép khối ra; phía nào có chữ đứng sát thì không bắn (`UIMotionFxShapes.Pop`, `lowest` /
+   `highest`).
+6. Hạt sáng lúc đứng yên và nút giá thở là ngoại lệ của 12.3 luật 7 và 13.2 luật 2, chỉ cho màn này. Tắt hạt: **Idle Fx** = 0 trong
+   config, mục Offer.
+7. Chữ dài thì tự thu nhỏ tới cỡ sàn rồi mới cắt "…"; giá, %, số lượng không bao giờ bị cắt, số quá dài ghi gọn và **làm tròn xuống**
+   (99 999 thành 99K).
+8. Fx Amount không vượt màn mua gói: lúc nhận đồ mới là lúc vui nhất.
 
 ---
 
@@ -879,7 +943,8 @@ màu tự lấy từ nền nút: lam ra cyan, lục ra lá mạ, vàng ra trắn
 
 1. **Một màn chỉ một khối tự quét sáng**, là nút chính. Không trong item của list (gate M-8). Viền sáng thì được: ô đang trang bị
    nằm trong lưới là đúng chỗ.
-2. **Hiệu ứng đi theo sự kiện**: bấm, nhận, đầy, lên cấp. Không có sự kiện thì không có hạt, trừ quét sáng nút chính và viền sáng.
+2. **Hiệu ứng đi theo sự kiện**: bấm, nhận, đầy, lên cấp. Không có sự kiện thì không có hạt, trừ quét sáng nút chính, viền sáng và
+   màn chào gói (12.5).
 3. **Màu lấy từ chính khối hoặc phần thưởng**, sáng hơn một bậc. Không đem một màu vàng cho mọi thứ.
 4. **Không che chữ và số.** Hạt đi ra ngoài khối; loé chỉ có trong màn diễn, tắt hẳn trong 0,3 s trước khi tên hiện.
 5. **Không tia xoay sau tiêu đề, món đồ.** Sáng toả đứng yên hoặc đập một nhịp rồi tắt.
@@ -908,6 +973,7 @@ nguyên. Chỗ nào từng màn đọc:
 | Kết quả (thắng) | | | | | | ✔ | ✔ khi đủ sao |
 | Quà ngày | | | | ✔ | | | |
 | Vòng quay | | | | ✔ | ✔ | ✔ | |
+| Chào gói | | | | ✔ ở nhãn giá trị | ✔ | ✔ | |
 | Mua gói | ✔ | | | ✔ | | ✔ | |
 | Nhận thưởng | | | | ✔ | | ✔ | ✔ |
 

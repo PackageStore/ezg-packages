@@ -2,6 +2,21 @@
 
 Phiên bản ghi ở `UIMotionDefaults.Version`, hiện trên Inspector của UIMotionSettings.
 
+## 0.9.4 — 2026-12-31
+
+Màn chào gói IAP.
+
+**Nâng từ 0.9.3**: chép đè folder module. Màn diễn đã dựng không đổi hình, trừ số lượng quá dài so với ô quà thì ghi gọn (x20K).
+
+- **`UIMotionOfferCeremony`**, một component cho ba bố cục (menu Màn diễn/Chào gói): **một gói**, **nhiều mức**, **kệ thẻ**. Ruột là
+  hàng quà, cột ngày, tab ngày hoặc danh sách quyền lợi, tự chọn theo nội dung gói.
+- Đủ vòng đời: vào, đứng yên, đổi gói / tab, chờ cửa hàng, huỷ, hết giờ, đóng, mở lại nhanh; mua xong nối sang
+  `UIMotionPurchaseCeremony` mà nền tối không chớp. Giá và nút đóng bấm được từ 0,3 s.
+- FX: chớp và vệt sáng sau vật chính, tia ở từng cú chạm, hạt sáng và viền sáng lúc đứng yên, sóng khi bấm mua.
+- Config thêm mục **Offer** (nhịp, Fx Amount, Idle Fx). Chỗ đọc prefab: Rays, Burst, Sparkle.
+- `UIMotionFxShapes` thêm `Pop`, `Motes`, `Glint`, `Sweep`; `UIMotionLabel` thêm `Fits`, `Compact`.
+- Quy chuẩn 12.5: chọn bố cục, vòng đời, cách nối cửa hàng, luật riêng.
+
 ## 0.9.3 — 2026-12-31
 
 Sóng khi chạm: nút phản hồi ngay chỗ ngón vừa đặt xuống.

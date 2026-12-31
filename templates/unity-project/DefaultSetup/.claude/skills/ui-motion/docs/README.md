@@ -72,7 +72,7 @@ Lúc chạy, `UIMotionAutoBind` tự gắn cho screen nào chưa được quét 
 ## Màn diễn: rương, gacha, lên cấp, kết quả…
 
 Chọn Canvas, menu **GameObject/UI Motion/Màn diễn/…** (mở rương, gacha, lên cấp, mở khoá, ghép, thắng thua, quà mỗi ngày, vòng
-quay, mua gói, nhận thưởng). Khung ra đủ khối, đã nối field: thay hình và chữ, tắt object, dev gọi `Play(…)`. Kịch bản, chỗ dừng khi chạm,
+quay, mua gói, nhận thưởng, ba bố cục chào gói IAP). Khung ra đủ khối, đã nối field: thay hình và chữ, tắt object, dev gọi `Play(…)`. Kịch bản, chỗ dừng khi chạm,
 khối bắt buộc: quy chuẩn mục 12. Đổi nhịp, màu độ hiếm, prefab hiệu ứng, tiếng: asset **UI Motion/Ceremony Config**. Thiếu khối
 thì gate M-14 báo.
 

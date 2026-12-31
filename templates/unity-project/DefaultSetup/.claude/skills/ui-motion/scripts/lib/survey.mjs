@@ -80,6 +80,7 @@ const CEREMONY_WORDS = [
   ["Thắng, thua", "UIMotionResultCeremony", /\b(win|lose|victory|defeat|result|game ?over|(level|stage) ?(complete|clear|fail(ed)?))\b/],
   ["Quà mỗi ngày", "UIMotionDailyCeremony", /\b(daily ?(reward|gift|bonus|login)|check ?in|attendance|login ?(reward|bonus))\b/],
   ["Vòng quay", "UIMotionWheelCeremony", /\b(wheel|roulette|spin|vong ?quay)\b/],
+  ["Chào gói", "UIMotionOfferCeremony", /\b(offers?|(starter|beginner|special|value|limited|iap|monthly) ?(pack|bundle|card))\b/],
   ["Mua gói", "UIMotionPurchaseCeremony", /\b(purchase ?(success|complete|done|reward)|purchased|buy ?success)\b/],
   ["Nhận thưởng", "UIMotionClaimCeremony", /\b(claim|(reward|resource)s? ?(popup|panel|screen|window|dialog|received?|get|obtain(ed)?)|items? ?(received?|obtain(ed)?)|(get|receive|obtain) ?(reward|item|resource)s?|congrat(s|ulations?)?|nhan ?(thuong|qua))\b/],
 ];

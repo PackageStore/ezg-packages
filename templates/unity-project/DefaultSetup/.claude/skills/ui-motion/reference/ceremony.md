@@ -12,8 +12,10 @@ hỏi lại "muốn diễn thế nào", không đưa ba phương án. Chỉ hỏ
 3. **Nhận thưởng ("Chúc mừng nhận được", claim, reward popup) là màn diễn dải băng**, `UIMotionClaimCeremony`: băng tràn hai mép màn,
    không khung hộp, không header, không nút X. Người dùng gọi nó là "popup nhận thưởng" thì vẫn làm dải băng. Chỉ làm popup hộp khi
    người chơi phải chọn hoặc đọc kỹ (quy chuẩn 12.1).
-4. Nói với người dùng **một câu**: chuyện gì xảy ra, vì sao hợp màn này. Rồi làm luôn.
-5. Người dùng chỉ hỏi cách làm, chưa cho sửa file: trả lời một kịch bản, các bước dựng, hình còn thiếu, chỗ cộng thưởng. Khảo sát bằng
+4. **Màn bán gói IAP (starter pack, special offer, thẻ tháng, cửa hàng gói) là màn chào gói**, `UIMotionOfferCeremony`, quy chuẩn 12.5.
+   Tự chọn bố cục theo số gói: một gói hoặc vài gói khác loại → một gói; cùng gói nhiều mức giá → nhiều mức; 2–3 gói để so → kệ thẻ.
+5. Nói với người dùng **một câu**: chuyện gì xảy ra, vì sao hợp màn này. Rồi làm luôn.
+6. Người dùng chỉ hỏi cách làm, chưa cho sửa file: trả lời một kịch bản, các bước dựng, hình còn thiếu, chỗ cộng thưởng. Khảo sát bằng
    `survey --out <folder ngoài project>`, không chạy `init`.
 
 Khảo sát (`survey`) in dòng "Màn nên diễn theo kịch bản mà chưa có": đoán theo tên prefab, mở prefab ra xem rồi mới kết luận. Không
@@ -38,7 +40,9 @@ tự làm lại màn người dùng chưa nhắc tới; nêu ra là đủ.
    độ hiếm của game.
 4. Code game: cộng và lưu thưởng → `Play(…, onClosed)` → `onClosed` chuyển màn. Không gắn thêm motion lên khối bên trong.
 5. Có prefab hạt riêng: đưa vào bảng prefab của config, chỗ nào màn nào đọc xem 13.4.
-6. Tiếng: map key `ui.ceremony.<mốc>` trong sink, hoặc gán clip trong config.
+6. Màn chào gói: tìm chỗ game gọi cửa hàng, nối `BuyRequested`; **mọi** nhánh trả lời (thành công, huỷ, lỗi mạng, hết giờ chờ) phải tới
+   `CompleteBuy` hoặc `CancelBuy`. Giá lấy chuỗi cửa hàng; không tự điền giá cũ, %, đồng hồ khi game không có số thật.
+7. Tiếng: map key `ui.ceremony.<mốc>` trong sink, hoặc gán clip trong config.
 
 ## 4. Màn chưa có component
 
@@ -58,6 +62,7 @@ làm mẫu. Bắt buộc:
 - [ ] Bấm thử từ nút thật của game: chạy hết; chạm giữa chừng; chạm dồn; đóng rồi mở lại; tắt màn giữa chừng
 - [ ] Thưởng đã cộng kể cả khi tắt màn giữa chừng
 - [ ] Đủ độ hiếm: thường, hiếm, huyền thoại. Màn kết quả: cả thắng lẫn thua
+- [ ] Màn chào gói: huỷ mua, mua xong nối sang màn nhận đồ, đổi gói rồi bấm mua ngay, hết giờ lúc đang mở, mở lại lần hai; giá dài nhất
 - [ ] Tên dài nhất, số lớn nhất, nhiều quà nhất không tràn
 - [ ] Vùng an toàn ở tỉ lệ project quy định
 - [ ] GIF nhẹ gửi người dùng. Quay **ngoài Play mode** (scene tạm, trên bản chép): `Play(…)`, rồi mỗi khung `Advance(1f / fps)` →
